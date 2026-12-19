@@ -1,0 +1,131 @@
+
+import json
+import sqlite3
+
+from datetime import datetime, timezone
+
+from app.core.database import database
+
+
+class ExecutionHistory:
+
+    def create(
+        self,
+        task_id: str,
+        agent_id: str
+    ) -> int:
+
+        started_at = datetime.now(
+            timezone.utc
+        ).isoformat()
+
+        try:
+            with database.connect() as conn:
+                cursor = conn.execute(
+                    """
+                    INSERT INTO execution_history (
+                        task_id,
+                        agent_id,
+                        status,
+                        started_at
+                    )
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        task_id,
+                        agent_id,
+                        "running",
+                        started_at
+                    )
+                )
+
+                return cursor.lastrowid
+
+        except sqlite3.IntegrityError as exc:
+            raise ValueError(
+                "Invalid task_id or agent_id"
+            ) from exc
+
+    def complete(
+        self,
+        execution_id: int,
+        result: dict
+    ) -> bool:
+
+        completed_at = datetime.now(
+            timezone.utc
+        ).isoformat()
+
+        with database.connect() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE execution_history
+                SET status = ?,
+                    result = ?,
+                    completed_at = ?
+                WHERE id = ?
+                AND status = 'running'
+                """,
+                (
+                    "completed",
+                    json.dumps(result),
+                    completed_at,
+                    execution_id
+                )
+            )
+
+            return cursor.rowcount == 1
+
+    def fail(
+        self,
+        execution_id: int,
+        error: str
+    ) -> bool:
+
+        completed_at = datetime.now(
+            timezone.utc
+        ).isoformat()
+
+        with database.connect() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE execution_history
+                SET status = ?,
+                    error = ?,
+                    completed_at = ?
+                WHERE id = ?
+                AND status = 'running'
+                """,
+                (
+                    "failed",
+                    error,
+                    completed_at,
+                    execution_id
+                )
+            )
+
+            return cursor.rowcount == 1
+
+    def get_by_task(
+        self,
+        task_id: str
+    ) -> list[dict]:
+
+        with database.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT *
+                FROM execution_history
+                WHERE task_id = ?
+                ORDER BY id DESC
+                """,
+                (task_id,)
+            ).fetchall()
+
+        return [
+            dict(row)
+            for row in rows
+        ]
+
+
+execution_history = ExecutionHistory()

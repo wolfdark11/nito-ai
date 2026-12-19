@@ -1,0 +1,66 @@
+from app.core.execution_engine import execution_engine
+
+from fastapi import APIRouter, HTTPException, Query
+
+from app.models.task import TaskCreate, TaskStatus
+from app.services.task_manager import task_manager
+
+router = APIRouter(prefix="/tasks", tags=["Tasks"])
+
+
+@router.post("/")
+def create_task(task_data: TaskCreate):
+    try:
+        return task_manager.create_task(task_data)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/")
+def list_tasks(
+    status: TaskStatus | None = Query(default=None)
+):
+    try:
+        return task_manager.list_tasks(status=status)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/{task_id}")
+def get_task(task_id: str):
+    task = task_manager.get_task(task_id)
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    return task
+
+@router.post("/{task_id}/queue")
+async def queue_task(task_id: str):
+    task = task_manager.get_task(task_id)
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    try:
+        queued_task = task_manager.update_status(
+            task_id,
+            "queued"
+        )
+
+        await execution_engine.enqueue_task(task_id)
+
+        return queued_task
+
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+
+

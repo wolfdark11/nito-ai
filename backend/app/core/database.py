@@ -1,0 +1,134 @@
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+
+class Database:
+
+    def __init__(self):
+        self.db_path = (
+            Path(__file__).resolve().parents[2]
+            / "data"
+            / "nito.db"
+        )
+
+        self.db_path.parent.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        self.initialize()
+
+    @contextmanager
+    def connect(self):
+        conn = sqlite3.connect(
+            self.db_path,
+            timeout=10
+        )
+
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+
+        try:
+            yield conn
+            conn.commit()
+
+        except Exception:
+            conn.rollback()
+            raise
+
+        finally:
+            conn.close()
+
+    def initialize(self):
+        with self.connect() as conn:
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS tasks (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    agent_id TEXT,
+
+                    status TEXT NOT NULL DEFAULT 'pending'
+                        CHECK(status IN (
+                            'pending',
+                            'queued',
+                            'running',
+                            'completed',
+                            'failed',
+                            'cancelled'
+                        )),
+
+                    input TEXT NOT NULL DEFAULT '{}',
+                    result TEXT,
+                    error TEXT,
+
+                    created_at TEXT NOT NULL,
+                    started_at TEXT,
+                    completed_at TEXT,
+
+                    FOREIGN KEY (agent_id)
+                        REFERENCES agents(id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_tasks_status
+                ON tasks(status)
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_tasks_agent_id
+                ON tasks(agent_id)
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS execution_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                    task_id TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+
+                    status TEXT NOT NULL
+                        CHECK(status IN (
+                            'running',
+                            'completed',
+                            'failed',
+                            'cancelled'
+                        )),
+
+                    started_at TEXT NOT NULL,
+                    completed_at TEXT,
+
+                    result TEXT,
+                    error TEXT,
+
+                    FOREIGN KEY (task_id)
+                        REFERENCES tasks(id)
+                        ON DELETE CASCADE,
+
+                    FOREIGN KEY (agent_id)
+                        REFERENCES agents(id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_execution_history_task_id
+                ON execution_history(task_id)
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_execution_history_agent_id
+                ON execution_history(agent_id)
+            """)
+
+
+database = Database()

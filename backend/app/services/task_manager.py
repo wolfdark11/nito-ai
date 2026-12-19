@@ -1,0 +1,228 @@
+
+import json
+import sqlite3
+
+from datetime import datetime, timezone
+
+from app.core.database import database
+from app.models.task import Task, TaskCreate, TaskStatus
+
+
+class TaskManager:
+
+    TRANSITIONS = {
+        "pending": {"queued", "cancelled"},
+        "queued": {"running", "cancelled"},
+        "running": {"completed", "failed", "cancelled"},
+        "completed": set(),
+        "failed": set(),
+        "cancelled": set()
+    }
+
+    def _row_to_task(self, row):
+        if row is None:
+            return None
+
+        return Task(
+            id=row["id"],
+            title=row["title"],
+            description=row["description"],
+            agent_id=row["agent_id"],
+            status=row["status"],
+            input=json.loads(row["input"]),
+            result=json.loads(row["result"])
+                if row["result"] else None,
+            error=row["error"],
+            created_at=datetime.fromisoformat(row["created_at"]),
+            started_at=datetime.fromisoformat(row["started_at"])
+                if row["started_at"] else None,
+            completed_at=datetime.fromisoformat(row["completed_at"])
+                if row["completed_at"] else None
+        )
+
+    def create_task(self, data: TaskCreate) -> Task:
+
+        task = Task(**data.model_dump())
+
+        try:
+            with database.connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO tasks (
+                        id, title, description, agent_id,
+                        status, input, result, error,
+                        created_at, started_at, completed_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        task.id,
+                        task.title,
+                        task.description,
+                        task.agent_id,
+                        task.status,
+                        json.dumps(task.input),
+                        None,
+                        None,
+                        task.created_at.isoformat(),
+                        None,
+                        None
+                    )
+                )
+
+        except sqlite3.IntegrityError as exc:
+            raise ValueError(
+                "Invalid agent_id or duplicate task ID"
+            ) from exc
+
+        return task
+
+    def get_task(self, task_id: str) -> Task | None:
+
+        with database.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM tasks WHERE id = ?",
+                (task_id,)
+            ).fetchone()
+
+        return self._row_to_task(row)
+
+    def list_tasks(
+        self,
+        status: TaskStatus | None = None
+    ) -> list[Task]:
+
+        with database.connect() as conn:
+
+            if status:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM tasks
+                    WHERE status = ?
+                    ORDER BY created_at DESC
+                    """,
+                    (status,)
+                ).fetchall()
+
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM tasks
+                    ORDER BY created_at DESC
+                    """
+                ).fetchall()
+
+        return [self._row_to_task(row) for row in rows]
+
+    def update_status(
+        self,
+        task_id: str,
+        status: TaskStatus,
+        result: dict | None = None,
+        error: str | None = None
+    ) -> Task | None:
+
+        now = datetime.now(timezone.utc).isoformat()
+
+        with database.connect() as conn:
+
+            row = conn.execute(
+                "SELECT * FROM tasks WHERE id = ?",
+                (task_id,)
+            ).fetchone()
+
+            if row is None:
+                return None
+
+            current_status = row["status"]
+
+            if status not in self.TRANSITIONS[current_status]:
+                raise ValueError(
+                    f"Invalid transition: "
+                    f"{current_status} -> {status}"
+                )
+
+            if result is not None and status != "completed":
+                raise ValueError(
+                    "Result can only be saved when task is completed"
+                )
+
+            if error is not None and status != "failed":
+                raise ValueError(
+                    "Error can only be saved when task is failed"
+                )
+
+            started_at = row["started_at"]
+            completed_at = row["completed_at"]
+
+            if status == "running":
+                started_at = now
+
+            if status in {"completed", "failed", "cancelled"}:
+                completed_at = now
+
+            updated_result = (
+                json.dumps(result)
+                if result is not None
+                else row["result"]
+            )
+
+            updated_error = (
+                error
+                if error is not None
+                else row["error"]
+            )
+
+            conn.execute(
+                """
+                UPDATE tasks
+                SET status = ?,
+                    result = ?,
+                    error = ?,
+                    started_at = ?,
+                    completed_at = ?
+                WHERE id = ?
+                """,
+                (
+                    status,
+                    updated_result,
+                    updated_error,
+                    started_at,
+                    completed_at,
+                    task_id
+                )
+            )
+
+            updated_row = conn.execute(
+                "SELECT * FROM tasks WHERE id = ?",
+                (task_id,)
+            ).fetchone()
+
+        return self._row_to_task(updated_row)
+
+    def delete_task(self, task_id: str) -> bool:
+
+        with database.connect() as conn:
+
+            row = conn.execute(
+                "SELECT status FROM tasks WHERE id = ?",
+                (task_id,)
+            ).fetchone()
+
+            if row is None:
+                return False
+
+            if row["status"] == "running":
+                raise ValueError(
+                    "Cannot delete a running task"
+                )
+
+            conn.execute(
+                "DELETE FROM tasks WHERE id = ?",
+                (task_id,)
+            )
+
+        return True
+
+
+task_manager = TaskManager()
