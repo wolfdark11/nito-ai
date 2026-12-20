@@ -86,6 +86,8 @@ class ExecutionEngine:
         await self.queue.put(task_id)
 
     async def enqueue_task(self, task_id: str):
+        if not self.is_running:
+            raise RuntimeError("Execution Engine is not running")
         async with self._lifecycle_lock:
             if not self.is_running:
                 raise RuntimeError("Execution Engine is not running")
