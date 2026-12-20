@@ -1,5 +1,5 @@
-
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 
 from app.agents.registry import Agent, registry
@@ -9,10 +9,8 @@ from app.executors.registry import executor_registry
 from app.services.execution_history import execution_history
 
 
-AgentExecutor = Callable[
-    [Agent, Task],
-    Awaitable[dict]
-]
+logger = logging.getLogger(__name__)
+AgentExecutor = Callable[[Agent, Task], Awaitable[dict]]
 
 
 class ExecutionEngine:
@@ -20,288 +18,174 @@ class ExecutionEngine:
     def __init__(self, max_workers: int = 2):
         if max_workers < 1:
             raise ValueError("max_workers must be at least 1")
-
         self.max_workers = max_workers
-
         self.queue = asyncio.Queue()
         self.workers = []
-
         self.agent_locks: dict[str, asyncio.Lock] = {}
-
-        self.queued_task_ids = set()
+        self.queued_task_ids: set[str] = set()
         self.is_running = False
+        self._lifecycle_lock = asyncio.Lock()
 
-    def register_executor(
-        self,
-        agent_id: str,
-        executor: AgentExecutor
-    ):
+    def register_executor(self, agent_id: str, executor: AgentExecutor) -> None:
         executor_registry.register(agent_id, executor)
 
     async def _db(self, function, *args, **kwargs):
-        return await asyncio.to_thread(
-            lambda: function(*args, **kwargs)
-        )
+        return await asyncio.to_thread(lambda: function(*args, **kwargs))
 
     async def start(self):
-        if self.is_running:
-            return
-
-        self.is_running = True
-
-        running_tasks = await self._db(
-            task_manager.list_tasks,
-            "running"
-        )
-
-        for task in running_tasks:
-            await self._db(
-                task_manager.update_status,
-                task.id,
-                "failed",
-                error="Execution interrupted by backend restart"
-            )
-
-        agents = await self._db(registry.list_all)
-
-        for agent in agents:
-            if agent.status == "running":
+        async with self._lifecycle_lock:
+            if self.is_running:
+                return
+            running_tasks = await self._db(task_manager.list_tasks, "running")
+            for task in running_tasks:
                 await self._db(
-                    registry.update_status,
-                    agent.id,
-                    "idle"
+                    execution_history.recover_interrupted_task,
+                    task.id,
+                    "Execution interrupted by backend restart"
                 )
-
-        self.workers = [
-            asyncio.create_task(
-                self._worker(index)
-            )
-            for index in range(self.max_workers)
-        ]
-
-        queued_tasks = await self._db(
-            task_manager.list_tasks,
-            "queued"
-        )
-
-        for task in queued_tasks:
-            await self.enqueue_task(task.id)
+            for agent in await self._db(registry.list_all):
+                if agent.status == "running":
+                    await self._db(registry.update_status, agent.id, "idle")
+            self.workers = [
+                asyncio.create_task(self._worker(index))
+                for index in range(self.max_workers)
+            ]
+            self.is_running = True
+            try:
+                for task in await self._db(task_manager.list_tasks, "queued"):
+                    await self._enqueue_task(task.id)
+            except BaseException:
+                self.is_running = False
+                await self.queue.join()
+                for _ in self.workers:
+                    await self.queue.put(None)
+                await asyncio.gather(*self.workers, return_exceptions=True)
+                self.workers.clear()
+                raise
 
     async def stop(self):
-        if not self.is_running:
-            return
+        async with self._lifecycle_lock:
+            if not self.is_running:
+                return
+            self.is_running = False
+            await self.queue.join()
+            for _ in self.workers:
+                await self.queue.put(None)
+            await asyncio.gather(*self.workers)
+            self.workers.clear()
 
-        await self.queue.join()
-
-        for _ in self.workers:
-            await self.queue.put(None)
-
-        await asyncio.gather(*self.workers)
-
-        self.workers.clear()
-        self.is_running = False
-
-    async def enqueue_task(self, task_id: str):
-        if not self.is_running:
-            raise RuntimeError(
-                "Execution Engine is not running"
-            )
-
+    async def _enqueue_task(self, task_id: str):
         if task_id in self.queued_task_ids:
             return
-
-        task = await self._db(
-            task_manager.get_task,
-            task_id
-        )
-
+        task = await self._db(task_manager.get_task, task_id)
         if task is None:
             raise ValueError("Task not found")
-
         if task.status != "queued":
-            raise ValueError(
-                "Only queued tasks can be executed"
-            )
-
+            raise ValueError("Only queued tasks can be executed")
         self.queued_task_ids.add(task_id)
         await self.queue.put(task_id)
+
+    async def enqueue_task(self, task_id: str):
+        async with self._lifecycle_lock:
+            if not self.is_running:
+                raise RuntimeError("Execution Engine is not running")
+            await self._enqueue_task(task_id)
+
+    async def _fail_queued_task(self, task_id: str, error: str):
+        task = await self._db(task_manager.get_task, task_id)
+        if task is not None and task.status == "queued":
+            await self._db(task_manager.update_status, task_id, "failed", error=error)
 
     async def _worker(self, worker_id: int):
         while True:
             task_id = await self.queue.get()
-
             try:
                 if task_id is None:
                     return
-
                 await self._execute(task_id)
-
-            except Exception as exc:
-                print(
-                    f"Worker {worker_id} error: {exc}"
-                )
-
+            except Exception:
+                logger.exception("Execution worker %s failed for task %s", worker_id, task_id)
+                if task_id is not None:
+                    try:
+                        await self._fail_queued_task(
+                            task_id, "Unexpected internal execution engine error"
+                        )
+                    except Exception:
+                        logger.exception("Could not mark task %s as failed", task_id)
             finally:
                 if task_id is not None:
                     self.queued_task_ids.discard(task_id)
-
                 self.queue.task_done()
 
     async def _execute(self, task_id: str):
-
-        task = await self._db(
-            task_manager.get_task,
-            task_id
-        )
-
+        task = await self._db(task_manager.get_task, task_id)
         if task is None or task.status != "queued":
             return
-
         if not task.agent_id:
-            await self._db(
-                task_manager.update_status,
-                task_id,
-                "failed",
-                error="Task has no assigned agent"
-            )
+            await self._fail_queued_task(task_id, "Task has no assigned agent")
             return
 
         agent_id = task.agent_id
-
-        lock = self.agent_locks.setdefault(
-            agent_id,
-            asyncio.Lock()
-        )
-
+        lock = self.agent_locks.setdefault(agent_id, asyncio.Lock())
         async with lock:
-
-            task = await self._db(
-                task_manager.get_task,
-                task_id
-            )
-
+            task = await self._db(task_manager.get_task, task_id)
             if task is None or task.status != "queued":
                 return
-
-            agent = await self._db(
-                registry.get,
-                agent_id
-            )
-
+            agent = await self._db(registry.get, agent_id)
             if agent is None:
-                await self._db(
-                    task_manager.update_status,
-                    task_id,
-                    "failed",
-                    error="Assigned agent not found"
-                )
+                await self._fail_queued_task(task_id, "Assigned agent not found")
                 return
-
             if agent.status != "idle":
-                await self._db(
-                    task_manager.update_status,
-                    task_id,
-                    "failed",
-                    error="Assigned agent is not available"
-                )
+                await self._fail_queued_task(task_id, "Assigned agent is not available")
                 return
-
             executor = executor_registry.get(agent_id)
-
             if executor is None:
-                await self._db(
-                    task_manager.update_status,
-                    task_id,
-                    "failed",
-                    error="No executor registered for this agent"
-                )
+                await self._fail_queued_task(task_id, "No executor registered for this agent")
                 return
 
-            execution_id = await self._db(
-                execution_history.create,
-                task_id,
-                agent_id
-            )
-
-            await self._db(
-                registry.update_status,
-                agent_id,
-                "running"
-            )
-
-            await self._db(
-                task_manager.update_status,
-                task_id,
-                "running"
-            )
-
-            task = await self._db(
-                task_manager.get_task,
-                task_id
-            )
-
-            if task is None:
-                error = "Task disappeared during execution"
-
-                await self._db(
-                    execution_history.fail,
-                    execution_id,
-                    error
-                )
-
-                raise RuntimeError(error)
-
+            execution_id = None
+            agent_marked_running = False
             try:
+                execution_id = await self._db(execution_history.create, task_id, agent_id)
+                await self._db(registry.update_status, agent_id, "running")
+                agent_marked_running = True
+                await self._db(task_manager.update_status, task_id, "running")
+                task = await self._db(task_manager.get_task, task_id)
+                if task is None:
+                    raise RuntimeError("Task disappeared during execution")
                 result = await executor(agent, task)
-
                 if not isinstance(result, dict):
-                    raise TypeError(
-                        "Agent executor must return a dictionary"
-                    )
-
+                    raise TypeError("Agent executor must return a dictionary")
                 await self._db(
-                    task_manager.update_status,
-                    task_id,
-                    "completed",
-                    result=result
+                    execution_history.complete_task_execution,
+                    task_id, execution_id, result
                 )
-
-                await self._db(
-                    execution_history.complete,
-                    execution_id,
-                    result
-                )
-
             except Exception as exc:
-
-                await self._db(
-                    task_manager.update_status,
-                    task_id,
-                    "failed",
-                    error=str(exc)
-                )
-
-                await self._db(
-                    execution_history.fail,
-                    execution_id,
-                    str(exc)
-                )
-
+                if execution_id is not None:
+                    try:
+                        await self._db(
+                            execution_history.fail_task_execution,
+                            task_id, execution_id, str(exc)
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Could not persist failure for task %s / execution %s",
+                            task_id, execution_id
+                        )
+                else:
+                    try:
+                        await self._fail_queued_task(task_id, str(exc))
+                    except Exception:
+                        logger.exception("Could not mark task %s as failed", task_id)
+                logger.exception("Task %s execution failed", task_id)
             finally:
-                current_agent = await self._db(
-                    registry.get,
-                    agent_id
-                )
-
-                if (
-                    current_agent is not None
-                    and current_agent.status == "running"
-                ):
-                    await self._db(
-                        registry.update_status,
-                        agent_id,
-                        "idle"
-                    )
+                if agent_marked_running:
+                    try:
+                        current_agent = await self._db(registry.get, agent_id)
+                        if current_agent is not None and current_agent.status == "running":
+                            await self._db(registry.update_status, agent_id, "idle")
+                    except Exception:
+                        logger.exception("Could not reset agent %s to idle", agent_id)
 
 
 execution_engine = ExecutionEngine(max_workers=2)
