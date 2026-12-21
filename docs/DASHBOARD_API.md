@@ -29,7 +29,10 @@ recent task and orchestration-run events. The `limit` parameter accepts 1 to
 The optional `activity_type` parameter filters results to `task` or
 `orchestration_run`. The optional `status` parameter filters by lifecycle
 status: `pending`, `queued`, `ready`, `running`, `completed`, `failed`,
-or `cancelled`. Results are ordered by creation time descending with a stable
-resource-ID tie-breaker. Each item contains an event type, resource ID,
+or `cancelled`. Optional `created_after` and `created_before` parameters
+accept timezone-aware ISO 8601 timestamps and bound the creation-time window.
+When both are supplied, `created_after` must not be later than
+`created_before`. Results are ordered by creation time descending with a
+stable resource-ID tie-breaker. Each item contains an event type, resource ID,
 display label, current status, and creation timestamp. It does not expose task
 inputs, results, or execution errors.
