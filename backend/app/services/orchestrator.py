@@ -17,6 +17,16 @@ class OrchestrationError(Exception):
     """Raised when a task cannot be assigned to an eligible agent."""
 
 
+ACTION_REQUIRED_CAPABILITIES = {
+    "asset_inventory": "asset_inventory",
+    "configuration_audit": "configuration_audit",
+    "network_audit": "network_audit",
+    "web_application_audit": "web_application_audit",
+    "web_security_headers": "web_security_headers",
+    "report_generation": "report_generation",
+}
+
+
 class AgentOrchestrator:
     """Assigns tasks to idle agents whose capabilities satisfy task requirements."""
 
@@ -54,7 +64,20 @@ class AgentOrchestrator:
             raise OrchestrationError(
                 f"required capability names cannot exceed {MAX_CAPABILITY_LENGTH} characters"
             )
-        return {item.strip().casefold() for item in raw}
+        required = {item.strip().casefold() for item in raw}
+
+        if "action" in data.input:
+            action = data.input["action"]
+            if not isinstance(action, str) or not action.strip():
+                raise OrchestrationError("action must be a non-empty string")
+            action_capability = ACTION_REQUIRED_CAPABILITIES.get(
+                action.strip().casefold()
+            )
+            if action_capability is None:
+                raise OrchestrationError("Unsupported task action")
+            required.add(action_capability)
+
+        return required
 
     @staticmethod
     def _supports(agent: Agent, required: set[str]) -> bool:
