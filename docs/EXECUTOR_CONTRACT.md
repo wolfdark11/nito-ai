@@ -71,3 +71,12 @@ record includes the execution ID,
 agent ID, lifecycle status, timestamps, validated result, and sanitized error
 message. A missing task returns `404`; unexpected storage failures return a
 generic server error without exposing database details.
+
+
+## Execution history retention
+
+A task with execution-history records cannot be deleted through the task service
+or directly from SQLite. A database trigger protects the audit relationship so
+removing a task cannot silently cascade-delete its execution history. Tasks
+without execution attempts retain the existing deletion behavior, subject to
+the running-task guard.

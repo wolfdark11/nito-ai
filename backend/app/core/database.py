@@ -157,6 +157,23 @@ class Database:
             """)
 
             conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS
+                prevent_task_delete_with_execution_history
+                BEFORE DELETE ON tasks
+                WHEN EXISTS (
+                    SELECT 1
+                    FROM execution_history
+                    WHERE task_id = OLD.id
+                )
+                BEGIN
+                    SELECT RAISE(
+                        ABORT,
+                        'Cannot delete a task with execution history'
+                    );
+                END
+            """)
+
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS orchestration_plans (
                     plan_id TEXT PRIMARY KEY,
                     plan_json TEXT NOT NULL,
