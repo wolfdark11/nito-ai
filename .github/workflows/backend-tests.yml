@@ -9,6 +9,7 @@ on:
       - feature/orchestrator-capability-routing
       - fix/task-queue-enqueue-rollback
       - fix/protect-agent-runtime-status
+      - fix/revalidate-capabilities-at-execution
   push:
     branches:
       - feature/execution-engine-reliability
