@@ -112,6 +112,7 @@ on:
       - feat/dashboard-recent-activity-api
       - feat/dashboard-agent-performance-metrics
       - fix/serialize-plan-task-materialization
+      - fix/serialize-run-step-terminal-transitions
 
 jobs:
   test:
