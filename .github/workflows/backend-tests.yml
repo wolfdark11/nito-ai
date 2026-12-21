@@ -24,6 +24,7 @@ on:
       - feature/plan-execution-coordinator
       - fix/development-test-executor-bootstrap
       - fix/authenticate-all-task-dispatch
+      - fix/secure-agent-and-task-api
   push:
     branches:
       - feature/execution-engine-reliability
@@ -47,6 +48,7 @@ on:
       - feature/plan-execution-coordinator
       - fix/development-test-executor-bootstrap
       - fix/authenticate-all-task-dispatch
+      - fix/secure-agent-and-task-api
 
 jobs:
   test:

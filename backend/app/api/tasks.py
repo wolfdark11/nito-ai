@@ -1,8 +1,7 @@
-from app.core.approval_auth import require_approval_principal
-from app.core.execution_engine import execution_engine
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core.approval_auth import require_approval_principal
+from app.core.execution_engine import execution_engine
 from app.models.task import TaskCreate, TaskStatus
 from app.services.task_manager import task_manager
 
@@ -10,8 +9,11 @@ router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
 
 @router.post("/")
-def create_task(task_data: TaskCreate):
-    """Create a pending task record; this does not queue or execute it."""
+def create_task(
+    task_data: TaskCreate,
+    principal: str = Depends(require_approval_principal),
+):
+    """Create a pending task record for an authenticated operator."""
     try:
         return task_manager.create_task(task_data)
     except Exception as e:
@@ -20,7 +22,8 @@ def create_task(task_data: TaskCreate):
 
 @router.get("/")
 def list_tasks(
-    status: TaskStatus | None = Query(default=None)
+    status: TaskStatus | None = Query(default=None),
+    principal: str = Depends(require_approval_principal),
 ):
     try:
         return task_manager.list_tasks(status=status)
@@ -29,7 +32,10 @@ def list_tasks(
 
 
 @router.get("/{task_id}")
-def get_task(task_id: str):
+def get_task(
+    task_id: str,
+    principal: str = Depends(require_approval_principal),
+):
     task = task_manager.get_task(task_id)
 
     if task is None:
