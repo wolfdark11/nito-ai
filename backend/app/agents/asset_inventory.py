@@ -78,7 +78,8 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
         "agent_id": AGENT_ID,
         "inventory_type": "passive_dns",
         "target": target,
-        "authorized": True,
+        "scope_match": True,
+        "authorization_verified": False,
         "addresses": addresses,
         "address_count": len(addresses),
     }
