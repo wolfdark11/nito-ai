@@ -3,7 +3,12 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.agents.registry import Agent, AgentAlreadyExistsError, registry
+from app.agents.registry import (
+    MAX_CAPABILITIES,
+    Agent,
+    AgentAlreadyExistsError,
+    registry,
+)
 from app.core.approval_auth import require_approval_principal
 from app.models.execution import ExecutionHistoryRecord
 from app.services.execution_history import execution_history
@@ -16,14 +21,17 @@ router = APIRouter(
 
 
 class AgentCreate(BaseModel):
-    id: str
-    name: str
-    description: str = ""
-    capabilities: list[str] = Field(default_factory=list)
+    id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=2000)
+    capabilities: list[str] = Field(
+        default_factory=list,
+        max_length=MAX_CAPABILITIES,
+    )
 
 
 class AgentCapabilitiesUpdate(BaseModel):
-    capabilities: list[str]
+    capabilities: list[str] = Field(max_length=MAX_CAPABILITIES)
 
 
 class AgentStatusUpdate(BaseModel):
