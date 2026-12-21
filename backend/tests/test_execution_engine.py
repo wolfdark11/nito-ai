@@ -1,6 +1,8 @@
 
 import asyncio
 
+from uuid import uuid4
+
 import pytest
 
 from app.agents.registry import Agent, registry
@@ -13,8 +15,8 @@ from app.services.task_manager import task_manager
 async def test_two_agents_execute_concurrently():
 
     agent_ids = [
-        "nito-test-agent-01",
-        "nito-test-agent-02"
+        f"nito-test-agent-01-{uuid4()}",
+        f"nito-test-agent-02-{uuid4()}"
     ]
 
     task_ids = []
@@ -92,6 +94,10 @@ async def test_two_agents_execute_concurrently():
 
     finally:
         await engine.stop()
+
+        with registry._connect() as conn:
+            for task_id in task_ids:
+                conn.execute("DELETE FROM execution_history WHERE task_id = ?", (task_id,))
 
         for task_id in task_ids:
             task_manager.delete_task(task_id)
