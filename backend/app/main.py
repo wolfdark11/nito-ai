@@ -3,6 +3,9 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException
 
+from app.agents.asset_inventory import register_asset_inventory
+from app.agents.registry import registry
+
 from app.api.agents import router as agents_router
 from app.core.approval_auth import operator_auth_is_configured
 from app.api.dashboard import router as dashboard_router
@@ -20,6 +23,7 @@ from app.executors.bootstrap import (
 async def lifespan(app: FastAPI):
     test_executor_agent_ids = register_configured_test_executors()
     try:
+        register_asset_inventory(registry, execution_engine)
         await execution_engine.start()
         yield
     finally:
@@ -32,7 +36,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="NITO AI",
     description="AI-powered Security Platform",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan
 )
 
@@ -48,7 +52,7 @@ async def root():
     return {
         "project": "NITO AI",
         "status": "online",
-        "version": "0.3.0"
+        "version": "0.4.0"
     }
 
 
