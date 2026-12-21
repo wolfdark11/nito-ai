@@ -14,6 +14,7 @@ on:
       - fix/revalidate-capabilities-at-execution
       - feature/structured-execution-results-v2
       - feature/executor-timeout-controls
+      - feature/execution-retry-policies
   push:
     branches:
       - feature/execution-engine-reliability
@@ -26,6 +27,7 @@ on:
       - fix/agent-capability-validation
       - fix/revalidate-capabilities-at-execution
       - feature/structured-execution-results-v2
+      - feature/executor-timeout-controls
 
 jobs:
   test:

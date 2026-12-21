@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import math
 from collections.abc import Awaitable, Callable
 
 from app.agents.registry import (
@@ -21,10 +22,18 @@ AgentExecutor = Callable[[Agent, Task], Awaitable[dict | ExecutionResult]]
 
 class ExecutionEngine:
 
-    def __init__(self, max_workers: int = 2):
+    def __init__(self, max_workers: int = 2, executor_timeout_seconds: float = 60):
         if max_workers < 1:
             raise ValueError("max_workers must be at least 1")
+        if (
+            isinstance(executor_timeout_seconds, bool)
+            or not isinstance(executor_timeout_seconds, (int, float))
+            or not math.isfinite(executor_timeout_seconds)
+            or executor_timeout_seconds <= 0
+        ):
+            raise ValueError("executor_timeout_seconds must be a finite positive number")
         self.max_workers = max_workers
+        self.executor_timeout_seconds = float(executor_timeout_seconds)
         self.queue = asyncio.Queue()
         self.workers = []
         self.agent_locks: dict[str, asyncio.Lock] = {}
@@ -194,7 +203,15 @@ class ExecutionEngine:
                 task = await self._db(task_manager.get_task, task_id)
                 if task is None:
                     raise RuntimeError("Task disappeared during execution")
-                result = await executor(agent, task)
+                try:
+                    result = await asyncio.wait_for(
+                        executor(agent, task),
+                        timeout=self.executor_timeout_seconds,
+                    )
+                except TimeoutError as exc:
+                    raise TimeoutError(
+                        f"Executor timed out after {self.executor_timeout_seconds:g} seconds"
+                    ) from exc
                 if not isinstance(result, (dict, ExecutionResult)):
                     raise TypeError("Agent executor must return a dictionary or ExecutionResult")
                 validated_result = ExecutionResult.model_validate(result)
