@@ -26,6 +26,7 @@ on:
       - fix/authenticate-all-task-dispatch
       - fix/secure-agent-and-task-api
       - fix/require-strong-operator-key
+      - fix/unicode-safe-operator-auth
   push:
     branches:
       - feature/execution-engine-reliability
@@ -51,6 +52,7 @@ on:
       - fix/authenticate-all-task-dispatch
       - fix/secure-agent-and-task-api
       - fix/require-strong-operator-key
+      - fix/unicode-safe-operator-auth
 
 jobs:
   test:
