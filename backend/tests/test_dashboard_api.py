@@ -4,7 +4,12 @@ import pytest
 from fastapi import HTTPException
 
 from app.api import dashboard as dashboard_api
-from app.models.dashboard import DashboardSummary, ExecutionEngineRuntime, RecentActivityItem
+from app.models.dashboard import (
+    AgentPerformanceItem,
+    DashboardSummary,
+    ExecutionEngineRuntime,
+    RecentActivityItem,
+)
 
 
 class FakeDashboardService:
@@ -19,6 +24,11 @@ class FakeDashboardService:
         return self.summary
 
     def get_recent_activity(self, *, limit=20):
+        if self.error:
+            raise self.error
+        return self.activity[:limit]
+
+    def get_agent_performance(self, *, limit=50, offset=0):
         if self.error:
             raise self.error
         return self.activity[:limit]
@@ -90,3 +100,27 @@ def test_dashboard_recent_activity_endpoint_returns_bounded_events(monkeypatch):
     result = dashboard_api.get_recent_activity(limit=10)
 
     assert result == activity
+
+
+
+def test_dashboard_agent_performance_endpoint_returns_aggregates(monkeypatch):
+    item = AgentPerformanceItem(
+        agent_id="agent-1",
+        name="Agent One",
+        status="idle",
+        total_executions=4,
+        completed=3,
+        failed=1,
+        cancelled=0,
+        success_rate=0.75,
+        average_duration_seconds=12.5,
+    )
+    monkeypatch.setattr(
+        dashboard_api,
+        "dashboard_summary_service",
+        FakeDashboardService(activity=[item]),
+    )
+
+    result = dashboard_api.get_agent_performance(limit=10, offset=20)
+
+    assert result == [item]
