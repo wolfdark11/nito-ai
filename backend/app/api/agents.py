@@ -1,7 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agents.registry import Agent, registry
 
@@ -16,6 +16,7 @@ class AgentCreate(BaseModel):
     id: str
     name: str
     description: str = ""
+    capabilities: list[str] = Field(default_factory=list)
 
 
 class AgentStatusUpdate(BaseModel):
@@ -24,9 +25,10 @@ class AgentStatusUpdate(BaseModel):
 
 @router.get("/")
 async def list_agents():
+    agents = registry.list_all()
     return {
-        "agents": registry.list_all(),
-        "total": len(registry.list_all())
+        "agents": agents,
+        "total": len(agents)
     }
 
 
