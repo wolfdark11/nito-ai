@@ -15,6 +15,7 @@ on:
       - feature/structured-execution-results-v2
       - feature/executor-timeout-controls
       - feature/execution-retry-policies
+      - feature/orchestration-plan-validation
   push:
     branches:
       - feature/execution-engine-reliability
@@ -30,6 +31,7 @@ on:
       - feature/executor-timeout-controls
       - feature/execution-retry-policies
       - feature/orchestration-plan-validation
+      - feature/persisted-orchestration-approvals
 
 jobs:
   test:

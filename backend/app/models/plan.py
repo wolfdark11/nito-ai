@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 from uuid import uuid4
 
@@ -82,5 +83,15 @@ class PlanValidationResult(BaseModel):
     plan_id: str
     execution_order: list[str]
     step_count: int
+    requires_human_approval: Literal[True] = True
+    executable: Literal[False] = False
+
+
+class StoredExecutionPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    plan: ExecutionPlan
+    status: Literal["pending_approval"]
+    created_at: datetime
     requires_human_approval: Literal[True] = True
     executable: Literal[False] = False
