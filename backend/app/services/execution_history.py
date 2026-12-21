@@ -186,6 +186,11 @@ class ExecutionHistory:
                 if record["result"] is not None
                 else None
             )
+            record["error"] = (
+                sanitize_error_message(record["error"])
+                if record["error"] is not None
+                else None
+            )
             records.append(record)
         return records
 
@@ -230,6 +235,11 @@ class ExecutionHistory:
             record["result"] = (
                 json.loads(record["result"])
                 if record["result"] is not None
+                else None
+            )
+            record["error"] = (
+                sanitize_error_message(record["error"])
+                if record["error"] is not None
                 else None
             )
             records.append(record)

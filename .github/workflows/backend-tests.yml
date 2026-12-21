@@ -51,6 +51,7 @@ on:
       - fix/paginate-agent-list-api
       - fix/paginate-orchestration-plan-list
       - fix/paginate-session-run-list
+      - feat/dashboard-execution-engine-runtime-metrics
   push:
     branches:
       - feature/execution-engine-reliability
@@ -102,6 +103,7 @@ on:
       - fix/paginate-orchestration-plan-list
       - fix/paginate-session-run-list
       - feat/dashboard-execution-engine-runtime-metrics
+      - fix-sanitize-legacy-history-errors
 
 jobs:
   test:
