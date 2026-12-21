@@ -109,6 +109,7 @@ on:
       - fix-preserve-unbounded-internal-task-reads
       - feat-link-task-ids-in-orchestration-run-progress
       - fix-sanitize-orchestration-step-errors
+      - feat/dashboard-recent-activity-api
 
 jobs:
   test:

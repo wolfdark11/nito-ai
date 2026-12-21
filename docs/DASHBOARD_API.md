@@ -19,3 +19,12 @@ resource endpoints when detailed records are required.
 
 The summary is computed from SQLite state at request time. It is intended for
 operational visibility, not as a transactional snapshot across all tables.
+
+
+## Recent activity
+
+Authenticated `GET /dashboard/recent-activity` returns a bounded list of
+recent task and orchestration-run events. The `limit` parameter accepts 1 to
+100 records (default 20). Each item contains an event type, resource ID,
+display label, current status, and creation timestamp. It does not expose task
+inputs, results, or execution errors.

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 
@@ -23,3 +24,13 @@ class DashboardSummary(BaseModel):
     runs: dict[str, int]
     executions: dict[str, int]
     execution_engine: ExecutionEngineRuntime
+
+
+class RecentActivityItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    activity_type: Literal["task", "orchestration_run"]
+    activity_id: str
+    label: str
+    status: str
+    created_at: datetime
