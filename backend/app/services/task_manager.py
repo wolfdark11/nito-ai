@@ -4,6 +4,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from app.core.database import database
+from app.core.error_sanitizer import sanitize_error_message
 from app.models.task import Task, TaskCreate, TaskStatus
 
 
@@ -200,7 +201,7 @@ class TaskManager:
             )
 
             updated_error = (
-                error
+                sanitize_error_message(error)
                 if error is not None
                 else row["error"]
             )
