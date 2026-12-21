@@ -93,3 +93,19 @@ def test_materializer_rejects_unknown_run(prepared_run):
 
     with pytest.raises(LookupError, match="not found"):
         materializer.materialize("unknown-run")
+
+
+
+def test_run_progress_includes_materialized_task_ids(prepared_run):
+    materializer, run = prepared_run
+    scheduler = OrchestrationScheduler()
+
+    before_materialization = scheduler.get_run(run.run_id)
+    assert all(step.task_id is None for step in before_materialization.steps)
+
+    tasks = materializer.materialize(run.run_id)
+    after_materialization = scheduler.get_run(run.run_id)
+
+    assert [step.task_id for step in after_materialization.steps] == [
+        task.id for task in tasks
+    ]
