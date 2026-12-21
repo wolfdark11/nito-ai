@@ -130,3 +130,27 @@ async def test_coordinator_fails_run_and_cancels_unqueued_task(coordinator_conte
             "SELECT status FROM tasks ORDER BY created_at, rowid"
         ).fetchall()
     assert statuses[0]["status"] == "cancelled"
+
+
+@pytest.mark.anyio
+async def test_coordinator_requires_task_materialization_before_advancing(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    with database.connect() as conn:
+        conn.execute(
+            "DELETE FROM orchestration_step_tasks WHERE run_id = ?",
+            (run.run_id,),
+        )
+
+    coordinator = PlanExecutionCoordinator(
+        scheduler=scheduler,
+        materializer=materializer,
+        tasks=tasks,
+        agent_orchestrator=CompletingOrchestrator(tasks),
+    )
+
+    with pytest.raises(ValueError, match="Materialize"):
+        await coordinator.advance(run.run_id)
+
+    unchanged = scheduler.get_run(run.run_id)
+    assert unchanged.status == "ready"
+    assert unchanged.ready_step_ids == ["inventory"]
