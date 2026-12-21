@@ -9,7 +9,6 @@ from app.agents.registry import registry
 
 from app.api.agents import router as agents_router
 from app.api.ai import router as ai_router
-from app.api.ai import router as ai_router
 from app.core.approval_auth import operator_auth_is_configured
 from app.api.dashboard import router as dashboard_router
 from app.api.orchestrator import router as orchestrator_router
@@ -46,7 +45,6 @@ app = FastAPI(
 
 
 app.include_router(agents_router)
-app.include_router(ai_router)
 app.include_router(ai_router)
 app.include_router(tasks_router)
 app.include_router(orchestrator_router)
