@@ -1,0 +1,148 @@
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from app.agents.registry import Agent
+from app.models.task import Task, TaskCreate
+from app.services.orchestrator import AgentOrchestrator, OrchestrationError
+
+
+class FakeAgents:
+    def __init__(self, agents):
+        self.agents = agents
+
+    def list_all(self):
+        return self.agents
+
+
+class FakeExecutors:
+    def __init__(self, agent_ids):
+        self.agent_ids = set(agent_ids)
+
+    def get(self, agent_id):
+        return object() if agent_id in self.agent_ids else None
+
+
+class FakeTasks:
+    def __init__(self, queued=None):
+        self.queued = queued or []
+        self.created = []
+        self.statuses = {}
+
+    def list_tasks(self, status=None):
+        return self.queued if status == "queued" else []
+
+    def create_task(self, data):
+        task = Task(**data.model_dump())
+        self.created.append(task)
+        self.statuses[task.id] = "pending"
+        return task
+
+    def update_status(self, task_id, status):
+        self.statuses[task_id] = status
+        return SimpleNamespace(id=task_id, status=status)
+
+    def get_task(self, task_id):
+        task = next(item for item in self.created if item.id == task_id)
+        return task.model_copy(update={"status": self.statuses[task_id]})
+
+    def delete_task(self, task_id):
+        self.statuses.pop(task_id, None)
+        return True
+
+
+class FakeEngine:
+    def __init__(self, error=None):
+        self.error = error
+        self.enqueued = []
+
+    async def enqueue_task(self, task_id):
+        if self.error:
+            raise self.error
+        self.enqueued.append(task_id)
+
+
+def make_orchestrator(agents, executor_ids, tasks=None, engine=None):
+    return AgentOrchestrator(
+        agent_registry=FakeAgents(agents),
+        executors=FakeExecutors(executor_ids),
+        tasks=tasks or FakeTasks(),
+        engine=engine or FakeEngine(),
+    )
+
+
+@pytest.mark.anyio
+async def test_dispatch_selects_first_eligible_idle_agent():
+    first = Agent(id="agent-disabled", name="Disabled", status="disabled")
+    second = Agent(id="agent-ready", name="Ready")
+    tasks = FakeTasks()
+    engine = FakeEngine()
+    service = make_orchestrator([first, second], ["agent-ready"], tasks, engine)
+
+    result = await service.dispatch(
+        TaskCreate(title="Orchestrator dispatch test", input={"mode": "test"})
+    )
+
+    assert result.agent_id == "agent-ready"
+    assert result.status == "queued"
+    assert engine.enqueued == [result.id]
+
+
+@pytest.mark.anyio
+async def test_dispatch_respects_explicit_agent_id():
+    ready = Agent(id="agent-ready", name="Ready")
+    other = Agent(id="agent-other", name="Other")
+    engine = FakeEngine()
+    service = make_orchestrator([ready, other], ["agent-ready", "agent-other"], engine=engine)
+
+    result = await service.dispatch(
+        TaskCreate(
+            title="Explicit agent dispatch",
+            agent_id="agent-other",
+        )
+    )
+
+    assert result.agent_id == "agent-other"
+    assert engine.enqueued == [result.id]
+
+
+@pytest.mark.anyio
+async def test_dispatch_rejects_agent_without_executor():
+    ready = Agent(id="agent-ready", name="Ready")
+    service = make_orchestrator([ready], [])
+
+    with pytest.raises(OrchestrationError, match="no registered executor"):
+        await service.dispatch(TaskCreate(title="Missing executor test"))
+
+    assert service.tasks.created == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_does_not_reuse_agent_with_queued_task():
+    ready = Agent(id="agent-ready", name="Ready")
+    queued = SimpleNamespace(agent_id="agent-ready")
+    service = make_orchestrator(
+        [ready],
+        ["agent-ready"],
+        tasks=FakeTasks(queued=[queued]),
+    )
+
+    with pytest.raises(OrchestrationError, match="No eligible idle agent"):
+        await service.dispatch(TaskCreate(title="Reserved agent test"))
+
+
+@pytest.mark.anyio
+async def test_dispatch_rolls_back_task_when_engine_rejects_enqueue():
+    ready = Agent(id="agent-ready", name="Ready")
+    tasks = FakeTasks()
+    engine = FakeEngine(error=RuntimeError("engine is stopping"))
+    service = make_orchestrator([ready], ["agent-ready"], tasks, engine)
+
+    with pytest.raises(RuntimeError, match="engine is stopping"):
+        await service.dispatch(TaskCreate(title="Rollback dispatch test"))
+
+    assert len(tasks.created) == 1
+    assert tasks.statuses[tasks.created[0].id] == "cancelled"
+    assert engine.enqueued == []
