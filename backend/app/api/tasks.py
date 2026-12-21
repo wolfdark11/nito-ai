@@ -89,6 +89,32 @@ def get_task_execution_history(
         ) from exc
 
 
+@router.post("/{task_id}/cancel")
+def cancel_task(
+    task_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Cancel a task before execution begins; running work is not interrupted."""
+    task = task_manager.get_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.status not in {"pending", "queued"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Only pending or queued tasks can be cancelled",
+        )
+
+    try:
+        cancelled = task_manager.update_status(task_id, "cancelled")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=sanitize_error_message(exc),
+        ) from exc
+
+    return cancelled
+
+
 @router.post("/{task_id}/queue")
 async def queue_task(
     task_id: str,
