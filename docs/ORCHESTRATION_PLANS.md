@@ -9,7 +9,8 @@ generation. Unsupported actions and invalid dependency graphs are rejected.
 
 Authenticated operators can list recent persisted plans with
 `GET /orchestrator/plans`. The endpoint accepts a bounded `limit` from 1 to
-100 (default 50) and includes each plan's current approval state.
+100 (default 50) and `offset` from 0 to 10,000, and includes each plan's
+current approval state.
 
 - `POST /orchestrator/plans/validate` validates a plan and returns its
   deterministic topological order. This stateless operation does not persist
