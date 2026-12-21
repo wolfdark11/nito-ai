@@ -26,8 +26,31 @@ class PlanExecutionCoordinator:
     async def _db(self, function, *args):
         return await asyncio.to_thread(function, *args)
 
+    async def _cancel_skipped_tasks(self, run_id: str):
+        run = await self._db(self.scheduler.get_run, run_id)
+        if run is None:
+            return
+        for step in run.steps:
+            if step.status != "skipped":
+                continue
+            task_id = await self._db(
+                self.materializer.get_task_id,
+                run_id,
+                step.step_id,
+            )
+            if task_id is None:
+                continue
+            task = await self._db(self.tasks.get_task, task_id)
+            if task is not None and task.status in {"pending", "queued"}:
+                try:
+                    await self._db(self.tasks.update_status, task_id, "cancelled")
+                except ValueError:
+                    pass
+
     async def _fail_missing_task(self, run_id: str, step_id: str, message: str):
         run = await self._db(self.scheduler.fail_step, run_id, step_id, message)
+        await self._cancel_skipped_tasks(run_id)
+        run = await self._db(self.scheduler.get_run, run_id)
         return PlanExecutionProgress(
             action="failed",
             run=run,
@@ -45,6 +68,8 @@ class PlanExecutionCoordinator:
                 except ValueError:
                     pass
             run = await self._db(self.scheduler.fail_step, run_id, step_id, str(exc))
+            await self._cancel_skipped_tasks(run_id)
+            run = await self._db(self.scheduler.get_run, run_id)
             return PlanExecutionProgress(
                 action="failed",
                 run=run,
@@ -117,6 +142,8 @@ class PlanExecutionCoordinator:
                     active_step.step_id,
                     task.error or f"Task ended with status: {task.status}",
                 )
+                await self._cancel_skipped_tasks(run_id)
+                run = await self._db(self.scheduler.get_run, run_id)
                 return PlanExecutionProgress(
                     action="failed",
                     run=run,
