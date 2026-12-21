@@ -27,7 +27,8 @@ async def test_asset_inventory_resolves_only_authorized_domain(monkeypatch):
     )
     result = await execute_asset_inventory(Agent(id="test", name="Test"), task)
     assert result["target"] == "example.com"
-    assert result["authorized"] is True
+    assert result["scope_match"] is True
+    assert result["authorization_verified"] is False
     assert result["addresses"] == ["203.0.113.10"]
     assert result["inventory_type"] == "passive_dns"
 
