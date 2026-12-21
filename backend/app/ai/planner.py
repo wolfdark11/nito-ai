@@ -1,4 +1,5 @@
 import json
+from uuid import uuid4
 
 from app.ai.router import AIProviderGateway, gateway
 from app.ai.schemas import AIRequest, ChatMessage
@@ -55,7 +56,7 @@ class AIPlanner:
                 raise ValueError("Plan response must be a JSON object")
             # A model cannot attest to authorization. Only the human approval
             # workflow may change this field to an approved state.
-            payload["plan_id"] = str(__import__("uuid").uuid4())
+            payload["plan_id"] = str(uuid4())
             payload["goal"] = goal
             payload["authorized_scope"] = authorized_scope
             payload["authorization_confirmed"] = False
