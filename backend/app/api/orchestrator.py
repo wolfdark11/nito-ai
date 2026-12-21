@@ -43,6 +43,15 @@ async def validate_plan(data: ExecutionPlan):
     return validate_execution_plan(data)
 
 
+@router.get("/plans", response_model=list[StoredExecutionPlan])
+def list_plans(
+    limit: int = Query(default=50, ge=1, le=100),
+    principal: str = Depends(require_approval_principal),
+):
+    """List recent persisted orchestration plans for an authenticated operator."""
+    return plan_store.list(limit=limit)
+
+
 @router.post("/plans", response_model=StoredExecutionPlan, status_code=201)
 async def create_plan(
     data: ExecutionPlan,
