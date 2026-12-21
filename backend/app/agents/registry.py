@@ -1,4 +1,4 @@
-
+import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -15,6 +15,7 @@ class Agent(BaseModel):
     id: str
     name: str
     description: str = ""
+    capabilities: list[str] = Field(default_factory=list)
     status: AgentStatus = "idle"
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
@@ -52,20 +53,36 @@ class AgentRegistry:
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     description TEXT NOT NULL DEFAULT '',
+                    capabilities TEXT NOT NULL DEFAULT '[]',
                     status TEXT NOT NULL
                         CHECK(status IN ('idle', 'running', 'disabled')),
                     created_at TEXT NOT NULL
                 )
             """)
 
+            columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(agents)")
+            }
+            if "capabilities" not in columns:
+                conn.execute("""
+                    ALTER TABLE agents
+                    ADD COLUMN capabilities TEXT NOT NULL DEFAULT '[]'
+                """)
+
     def _row_to_agent(self, row):
         if row is None:
             return None
 
+        capabilities = (
+            json.loads(row["capabilities"])
+            if "capabilities" in row.keys()
+            else []
+        )
         return Agent(
             id=row["id"],
             name=row["name"],
             description=row["description"],
+            capabilities=capabilities,
             status=row["status"],
             created_at=datetime.fromisoformat(row["created_at"])
         )
@@ -76,13 +93,14 @@ class AgentRegistry:
                 conn.execute(
                     """
                     INSERT INTO agents
-                    (id, name, description, status, created_at)
-                    VALUES (?, ?, ?, ?, ?)
+                    (id, name, description, capabilities, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
                     """,
                     (
                         agent.id,
                         agent.name,
                         agent.description,
+                        json.dumps(agent.capabilities),
                         agent.status,
                         agent.created_at.isoformat()
                     )
