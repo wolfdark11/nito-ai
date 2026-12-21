@@ -108,6 +108,7 @@ on:
       - fix-sanitize-legacy-history-errors
       - fix-preserve-unbounded-internal-task-reads
       - feat-link-task-ids-in-orchestration-run-progress
+      - fix-sanitize-orchestration-step-errors
 
 jobs:
   test:
