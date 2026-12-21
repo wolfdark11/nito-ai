@@ -3,7 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.core.approval_auth import require_approval_principal
 from app.core.error_sanitizer import sanitize_error_message
 from app.core.execution_engine import execution_engine
+from app.models.execution import ExecutionHistoryRecord
 from app.models.task import TaskCreate, TaskStatus
+from app.services.execution_history import execution_history
 from app.services.task_manager import task_manager
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
@@ -57,6 +59,28 @@ def get_task(
         )
 
     return task
+
+
+@router.get(
+    "/{task_id}/history",
+    response_model=list[ExecutionHistoryRecord],
+)
+def get_task_execution_history(
+    task_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Return the execution audit history for an authenticated operator."""
+    task = task_manager.get_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    try:
+        return execution_history.get_by_task(task_id)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Execution history could not be retrieved",
+        ) from exc
 
 
 @router.post("/{task_id}/queue")
