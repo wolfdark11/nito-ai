@@ -48,6 +48,7 @@ on:
       - feat/create-retry-task-copy
       - fix/readiness-check-operator-auth-config
       - fix/paginate-task-list-api
+      - fix/paginate-agent-list-api
   push:
     branches:
       - feature/execution-engine-reliability
@@ -96,6 +97,7 @@ on:
       - fix/readiness-check-operator-auth-config
       - fix/paginate-task-list-api
       - fix/paginate-agent-list-api
+      - fix/paginate-orchestration-plan-list
 
 jobs:
   test:
