@@ -53,7 +53,10 @@ class AIProviderGateway:
         return unique[:4]
 
     async def generate(self, request: AIRequest) -> AIResponse:
-        max_tokens = int(os.getenv("NITO_AI_MAX_OUTPUT_TOKENS", "4096"))
+        try:
+            max_tokens = int(os.getenv("NITO_AI_MAX_OUTPUT_TOKENS", "4096"))
+        except ValueError as exc:
+            raise ProviderError("NITO_AI_MAX_OUTPUT_TOKENS must be an integer") from exc
         if not 1 <= max_tokens <= 8192:
             raise ProviderError("NITO_AI_MAX_OUTPUT_TOKENS must be between 1 and 8192")
         if request.max_tokens > max_tokens:
