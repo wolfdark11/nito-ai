@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feature/execution-engine-reliability
+      - fix/execution-engine-ci-cancellation
 
 jobs:
   test:
