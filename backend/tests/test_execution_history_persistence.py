@@ -71,4 +71,5 @@ def test_execution_history_persists_after_reconnect():
         assert record["completed_at"] is not None
 
     finally:
+        # pytest discards this test's isolated SQLite database.
         pass
