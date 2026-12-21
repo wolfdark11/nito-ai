@@ -116,6 +116,7 @@ class PlanStore:
         approved_at = datetime.now(timezone.utc)
         try:
             with database.connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
                     "SELECT plan_json FROM orchestration_plans WHERE plan_id = ?",
                     (plan_id,),

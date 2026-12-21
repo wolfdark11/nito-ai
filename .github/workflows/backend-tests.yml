@@ -113,6 +113,7 @@ on:
       - feat/dashboard-agent-performance-metrics
       - fix/serialize-plan-task-materialization
       - fix/serialize-run-step-terminal-transitions
+      - fix/serialize-plan-approval
 
 jobs:
   test:
