@@ -93,7 +93,7 @@ def test_dashboard_recent_activity_endpoint_returns_bounded_events(monkeypatch):
 
     result = dashboard_api.get_recent_activity(
         limit=10,
-        offset=2,
+        offset=0,
         activity_type="task",
     )
 
