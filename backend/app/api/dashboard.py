@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.approval_auth import require_approval_principal
-from app.models.dashboard import DashboardSummary
+from app.models.dashboard import DashboardSummary, RecentActivityItem
 from app.services.dashboard_summary import dashboard_summary_service
 
 
@@ -19,4 +19,19 @@ def get_dashboard_summary(
         raise HTTPException(
             status_code=500,
             detail="Dashboard summary could not be retrieved",
+        ) from exc
+
+
+@router.get("/recent-activity", response_model=list[RecentActivityItem])
+def get_recent_activity(
+    limit: int = Query(default=20, ge=1, le=100),
+    principal: str = Depends(require_approval_principal),
+):
+    """Return recent task and orchestration-run events for the dashboard."""
+    try:
+        return dashboard_summary_service.get_recent_activity(limit=limit)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Recent activity could not be retrieved",
         ) from exc
