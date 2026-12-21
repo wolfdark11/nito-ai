@@ -34,10 +34,16 @@ def create_task(
 @router.get("/")
 def list_tasks(
     status: TaskStatus | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
     principal: str = Depends(require_approval_principal),
 ):
     try:
-        return task_manager.list_tasks(status=status)
+        return task_manager.list_tasks(
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=500,
