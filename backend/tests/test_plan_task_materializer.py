@@ -35,6 +35,17 @@ def make_plan():
 def prepared_run(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "db_path", tmp_path / "materializer.sqlite3")
     database.initialize()
+    with database.connect() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS agents (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                capabilities TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'idle',
+                created_at TEXT NOT NULL
+            )
+        """)
     plans = PlanStore()
     sessions = PlanSessionStore()
     scheduler = OrchestrationScheduler()
