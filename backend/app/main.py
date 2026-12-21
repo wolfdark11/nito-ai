@@ -1,12 +1,13 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 from app.api.agents import router as agents_router
 from app.api.dashboard import router as dashboard_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
+from app.core.database import database
 from app.core.execution_engine import execution_engine
 from app.executors.bootstrap import (
     register_configured_test_executors,
@@ -56,3 +57,25 @@ async def health():
         "status": "healthy",
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
+
+
+
+@app.get("/ready")
+async def readiness():
+    """Report whether the API dependencies and execution engine are ready."""
+    try:
+        with database.connect() as conn:
+            conn.execute("SELECT 1")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Database is not ready",
+        ) from exc
+
+    if not execution_engine.is_running:
+        raise HTTPException(
+            status_code=503,
+            detail="Execution Engine is not ready",
+        )
+
+    return {"status": "ready"}
