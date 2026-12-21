@@ -167,3 +167,21 @@ def test_scheduler_sanitizes_and_bounds_step_errors(prepared_run):
     assert "private-value" not in persisted_error
     assert "[REDACTED]" in persisted_error
     assert len(persisted_error) <= 2000
+
+
+def test_scheduler_rejects_step_changes_after_run_is_completed(prepared_run):
+    scheduler, run = prepared_run
+
+    while True:
+        step = scheduler.claim_next_ready_step(run.run_id)
+        if step is None:
+            break
+        run = scheduler.complete_step(run.run_id, step.step_id)
+
+    assert run.status == "completed"
+
+    with pytest.raises(ValueError, match="run is not active"):
+        scheduler.complete_step(run.run_id, "report")
+
+    with pytest.raises(ValueError, match="run is not active"):
+        scheduler.fail_step(run.run_id, "report", "late failure")
