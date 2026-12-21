@@ -2,58 +2,6 @@ name: Backend Tests
 
 on:
   pull_request:
-    branches:
-      - main
-      - fix/execution-engine-ci-cancellation
-      - feature/ai-orchestrator-v1
-      - feature/orchestrator-capability-routing
-      - fix/task-queue-enqueue-rollback
-      - fix/protect-agent-runtime-status
-      - test/orchestrator-api-contract
-      - fix/agent-capability-validation
-      - fix/revalidate-capabilities-at-execution
-      - feature/structured-execution-results-v2
-      - feature/executor-timeout-controls
-      - feature/execution-retry-policies
-      - feature/orchestration-plan-validation
-      - feature/persisted-orchestration-approvals
-      - feature/secured-plan-approval-gate
-      - feature/orchestration-session-preparation
-      - feature/orchestration-step-scheduler
-      - feature/plan-task-materialization
-      - feature/plan-execution-coordinator
-      - fix/development-test-executor-bootstrap
-      - fix/authenticate-all-task-dispatch
-      - fix/secure-agent-and-task-api
-      - fix/require-strong-operator-key
-      - fix/unicode-safe-operator-auth
-      - fix/atomic-task-state-transitions
-      - test/concurrent-terminal-task-transitions
-      - fix/bound-execution-result-payloads
-      - fix/bound-task-and-plan-inputs
-      - fix/enforce-one-active-task-per-agent
-      - fix/sanitize-persisted-execution-errors
-      - fix/sanitize-api-error-responses
-      - fix/bound-task-description-length
-      - feat/task-execution-history-api
-      - feat/paginate-task-execution-history
-      - feat/orchestration-run-read-api
-      - fix/preserve-execution-history-on-task-delete
-      - feat/list-session-orchestration-runs
-      - feat/list-orchestration-plans
-      - feat/operator-dashboard-summary-api
-      - feat/backend-readiness-endpoint
-      - feat/agent-execution-history-api
-      - feat/cancel-pending-and-queued-tasks
-      - feat/create-retry-task-copy
-      - fix/readiness-check-operator-auth-config
-      - fix/paginate-task-list-api
-      - fix/paginate-agent-list-api
-      - fix/paginate-orchestration-plan-list
-      - fix/paginate-session-run-list
-      - feat/dashboard-execution-engine-runtime-metrics
-      - fix-sanitize-legacy-history-errors
-      - fix-preserve-unbounded-internal-task-reads
   push:
     branches:
       - feature/execution-engine-reliability
