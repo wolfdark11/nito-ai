@@ -36,6 +36,7 @@ def get_recent_activity(
     ] | None = Query(default=None),
     created_after: datetime | None = Query(default=None),
     created_before: datetime | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=100),
     principal: str = Depends(require_approval_principal),
 ):
     """Return recent task and orchestration-run events for the dashboard."""
@@ -47,6 +48,7 @@ def get_recent_activity(
             status=status,
             created_after=created_after,
             created_before=created_before,
+            search=search,
         )
     except Exception as exc:
         raise HTTPException(
