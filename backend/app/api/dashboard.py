@@ -1,7 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.approval_auth import require_approval_principal
-from app.models.dashboard import DashboardSummary, RecentActivityItem
+from app.models.dashboard import (
+    AgentPerformanceItem,
+    DashboardSummary,
+    RecentActivityItem,
+)
 from app.services.dashboard_summary import dashboard_summary_service
 
 
@@ -34,4 +38,23 @@ def get_recent_activity(
         raise HTTPException(
             status_code=500,
             detail="Recent activity could not be retrieved",
+        ) from exc
+
+
+@router.get("/agent-performance", response_model=list[AgentPerformanceItem])
+def get_agent_performance(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    principal: str = Depends(require_approval_principal),
+):
+    """Return bounded aggregate execution performance by agent."""
+    try:
+        return dashboard_summary_service.get_agent_performance(
+            limit=limit,
+            offset=offset,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Agent performance metrics could not be retrieved",
         ) from exc

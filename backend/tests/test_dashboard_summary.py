@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from app.agents.registry import Agent, registry
 from app.core.database import database
 from app.models.plan import ExecutionPlan
@@ -74,7 +76,7 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     run = OrchestrationScheduler().create_run(session.session_id)
     assert run.status == "ready"
 
-    ExecutionHistory().create(task.id, "dashboard-agent")
+    execution_id = ExecutionHistory().create(task.id, "dashboard-agent")
 
     summary = DashboardSummaryService().get_summary()
 
@@ -96,3 +98,21 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     activity = DashboardSummaryService().get_recent_activity(limit=10)
     assert {item.activity_type for item in activity} == {"task", "orchestration_run"}
     assert all(item.activity_id for item in activity)
+
+    with database.connect() as conn:
+        conn.execute(
+            """
+            UPDATE execution_history
+            SET status = 'completed', completed_at = ?
+            WHERE id = ?
+            """,
+            (datetime.now(timezone.utc).isoformat(), execution_id),
+        )
+
+    performance = DashboardSummaryService().get_agent_performance()
+    assert len(performance) == 1
+    assert performance[0].agent_id == "dashboard-agent"
+    assert performance[0].total_executions == 1
+    assert performance[0].completed == 1
+    assert performance[0].success_rate == 1.0
+    assert performance[0].average_duration_seconds is not None
