@@ -180,3 +180,29 @@ worker has already moved the task to `queued` or `running`, repeated dispatch
 requests return the current task state instead of failing the orchestration
 run or enqueueing duplicate work. A task assigned by a competing process is
 re-read before dispatch continues.
+
+## Action-to-agent capability routing
+
+Every materialized plan action adds a mandatory capability requirement before
+the orchestrator selects an agent:
+
+- `asset_inventory` requires `asset_inventory`.
+- `configuration_audit` requires `configuration_audit`.
+- `network_audit` requires `network_audit`.
+- `web_application_audit` requires `web_application_audit`.
+- `web_security_headers` requires `web_security_headers`.
+- `report_generation` requires `report_generation`.
+
+Any additional `required_capabilities` declared by the plan are combined with
+the action-derived requirement. If no idle agent with a registered executor
+supports every required capability, dispatch fails closed. It does not fall
+back to an unrelated agent. The web security headers action is intentionally
+separate from the broader web application audit action.
+
+## Execution Engine deployment constraint
+
+The current Execution Engine uses an in-memory `asyncio.Queue` and
+process-local locks. Startup recovery treats persisted running tasks as
+interrupted. Run one backend application process/worker per SQLite database.
+Multiple Uvicorn workers sharing the same database are not supported until a
+durable shared queue and process-safe execution leases are implemented.
