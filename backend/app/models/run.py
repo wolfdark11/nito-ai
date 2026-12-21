@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 RunStepStatus = Literal[
@@ -22,7 +22,7 @@ class OrchestrationRunStep(BaseModel):
     task_id: str | None = None
     depends_on: list[str]
     status: RunStepStatus
-    error: str | None = None
+    error: str | None = Field(default=None, max_length=2000)
 
 
 class OrchestrationRun(BaseModel):
