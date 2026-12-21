@@ -23,6 +23,7 @@ on:
       - test/orchestrator-api-contract
       - fix/agent-capability-validation
       - fix/revalidate-capabilities-at-execution
+      - feature/structured-execution-results-v2
 
 jobs:
   test:
