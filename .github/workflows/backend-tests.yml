@@ -47,6 +47,7 @@ on:
       - feat/cancel-pending-and-queued-tasks
       - feat/create-retry-task-copy
       - fix/readiness-check-operator-auth-config
+      - fix/paginate-task-list-api
   push:
     branches:
       - feature/execution-engine-reliability
@@ -94,6 +95,7 @@ on:
       - feat/create-retry-task-copy
       - fix/readiness-check-operator-auth-config
       - fix/paginate-task-list-api
+      - fix/paginate-agent-list-api
 
 jobs:
   test:

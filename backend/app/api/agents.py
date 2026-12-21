@@ -32,12 +32,16 @@ class AgentStatusUpdate(BaseModel):
 
 @router.get("/")
 async def list_agents(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
     principal: str = Depends(require_approval_principal),
 ):
-    agents = registry.list_all()
+    agents = registry.list_page(limit=limit, offset=offset)
     return {
         "agents": agents,
-        "total": len(agents)
+        "total": registry.count(),
+        "limit": limit,
+        "offset": offset,
     }
 
 
