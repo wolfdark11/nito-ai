@@ -2,6 +2,11 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
+from dotenv import load_dotenv
+
+
+load_dotenv()
+
 
 @dataclass(frozen=True)
 class ProviderConfig:
@@ -45,7 +50,7 @@ def _provider(name: str, kind: str, base_url: str, model: str, key_name: str):
 
 
 def load_provider_configs() -> dict[str, ProviderConfig]:
-    configs = {
+    return {
         "openai": _provider(
             "openai", "openai", os.getenv("NITO_AI_OPENAI_BASE_URL", "https://api.openai.com/v1"),
             os.getenv("NITO_AI_OPENAI_MODEL", "gpt-4.1-mini"), "NITO_AI_OPENAI_API_KEY",
@@ -67,4 +72,3 @@ def load_provider_configs() -> dict[str, ProviderConfig]:
             os.getenv("NITO_AI_COMPATIBLE_MODEL", ""), "NITO_AI_COMPATIBLE_API_KEY",
         ),
     }
-    return configs
