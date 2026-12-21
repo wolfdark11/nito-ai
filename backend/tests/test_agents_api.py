@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 from app.api import agents as agents_api
 from app.main import app
+from app.agents.registry import AgentRegistry
 
 
 class FakeAgentRegistry:
@@ -11,7 +12,7 @@ class FakeAgentRegistry:
     def register(self, agent):
         if agent.id in self.agents:
             raise ValueError("Agent already exists")
-        capabilities = agents_api.registry._normalize_capabilities(agent.capabilities)
+        capabilities = AgentRegistry._normalize_capabilities(agent.capabilities)
         stored = agent.model_copy(update={"capabilities": capabilities})
         self.agents[agent.id] = stored
         return stored
@@ -23,7 +24,7 @@ class FakeAgentRegistry:
         return list(self.agents.values())
 
     def update_capabilities(self, agent_id, capabilities):
-        normalized = agents_api.registry._normalize_capabilities(capabilities)
+        normalized = AgentRegistry._normalize_capabilities(capabilities)
         agent = self.agents.get(agent_id)
         if agent is None:
             return None
