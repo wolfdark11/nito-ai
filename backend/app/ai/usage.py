@@ -5,11 +5,11 @@ from app.ai.schemas import TokenUsage
 
 
 class UsageTracker:
-    """Process-local token accounting; cost rates are optional environment settings."""
+    """Process-local token accounting with optional operator-supplied price rates."""
 
     def __init__(self):
         self._lock = Lock()
-        self._totals = defaultdict(lambda: {"input_tokens": 0, "output_tokens": 0, "requests": 0})
+        self._totals = defaultdict(lambda: {"input_tokens": 0, "output_tokens": 0, "requests": 0, "estimated_cost_usd": 0.0})
 
     def record(self, provider: str, model: str, usage: TokenUsage) -> float | None:
         from os import getenv
@@ -19,9 +19,13 @@ class UsageTracker:
         estimated = None
         if input_rate is not None and output_rate is not None:
             try:
+                input_price = float(input_rate)
+                output_price = float(output_rate)
+                if input_price < 0 or output_price < 0:
+                    raise ValueError("Rates cannot be negative")
                 estimated = (
-                    usage.input_tokens * float(input_rate)
-                    + usage.output_tokens * float(output_rate)
+                    usage.input_tokens * input_price
+                    + usage.output_tokens * output_price
                 ) / 1_000_000
             except ValueError:
                 estimated = None
@@ -30,6 +34,8 @@ class UsageTracker:
             item["input_tokens"] += usage.input_tokens
             item["output_tokens"] += usage.output_tokens
             item["requests"] += 1
+            if estimated is not None:
+                item["estimated_cost_usd"] += estimated
         return estimated
 
     def snapshot(self):
