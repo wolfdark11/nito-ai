@@ -232,10 +232,15 @@ class ExecutionEngine:
                         execution_history.create, task_id, agent_id
                     )
                     try:
-                        result = await asyncio.wait_for(
-                            executor(agent, task),
-                            timeout=self.executor_timeout_seconds,
-                        )
+                        try:
+                            result = await asyncio.wait_for(
+                                executor(agent, task),
+                                timeout=self.executor_timeout_seconds,
+                            )
+                        except TimeoutError as exc:
+                            raise TimeoutError(
+                                f"Executor timed out after {self.executor_timeout_seconds:g} seconds"
+                            ) from exc
                         if not isinstance(result, (dict, ExecutionResult)):
                             raise TypeError(
                                 "Agent executor must return a dictionary or ExecutionResult"
