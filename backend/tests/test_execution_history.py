@@ -89,4 +89,5 @@ def test_execution_history_lifecycle():
         assert len(records) == 2
 
     finally:
+        # pytest discards this test's isolated SQLite database.
         pass
