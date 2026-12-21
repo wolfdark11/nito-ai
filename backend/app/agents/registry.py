@@ -156,6 +156,12 @@ class AgentRegistry:
 
         return [self._row_to_agent(row) for row in rows]
 
+    def count(self) -> int:
+        with self._connect() as conn:
+            return conn.execute(
+                "SELECT COUNT(*) AS count FROM agents"
+            ).fetchone()["count"]
+
     def list_page(self, *, limit: int = 50, offset: int = 0) -> list[Agent]:
         """Return a bounded page of agents without changing internal list_all behavior."""
         if isinstance(limit, bool) or not 1 <= limit <= 100:
