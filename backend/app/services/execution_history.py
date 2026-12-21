@@ -4,6 +4,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from app.core.database import database
+from app.core.error_sanitizer import sanitize_error_message
 
 
 class ExecutionHistory:
