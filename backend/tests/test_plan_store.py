@@ -1,4 +1,5 @@
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -139,3 +140,36 @@ def test_plan_store_rejects_invalid_list_limit(isolated_plan_store):
 def test_plan_store_rejects_invalid_list_offset(isolated_plan_store):
     with pytest.raises(ValueError, match="between 0 and 10000"):
         isolated_plan_store.list(offset=10001)
+
+
+
+def test_concurrent_plan_approval_creates_one_immutable_record(isolated_plan_store):
+    plan = make_plan(
+        plan_id="concurrent-approval-plan",
+        authorization_confirmed=True,
+    )
+    isolated_plan_store.create(plan)
+
+    def approve():
+        try:
+            isolated_plan_store.approve(
+                plan.plan_id,
+                approved_by="test-operator",
+                approval_note="Confirmed ownership and authorized scope",
+            )
+            return "success"
+        except ValueError:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: approve(), range(2)))
+
+    assert sorted(outcomes) == ["conflict", "success"]
+    stored = isolated_plan_store.get(plan.plan_id)
+    assert stored.status == "approved"
+    with database.connect() as conn:
+        count = conn.execute(
+            "SELECT COUNT(*) AS count FROM plan_approvals WHERE plan_id = ?",
+            (plan.plan_id,),
+        ).fetchone()["count"]
+    assert count == 1
