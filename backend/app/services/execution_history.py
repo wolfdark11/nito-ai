@@ -98,6 +98,29 @@ class ExecutionHistory:
                 raise RuntimeError("Task or execution history is no longer active")
         return True
 
+    def cancel_task_execution(self, task_id: str, execution_id: int, reason: str) -> bool:
+        completed_at = datetime.now(timezone.utc).isoformat()
+        with database.connect() as conn:
+            task_cursor = conn.execute(
+                """
+                UPDATE tasks
+                SET status = 'cancelled', error = ?, completed_at = ?
+                WHERE id = ? AND status = 'running'
+                """,
+                (reason, completed_at, task_id)
+            )
+            history_cursor = conn.execute(
+                """
+                UPDATE execution_history
+                SET status = 'cancelled', error = ?, completed_at = ?
+                WHERE id = ? AND task_id = ? AND status = 'running'
+                """,
+                (reason, completed_at, execution_id, task_id)
+            )
+            if task_cursor.rowcount != 1 or history_cursor.rowcount != 1:
+                raise RuntimeError("Task or execution history is no longer running")
+        return True
+
     def recover_interrupted_task(self, task_id: str, error: str) -> int:
         completed_at = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
