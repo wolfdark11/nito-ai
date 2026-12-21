@@ -21,6 +21,7 @@ class PlanExecutionCoordinator:
         self.materializer = materializer
         self.tasks = tasks
         self.agent_orchestrator = agent_orchestrator
+        self._advance_lock = asyncio.Lock()
 
     async def _db(self, function, *args):
         return await asyncio.to_thread(function, *args)
@@ -62,6 +63,10 @@ class PlanExecutionCoordinator:
         )
 
     async def advance(self, run_id: str) -> PlanExecutionProgress:
+        async with self._advance_lock:
+            return await self._advance(run_id)
+
+    async def _advance(self, run_id: str) -> PlanExecutionProgress:
         run = await self._db(self.scheduler.get_run, run_id)
         if run is None:
             raise LookupError("Orchestration run not found")
@@ -130,6 +135,17 @@ class PlanExecutionCoordinator:
                     run=run,
                     active_step_id=active_step.step_id,
                     task_id=task_id,
+                )
+
+        if run.ready_step_ids:
+            next_task_id = await self._db(
+                self.materializer.get_task_id,
+                run_id,
+                run.ready_step_ids[0],
+            )
+            if next_task_id is None:
+                raise ValueError(
+                    "Materialize the approved plan tasks before advancing the run"
                 )
 
         step = await self._db(self.scheduler.claim_next_ready_step, run_id)
