@@ -74,6 +74,8 @@ def test_redaction_covers_additional_secret_fields_and_provider_tokens():
 
     value = (
         'authorization: Bearer header.secret.value '
+        'proxy_auth: Basic dXNlcjpwYXNzd29yZA== '
+        'https://api-user:api-password@internal.example/path '
         'client_secret="oauth-secret" '
         'secret=generic-secret '
         'private_key=private-value '
@@ -85,6 +87,8 @@ def test_redaction_covers_additional_secret_fields_and_provider_tokens():
 
     for secret in (
         "header.secret.value",
+        "dXNlcjpwYXNzd29yZA==",
+        "api-user:api-password",
         "oauth-secret",
         "generic-secret",
         "private-value",
