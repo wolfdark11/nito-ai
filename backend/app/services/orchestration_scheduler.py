@@ -229,6 +229,7 @@ class OrchestrationScheduler:
     def complete_step(self, run_id: str, step_id: str) -> OrchestrationRun:
         now = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             cursor = conn.execute(
                 """
                 UPDATE orchestration_session_run_steps
@@ -290,6 +291,7 @@ class OrchestrationScheduler:
     def fail_step(self, run_id: str, step_id: str, error: str) -> OrchestrationRun:
         now = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             cursor = conn.execute(
                 """
                 UPDATE orchestration_session_run_steps
