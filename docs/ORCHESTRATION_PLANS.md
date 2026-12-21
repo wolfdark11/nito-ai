@@ -18,6 +18,8 @@ generation. Unsupported actions and invalid dependency graphs are rejected.
 The operator credential is configured with `NITO_APPROVAL_KEY` and
 `NITO_APPROVAL_PRINCIPAL`. The key is compared using a constant-time
 comparison. Protected endpoints require the `x-nito-approval-key` header.
+The configured key must contain at least 32 UTF-8 bytes; use a cryptographically
+random value rather than a memorable password. The principal must be non-empty.
 The same operator identity is used for approval audit records.
 
 All agent management and agent inventory endpoints require authentication:

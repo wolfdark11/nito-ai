@@ -25,6 +25,7 @@ on:
       - fix/development-test-executor-bootstrap
       - fix/authenticate-all-task-dispatch
       - fix/secure-agent-and-task-api
+      - fix/require-strong-operator-key
   push:
     branches:
       - feature/execution-engine-reliability
@@ -49,6 +50,7 @@ on:
       - fix/development-test-executor-bootstrap
       - fix/authenticate-all-task-dispatch
       - fix/secure-agent-and-task-api
+      - fix/require-strong-operator-key
 
 jobs:
   test:
