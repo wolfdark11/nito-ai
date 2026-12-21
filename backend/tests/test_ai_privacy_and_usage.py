@@ -67,3 +67,36 @@ async def test_usage_tracker_estimates_cost_only_with_configured_rates(monkeypat
 
     assert response.estimated_cost_usd == pytest.approx(4.0)
     assert gateway.usage.snapshot()["openai:test-model"]["requests"] == 1
+
+
+def test_redaction_covers_additional_secret_fields_and_provider_tokens():
+    from app.ai.privacy import redact_sensitive_text
+
+    value = (
+        'authorization: Bearer header.secret.value '
+        'client_secret="oauth-secret" '
+        'secret=generic-secret '
+        'private_key=private-value '
+        'AKIA1234567890ABCDEF '
+        'AIza1234567890abcdefghijklmnopqrstuvwxyz '
+        'ghp_abcdefghijklmnopqrstuvwxyz1234567890'
+    )
+    result = redact_sensitive_text(value)
+
+    for secret in (
+        "header.secret.value",
+        "oauth-secret",
+        "generic-secret",
+        "private-value",
+        "AKIA1234567890ABCDEF",
+        "AIza1234567890abcdefghijklmnopqrstuvwxyz",
+        "ghp_abcdefghijklmnopqrstuvwxyz1234567890",
+    ):
+        assert secret not in result
+
+
+def test_redaction_preserves_non_secret_context():
+    from app.ai.privacy import redact_sensitive_text
+
+    value = 'The token count is 120 and the service is healthy.'
+    assert redact_sensitive_text(value) == value
