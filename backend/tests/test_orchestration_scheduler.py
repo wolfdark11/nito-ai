@@ -151,3 +151,19 @@ def test_scheduler_rejects_invalid_run_list_offset(prepared_run):
 
     with pytest.raises(ValueError, match="between 0 and 10000"):
         scheduler.list_runs_for_session(run.session_id, offset=10001)
+
+
+
+def test_scheduler_sanitizes_and_bounds_step_errors(prepared_run):
+    scheduler, run = prepared_run
+    step = scheduler.claim_next_ready_step(run.run_id)
+    error = "Executor failed api_key=private-value " + ("x" * 3000)
+
+    failed = scheduler.fail_step(run.run_id, step.step_id, error)
+    loaded = scheduler.get_run(run.run_id)
+    persisted_error = loaded.steps[0].error
+
+    assert failed.status == "failed"
+    assert "private-value" not in persisted_error
+    assert "[REDACTED]" in persisted_error
+    assert len(persisted_error) <= 2000
