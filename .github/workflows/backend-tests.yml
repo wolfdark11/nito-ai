@@ -111,6 +111,7 @@ on:
       - fix-sanitize-orchestration-step-errors
       - feat/dashboard-recent-activity-api
       - feat/dashboard-agent-performance-metrics
+      - fix/serialize-plan-task-materialization
 
 jobs:
   test:
