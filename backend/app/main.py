@@ -7,16 +7,21 @@ from app.api.agents import router as agents_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
 from app.core.execution_engine import execution_engine
+from app.executors.bootstrap import (
+    register_configured_test_executors,
+    unregister_configured_test_executors,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await execution_engine.start()
-
+    test_executor_agent_ids = register_configured_test_executors()
     try:
+        await execution_engine.start()
         yield
     finally:
         await execution_engine.stop()
+        unregister_configured_test_executors(test_executor_agent_ids)
 
 
 app = FastAPI(
