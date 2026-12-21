@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 
 from app.api.agents import router as agents_router
+from app.core.approval_auth import operator_auth_is_configured
 from app.api.dashboard import router as dashboard_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
@@ -76,6 +77,12 @@ async def readiness():
         raise HTTPException(
             status_code=503,
             detail="Execution Engine is not ready",
+        )
+
+    if not operator_auth_is_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Operator authentication is not ready",
         )
 
     return {"status": "ready"}
