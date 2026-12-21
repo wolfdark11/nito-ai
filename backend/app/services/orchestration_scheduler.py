@@ -125,10 +125,13 @@ class OrchestrationScheduler:
         session_id: str,
         *,
         limit: int = 50,
+        offset: int = 0,
     ) -> list[OrchestrationRun]:
-        """Return recent persisted runs for a session, newest first."""
+        """Return a bounded page of persisted runs for a session."""
         if isinstance(limit, bool) or not 1 <= limit <= 100:
             raise ValueError("Run list limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Run list offset must be between 0 and 10000")
 
         with database.connect() as conn:
             rows = conn.execute(
@@ -137,9 +140,9 @@ class OrchestrationScheduler:
                 FROM orchestration_session_runs
                 WHERE session_id = ?
                 ORDER BY created_at DESC, run_id DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (session_id, limit),
+                (session_id, limit, offset),
             ).fetchall()
 
         runs = []
