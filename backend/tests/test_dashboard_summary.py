@@ -92,3 +92,7 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     assert summary.execution_engine.queue_size == 0
     assert summary.execution_engine.worker_count == 0
     assert summary.execution_engine.max_workers >= 1
+
+    activity = DashboardSummaryService().get_recent_activity(limit=10)
+    assert {item.activity_type for item in activity} == {"task", "orchestration_run"}
+    assert all(item.activity_id for item in activity)
