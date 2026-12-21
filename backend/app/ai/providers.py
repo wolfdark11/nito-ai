@@ -2,7 +2,6 @@ import asyncio
 import json
 import urllib.error
 import urllib.request
-from urllib.parse import quote
 from dataclasses import dataclass
 
 from app.ai.config import ProviderConfig
@@ -65,8 +64,8 @@ class HTTPProvider:
             if system_parts:
                 body["systemInstruction"] = {"parts": [{"text": "\n".join(system_parts)}]}
             return {
-                "url": f"{self.config.base_url}/models/{self.config.model}:generateContent?key={quote(self.config.api_key or '', safe='')}",
-                "headers": {},
+                "url": f"{self.config.base_url}/models/{self.config.model}:generateContent",
+                "headers": {"x-goog-api-key": self.config.api_key},
                 "body": body,
             }
         if kind == "ollama":
