@@ -22,6 +22,8 @@ def redact_sensitive_text(value: str) -> str:
     for index, pattern in enumerate(_SECRET_PATTERNS):
         if index == 0:
             redacted = pattern.sub(lambda match: f"{match.group(1)}[REDACTED]", redacted)
+        elif index == 2:
+            redacted = pattern.sub(lambda match: f"{match.group(1)}[REDACTED]@", redacted)
         else:
             redacted = pattern.sub("[REDACTED]", redacted)
     return redacted
