@@ -143,6 +143,52 @@ class ExecutionHistory:
             )
             return task_cursor.rowcount
 
+    def get_by_agent(
+        self,
+        agent_id: str,
+        *,
+        limit: int = 50,
+        before_id: int | None = None,
+    ) -> list[dict]:
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Execution history limit must be between 1 and 100")
+        if before_id is not None and (
+            isinstance(before_id, bool) or before_id < 1
+        ):
+            raise ValueError("before_id must be a positive integer")
+
+        query = """
+            SELECT *
+            FROM execution_history
+            WHERE agent_id = ?
+        """
+        parameters: list[int | str] = [agent_id]
+        if before_id is not None:
+            query += " AND id < ?"
+            parameters.append(before_id)
+        query += " ORDER BY id DESC LIMIT ?"
+        parameters.append(limit)
+
+        with database.connect() as conn:
+            rows = conn.execute(query, parameters).fetchall()
+
+        records = []
+        for row in rows:
+            record = dict(row)
+            record["started_at"] = datetime.fromisoformat(record["started_at"])
+            record["completed_at"] = (
+                datetime.fromisoformat(record["completed_at"])
+                if record["completed_at"] is not None
+                else None
+            )
+            record["result"] = (
+                json.loads(record["result"])
+                if record["result"] is not None
+                else None
+            )
+            records.append(record)
+        return records
+
     def get_by_task(
         self,
         task_id: str,
