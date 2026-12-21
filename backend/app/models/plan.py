@@ -4,6 +4,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.payload_validation import validate_json_payload
+
 
 PlanAction = Literal[
     "asset_inventory",
@@ -25,6 +27,11 @@ class PlanStep(BaseModel):
     required_capabilities: list[str] = Field(default_factory=list, max_length=32)
     depends_on: list[str] = Field(default_factory=list, max_length=11)
     input: dict = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_input_payload(self):
+        validate_json_payload(self.input, label=f"Plan step '{self.id}' input")
+        return self
 
 
 class ExecutionPlan(BaseModel):
