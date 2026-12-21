@@ -177,7 +177,8 @@ class OrchestrationScheduler:
             if run is None:
                 raise LookupError("Orchestration run not found")
             if run["status"] not in {"ready", "running"}:
-                raise ValueError("Orchestration run is not active")
+                # A terminal run has no claimable work; claiming is an idempotent no-op.
+                return None
 
             active = conn.execute(
                 """
