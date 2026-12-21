@@ -137,11 +137,13 @@ class AgentOrchestrator:
             return await self._db(self.tasks.get_task, task.id)
 
     async def dispatch_existing_task(self, task_id: str) -> Task:
-        """Assign and enqueue a previously materialized pending task."""
+        """Assign and enqueue a materialized task idempotently."""
         async with self._dispatch_lock:
             task = await self._db(self.tasks.get_task, task_id)
             if task is None:
                 raise OrchestrationError("Materialized task was not found")
+            if task.status in {"queued", "running"}:
+                return task
             if task.status != "pending":
                 raise OrchestrationError("Only pending materialized tasks can be dispatched")
 
@@ -154,13 +156,37 @@ class AgentOrchestrator:
             required_capabilities = self._required_capabilities(task_data)
             agent = await self._select_agent(task.agent_id, required_capabilities)
 
-            assigned = await self._db(self.tasks.assign_agent, task_id, agent.id)
+            try:
+                assigned = await self._db(self.tasks.assign_agent, task_id, agent.id)
+            except ValueError:
+                current = await self._db(self.tasks.get_task, task_id)
+                if current is None:
+                    raise OrchestrationError(
+                        "Materialized task disappeared during assignment"
+                    )
+                if current.status in {"queued", "running"}:
+                    return current
+                if current.status != "pending" or not current.agent_id:
+                    raise
+                agent = await self._select_agent(
+                    current.agent_id,
+                    required_capabilities,
+                )
+                assigned = current
+
             if assigned is None:
                 raise OrchestrationError("Materialized task disappeared during assignment")
 
             queued = False
             try:
-                updated = await self._db(self.tasks.update_status, task_id, "queued")
+                try:
+                    updated = await self._db(self.tasks.update_status, task_id, "queued")
+                except ValueError:
+                    current = await self._db(self.tasks.get_task, task_id)
+                    if current is not None and current.status in {"queued", "running"}:
+                        return current
+                    raise
+
                 if updated is None:
                     raise OrchestrationError("Materialized task disappeared before queueing")
                 queued = True
@@ -174,6 +200,7 @@ class AgentOrchestrator:
                 raise
 
             return await self._db(self.tasks.get_task, task_id)
+
 
 
 orchestrator = AgentOrchestrator()
