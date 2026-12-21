@@ -117,3 +117,26 @@ def test_scheduler_rejects_completing_non_running_step(prepared_run):
 
     with pytest.raises(ValueError, match="running step"):
         scheduler.complete_step(run.run_id, "configuration")
+
+
+
+def test_scheduler_lists_recent_runs_for_session(prepared_run):
+    scheduler, first_run = prepared_run
+    second_run = scheduler.create_run(first_run.session_id)
+
+    runs = scheduler.list_runs_for_session(first_run.session_id)
+    limited = scheduler.list_runs_for_session(first_run.session_id, limit=1)
+
+    assert {run.run_id for run in runs} == {
+        first_run.run_id,
+        second_run.run_id,
+    }
+    assert len(limited) == 1
+    assert all(run.session_id == first_run.session_id for run in runs)
+
+
+def test_scheduler_rejects_invalid_run_list_limit(prepared_run):
+    scheduler, run = prepared_run
+
+    with pytest.raises(ValueError, match="between 1 and 100"):
+        scheduler.list_runs_for_session(run.session_id, limit=101)
