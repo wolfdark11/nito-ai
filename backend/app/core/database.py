@@ -91,7 +91,7 @@ class Database:
                 SELECT agent_id, COUNT(*) AS active_count
                 FROM tasks
                 WHERE agent_id IS NOT NULL
-                  AND status IN ('queued', 'running')
+                  AND status = 'running'
                 GROUP BY agent_id
                 HAVING COUNT(*) > 1
                 """
@@ -107,10 +107,10 @@ class Database:
 
             conn.execute("""
                 CREATE UNIQUE INDEX IF NOT EXISTS
-                idx_tasks_one_active_per_agent
+                idx_tasks_one_running_task_per_agent
                 ON tasks(agent_id)
                 WHERE agent_id IS NOT NULL
-                  AND status IN ('queued', 'running')
+                  AND status = 'running'
             """)
 
             conn.execute("""
