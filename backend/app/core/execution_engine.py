@@ -261,7 +261,9 @@ class ExecutionEngine:
                         return
                     except (RetryableExecutionError, TimeoutError) as exc:
                         if attempt < self.max_retries:
-                            delay = self.retry_delay_seconds
+                            delay = min(
+                                self.retry_delay_seconds, self.max_retry_delay_seconds
+                            )
                             for _ in range(attempt):
                                 delay = min(
                                     delay * self.retry_backoff,
