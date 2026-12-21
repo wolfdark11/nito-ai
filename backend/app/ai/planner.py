@@ -55,8 +55,15 @@ class AIPlanner:
                 raise ValueError("Plan response must be a JSON object")
             # A model cannot attest to authorization. Only the human approval
             # workflow may change this field to an approved state.
-            payload["authorization_confirmed"] = False
+            payload["plan_id"] = str(__import__("uuid").uuid4())
+            payload["goal"] = goal
             payload["authorized_scope"] = authorized_scope
+            payload["authorization_confirmed"] = False
+            steps = payload.get("steps")
+            if isinstance(steps, list):
+                for step in steps:
+                    if isinstance(step, dict):
+                        step["agent_id"] = None
             plan = ExecutionPlan.model_validate(payload)
         except (json.JSONDecodeError, ValueError) as exc:
             raise ValueError("AI provider did not return a valid NITO execution plan") from exc
