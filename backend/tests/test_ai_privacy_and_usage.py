@@ -88,7 +88,8 @@ def test_redaction_covers_additional_secret_fields_and_provider_tokens():
         'npm_abcdefghijklmnopqrstuvwxyz1234567890 '
         'pypi-abcdefghijklmnopqrstuvwxyz1234567890 '
         'ya29.abcdefghijklmnopqrstuvwxyz1234567890 '
-        'ASIA1234567890ABCDEF'
+        'ASIA1234567890ABCDEF '
+        '-----BEGIN RSA PRIVATE KEY-----\nFAKE-PRIVATE-KEY-MATERIAL\n-----END RSA PRIVATE KEY-----'
     )
     result = redact_sensitive_text(value)
 
@@ -109,6 +110,7 @@ def test_redaction_covers_additional_secret_fields_and_provider_tokens():
         "pypi-abcdefghijklmnopqrstuvwxyz1234567890",
         "ya29.abcdefghijklmnopqrstuvwxyz1234567890",
         "ASIA1234567890ABCDEF",
+        "FAKE-PRIVATE-KEY-MATERIAL",
     ):
         assert secret not in result
 
