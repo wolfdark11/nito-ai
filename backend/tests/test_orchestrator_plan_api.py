@@ -3,16 +3,26 @@ from datetime import datetime, timezone
 import pytest
 from fastapi import HTTPException
 
-from app.api.orchestrator import create_plan, get_plan, validate_plan
-from app.models.plan import ExecutionPlan, StoredExecutionPlan
+from app.api.orchestrator import (
+    approve_plan,
+    create_plan,
+    get_plan,
+    validate_plan,
+)
+from app.models.plan import (
+    ApprovalRequest,
+    ExecutionPlan,
+    StoredExecutionPlan,
+)
 from app.services.plan_store import plan_store
 
 
-def make_plan(plan_id="api-plan-test"):
+def make_plan(plan_id="api-plan-test", authorization_confirmed=False):
     return ExecutionPlan.model_validate({
         "plan_id": plan_id,
         "goal": "Audit the approved test environment",
         "authorized_scope": "Approved staging host and web application",
+        "authorization_confirmed": authorization_confirmed,
         "steps": [
             {
                 "id": "inventory",
@@ -82,3 +92,59 @@ async def test_get_plan_returns_404_when_missing(monkeypatch):
         await get_plan("missing")
 
     assert exc.value.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_approval_endpoint_records_authenticated_approval(monkeypatch):
+    plan = make_plan("approved-api-plan", authorization_confirmed=True)
+    expected = StoredExecutionPlan(
+        plan=plan,
+        status="approved",
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        requires_human_approval=False,
+        executable=False,
+    )
+    captured = {}
+
+    def fake_approve(plan_id, approved_by, approval_note):
+        captured.update(
+            plan_id=plan_id,
+            approved_by=approved_by,
+            approval_note=approval_note,
+        )
+        return expected
+
+    monkeypatch.setattr(plan_store, "approve", fake_approve)
+    result = await approve_plan(
+        plan.plan_id,
+        ApprovalRequest(
+            authorization_confirmed=True,
+            approval_note="Confirmed staging ownership and scope",
+        ),
+        principal="test-operator",
+    )
+
+    assert result.status == "approved"
+    assert result.executable is False
+    assert captured["approved_by"] == "test-operator"
+    assert captured["plan_id"] == plan.plan_id
+
+
+@pytest.mark.anyio
+async def test_approval_endpoint_rejects_unconfirmed_authorization(monkeypatch):
+    def reject(*_args, **_kwargs):
+        raise ValueError("Plan authorization must be explicitly confirmed")
+
+    monkeypatch.setattr(plan_store, "approve", reject)
+
+    with pytest.raises(HTTPException) as exc:
+        await approve_plan(
+            "plan-id",
+            ApprovalRequest(
+                authorization_confirmed=True,
+                approval_note="Confirmed the requested scope",
+            ),
+            principal="test-operator",
+        )
+
+    assert exc.value.status_code == 409

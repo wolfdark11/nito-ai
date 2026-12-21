@@ -145,5 +145,35 @@ class Database:
                 ON orchestration_plans(created_at)
             """)
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS plan_approvals (
+                    plan_id TEXT PRIMARY KEY,
+                    approved_by TEXT NOT NULL,
+                    approval_note TEXT NOT NULL,
+                    approved_at TEXT NOT NULL,
+                    FOREIGN KEY (plan_id)
+                        REFERENCES orchestration_plans(plan_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS
+                prevent_plan_approval_update
+                BEFORE UPDATE ON plan_approvals
+                BEGIN
+                    SELECT RAISE(ABORT, 'Plan approval audit records are immutable');
+                END
+            """)
+
+            conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS
+                prevent_plan_approval_delete
+                BEFORE DELETE ON plan_approvals
+                BEGIN
+                    SELECT RAISE(ABORT, 'Plan approval audit records are immutable');
+                END
+            """)
+
 
 database = Database()
