@@ -11,3 +11,11 @@
 Use `/health` for process liveness and `/ready` for traffic readiness. The
 readiness response intentionally avoids returning internal database exception
 details.
+
+
+## Task list pagination
+
+Authenticated `GET /tasks/` responses are bounded to 50 records by default.
+The endpoint accepts `limit` from 1 to 100 and `offset` from 0 to 10,000.
+An optional `status` filter is applied before pagination. Results use a stable
+descending creation-time and task-ID order.
