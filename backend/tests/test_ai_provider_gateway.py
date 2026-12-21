@@ -1,6 +1,6 @@
 import pytest
 
-from app.ai.config import ProviderConfig
+from app.ai.config import ProviderConfig, load_provider_configs
 from app.ai.privacy import redact_sensitive_text
 from app.ai.providers import ProviderError, ProviderResult
 from app.ai.router import AIProviderGateway
@@ -28,12 +28,23 @@ def _request(allow_cloud=False, max_tokens=100):
 
 
 def test_redaction_removes_common_credentials():
-    value = "api_key=sk-test-secret Bearer abc.def.ghi password:topsecret"
+    value = 'api_key=sk-test-secret Bearer abc.def.ghi password:topsecret {"client_secret": "json-secret"}'
     result = redact_sensitive_text(value)
 
     assert "sk-test-secret" not in result
     assert "abc.def.ghi" not in result
     assert "topsecret" not in result
+    assert "json-secret" not in result
+
+
+def test_cloud_provider_can_be_enabled_by_key_when_route_supplies_model(monkeypatch):
+    monkeypatch.setenv("NITO_AI_OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("NITO_AI_OPENAI_MODEL", raising=False)
+
+    config = load_provider_configs()["openai"]
+
+    assert config.enabled is True
+    assert config.model == ""
 
 
 @pytest.mark.anyio
