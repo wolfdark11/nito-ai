@@ -143,17 +143,35 @@ class ExecutionHistory:
             )
             return task_cursor.rowcount
 
-    def get_by_task(self, task_id: str) -> list[dict]:
+    def get_by_task(
+        self,
+        task_id: str,
+        *,
+        limit: int = 50,
+        before_id: int | None = None,
+    ) -> list[dict]:
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Execution history limit must be between 1 and 100")
+        if before_id is not None and (
+            isinstance(before_id, bool) or before_id < 1
+        ):
+            raise ValueError("before_id must be a positive integer")
+
+        query = """
+            SELECT *
+            FROM execution_history
+            WHERE task_id = ?
+        """
+        parameters: list[int | str] = [task_id]
+        if before_id is not None:
+            query += " AND id < ?"
+            parameters.append(before_id)
+        query += " ORDER BY id DESC LIMIT ?"
+        parameters.append(limit)
+
         with database.connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT *
-                FROM execution_history
-                WHERE task_id = ?
-                ORDER BY id DESC
-                """,
-                (task_id,)
-            ).fetchall()
+            rows = conn.execute(query, parameters).fetchall()
+
         records = []
         for row in rows:
             record = dict(row)
@@ -164,6 +182,7 @@ class ExecutionHistory:
             )
             records.append(record)
         return records
+
 
 
 execution_history = ExecutionHistory()
