@@ -102,5 +102,5 @@ def test_redaction_covers_additional_secret_fields_and_provider_tokens():
 def test_redaction_preserves_non_secret_context():
     from app.ai.privacy import redact_sensitive_text
 
-    value = 'The token count is 120 and the service is healthy.'
+    value = 'The token count=120 and the service is healthy.'
     assert redact_sensitive_text(value) == value
