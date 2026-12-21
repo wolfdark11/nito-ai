@@ -236,3 +236,41 @@ async def test_dispatch_rejects_overlong_required_capability_name():
         )
 
     assert service.tasks.created == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_existing_task_assigns_and_queues_pending_task():
+    ready = Agent(
+        id="agent-ready-existing",
+        name="Ready Existing",
+        capabilities=["network_audit"],
+    )
+    tasks = FakeTasks()
+    existing = Task(
+        id="existing-task-01",
+        title="Existing plan task",
+        input={"required_capabilities": ["network_audit"]},
+    )
+    tasks.created.append(existing)
+    tasks.statuses[existing.id] = "pending"
+    engine = FakeEngine()
+    service = make_orchestrator([ready], [ready.id], tasks, engine)
+
+    result = await service.dispatch_existing_task(existing.id)
+
+    assert result.agent_id == ready.id
+    assert result.status == "queued"
+    assert engine.enqueued == [existing.id]
+
+
+@pytest.mark.anyio
+async def test_dispatch_existing_task_rejects_non_pending_task():
+    ready = Agent(id="agent-ready-existing", name="Ready Existing")
+    tasks = FakeTasks()
+    existing = Task(id="existing-task-02", title="Existing plan task")
+    tasks.created.append(existing)
+    tasks.statuses[existing.id] = "queued"
+    service = make_orchestrator([ready], [ready.id], tasks, FakeEngine())
+
+    with pytest.raises(OrchestrationError, match="Only pending"):
+        await service.dispatch_existing_task(existing.id)
