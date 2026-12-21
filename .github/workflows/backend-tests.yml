@@ -28,6 +28,7 @@ on:
       - fix/require-strong-operator-key
       - fix/unicode-safe-operator-auth
       - fix/atomic-task-state-transitions
+      - test/task-transition-concurrency
   push:
     branches:
       - feature/execution-engine-reliability
@@ -55,6 +56,7 @@ on:
       - fix/require-strong-operator-key
       - fix/unicode-safe-operator-auth
       - fix/atomic-task-state-transitions
+      - test/task-transition-concurrency
 
 jobs:
   test:
