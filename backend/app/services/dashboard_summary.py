@@ -68,6 +68,7 @@ class DashboardSummaryService:
         status: str | None = None,
         created_after: datetime | None = None,
         created_before: datetime | None = None,
+        search: str | None = None,
     ) -> list[RecentActivityItem]:
         if isinstance(limit, bool) or not 1 <= limit <= 100:
             raise ValueError("Recent activity limit must be between 1 and 100")
@@ -105,6 +106,18 @@ class DashboardSummaryService:
             and after_value > before_value
         ):
             raise ValueError("created_after must not be later than created_before")
+        if search is not None:
+            search = search.strip()
+            if len(search) > 100:
+                raise ValueError("Recent activity search must not exceed 100 characters")
+        search_pattern = None
+        if search:
+            escaped_search = (
+                search.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            search_pattern = f"%{escaped_search}%"
 
         with database.connect() as conn:
             rows = conn.execute(
@@ -131,6 +144,11 @@ class DashboardSummaryService:
                   AND (? IS NULL OR status = ?)
                   AND (? IS NULL OR created_at >= ?)
                   AND (? IS NULL OR created_at <= ?)
+                  AND (
+                    ? IS NULL
+                    OR LOWER(label) LIKE LOWER(?) ESCAPE '\\'
+                    OR LOWER(activity_id) LIKE LOWER(?) ESCAPE '\\'
+                  )
                 ORDER BY created_at DESC, activity_id DESC
                 LIMIT ? OFFSET ?
                 """,
@@ -143,6 +161,9 @@ class DashboardSummaryService:
                     after_value,
                     before_value,
                     before_value,
+                    search_pattern,
+                    search_pattern,
+                    search_pattern,
                     limit,
                     offset,
                 ),
