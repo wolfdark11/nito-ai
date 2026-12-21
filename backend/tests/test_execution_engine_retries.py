@@ -99,3 +99,30 @@ def test_retry_policy_configuration_is_bounded():
         ExecutionEngine(retry_backoff=0.5)
     with pytest.raises(ValueError, match="retry_delay_seconds"):
         ExecutionEngine(retry_delay_seconds=-0.1)
+
+
+@pytest.mark.anyio
+async def test_executor_timeout_can_be_retried():
+    import asyncio
+
+    calls = 0
+
+    async def slow_then_successful_executor(agent, task):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await asyncio.sleep(10)
+        return {"success": True, "attempt": calls}
+
+    engine = ExecutionEngine(
+        max_workers=1,
+        executor_timeout_seconds=0.02,
+        max_retries=1,
+        retry_delay_seconds=0,
+    )
+    task, history = await _execute_with_policy(slow_then_successful_executor, engine)
+
+    assert calls == 2
+    assert task.status == "completed"
+    assert task.result["attempt"] == 2
+    assert [item["status"] for item in history] == ["completed", "failed"]
