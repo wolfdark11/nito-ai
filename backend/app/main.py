@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 
 from app.api.agents import router as agents_router
+from app.api.dashboard import router as dashboard_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
 from app.core.execution_engine import execution_engine
@@ -37,6 +38,7 @@ app = FastAPI(
 app.include_router(agents_router)
 app.include_router(tasks_router)
 app.include_router(orchestrator_router)
+app.include_router(dashboard_router)
 
 
 @app.get("/")
