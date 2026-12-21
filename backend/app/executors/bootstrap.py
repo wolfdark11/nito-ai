@@ -38,6 +38,16 @@ def register_configured_test_executors() -> list[str]:
             + ", ".join(missing_ids)
         )
 
+    already_registered = [
+        agent_id for agent_id in agent_ids
+        if executor_registry.get(agent_id) is not None
+    ]
+    if already_registered:
+        raise ValueError(
+            "An executor is already registered for: "
+            + ", ".join(already_registered)
+        )
+
     for agent_id in agent_ids:
         executor_registry.register(agent_id, execute_test_task)
 
