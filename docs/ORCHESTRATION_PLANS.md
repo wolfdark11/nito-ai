@@ -1,63 +1,39 @@
 # Orchestration Plans
 
-NITO accepts a bounded, structured plan before multi-step orchestration is
-implemented. Each plan must declare its goal and authorized scope and may
-contain at most 12 steps.
-
-## Supported step actions
-
-- `asset_inventory`
-- `configuration_audit`
-- `network_audit`
-- `web_application_audit`
-- `report_generation`
-
-Each step has a stable ID, optional agent assignment, required capabilities,
-and dependency IDs. The schema rejects duplicate IDs, unknown dependencies,
-self-dependencies, duplicate dependency edges, cycles, and unsupported actions.
+NITO accepts bounded, structured plans with an explicit goal, authorized
+scope, and at most 12 steps. Supported actions are asset inventory,
+configuration audit, network audit, web application audit, and report
+generation. The schema rejects unsupported actions and invalid dependency
+graphs.
 
 ## Validation and persistence
 
-`POST /orchestrator/plans/validate` validates a plan and returns a
-deterministic topological order. `POST /orchestrator/plans` validates and
-stores it in SQLite with the `pending_approval` status. Retrieve it with
-`GET /orchestrator/plans/{plan_id}`.
+- `POST /orchestrator/plans/validate` validates a plan and returns a
+  deterministic topological order.
+- `POST /orchestrator/plans` stores it in SQLite as `pending_approval`.
+- `GET /orchestrator/plans/{plan_id}` retrieves the plan.
 
-## Authenticated human approval
+## Authenticated approval
 
-`POST /orchestrator/plans/{plan_id}/approve` requires server configuration
-for `NITO_APPROVAL_KEY` and `NITO_APPROVAL_PRINCIPAL`, plus an explicit
-authorization confirmation and approval note. The API key is compared using a
-constant-time comparison. Missing configuration fails closed. Approval
-records are written once to a separate SQLite audit table, and database
-triggers prevent updates or deletion.
+`POST /orchestrator/plans/{plan_id}/approve` requires `NITO_APPROVAL_KEY`
+and `NITO_APPROVAL_PRINCIPAL` server configuration, plus an explicit
+authorization confirmation and approval note. The key uses constant-time
+comparison. Approval records are inserted once into an immutable SQLite
+audit table.
 
-An approved plan is not executable. It may be used to prepare a persisted
-orchestration session with `POST /orchestrator/plans/{plan_id}/sessions`.
-Session preparation requires an authenticated operator and an approved plan.
-The response identifies dependency-free steps as `ready` and dependent steps
-as `blocked`; it does not create tasks, dispatch agents, or run operations.
-Session state can be retrieved with `GET /orchestrator/sessions/{session_id}`.
+## Sessions and dependency scheduling
 
-## Dependency scheduler state machine
+Only approved plans can create persisted sessions. Session preparation marks
+steps without dependencies as `ready` and dependent steps as `blocked`.
+A session can create a scheduler run. The scheduler atomically claims one
+ready step at a time, unlocks dependents only after all prerequisites
+complete, and skips remaining work after a step fails.
 
-A prepared session can be converted into a persisted scheduler run by the
-backend service. Only approved plans can produce sessions and runs. The
-scheduler claims one ready step at a time, unlocks dependent steps only after
-all dependencies complete, and marks remaining work as skipped if a step
-fails. Run and step state is persisted in SQLite.
+## Task materialization
 
-This is a state-machine foundation only. The scheduler does not create task
-records, dispatch agents, or invoke executors; that integration is a separate
-stage.
-
-## Persisted dependency scheduler
-
-A prepared session can create a persisted scheduler run through the backend
-service. Only sessions backed by approved plans can create runs. The scheduler
-atomically claims one ready step at a time, unlocks dependent steps only after
-all prerequisites complete, and marks remaining ready/blocked steps as
-skipped if a step fails. Run and step state is persisted in SQLite.
-
-This is a state-machine foundation only. It does not create task records,
-dispatch agents, or invoke executors.
+`POST /orchestrator/runs/{run_id}/materialize` requires an authenticated
+operator and an approved plan. It creates one pending Task record per plan
+step, preserving the action, declared scope, capabilities, parameters, and
+dependency metadata. The operation is atomic and rejects repeat
+materialization. It does not queue tasks, dispatch agents, or invoke
+executors. Actual task dispatch remains a separate, explicitly gated stage.

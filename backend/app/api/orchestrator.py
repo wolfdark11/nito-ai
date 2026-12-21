@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.approval_auth import require_approval_principal
-from app.models.task import TaskCreate
+from app.models.task import Task, TaskCreate
 from app.services.orchestrator import OrchestrationError, orchestrator
 from app.models.plan import (
     ApprovalRequest,
@@ -13,6 +13,7 @@ from app.models.session import PreparedPlanSession
 from app.services.plan_validator import validate_execution_plan
 from app.services.plan_store import plan_store
 from app.services.plan_session_store import plan_session_store
+from app.services.plan_task_materializer import plan_task_materializer
 
 
 router = APIRouter(prefix="/orchestrator", tags=["Orchestrator"])
@@ -104,3 +105,23 @@ async def get_plan_session(
     if session is None:
         raise HTTPException(status_code=404, detail="Session not found")
     return session
+
+
+
+@router.post(
+    "/runs/{run_id}/materialize",
+    response_model=list[Task],
+)
+async def materialize_plan_tasks(
+    run_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Create pending task records for an approved run without queueing them."""
+    try:
+        return plan_task_materializer.materialize(run_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

@@ -1,0 +1,95 @@
+import pytest
+
+from app.core.database import database
+from app.models.plan import ExecutionPlan
+from app.services.orchestration_scheduler import OrchestrationScheduler
+from app.services.plan_session_store import PlanSessionStore
+from app.services.plan_store import PlanStore
+from app.services.plan_task_materializer import PlanTaskMaterializer
+
+
+def make_plan():
+    return ExecutionPlan.model_validate({
+        "plan_id": "materialize-plan",
+        "goal": "Audit the approved staging environment",
+        "authorized_scope": "Company-owned staging assets only",
+        "authorization_confirmed": True,
+        "steps": [
+            {
+                "id": "inventory",
+                "title": "Inventory approved assets",
+                "action": "asset_inventory",
+                "input": {"asset_group": "staging"},
+            },
+            {
+                "id": "configuration",
+                "title": "Review configuration",
+                "action": "configuration_audit",
+                "depends_on": ["inventory"],
+            },
+        ],
+    })
+
+
+@pytest.fixture
+def prepared_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "db_path", tmp_path / "materializer.sqlite3")
+    database.initialize()
+    with database.connect() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS agents (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                capabilities TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'idle',
+                created_at TEXT NOT NULL
+            )
+        """)
+    plans = PlanStore()
+    sessions = PlanSessionStore()
+    scheduler = OrchestrationScheduler()
+    plan = make_plan()
+    plans.create(plan)
+    plans.approve(
+        plan.plan_id,
+        approved_by="test-operator",
+        approval_note="Reviewed ownership and authorized scope",
+    )
+    session = sessions.create(plan.plan_id)
+    run = scheduler.create_run(session.session_id)
+    return PlanTaskMaterializer(), run
+
+
+def test_materializer_creates_pending_tasks_without_queueing(prepared_run):
+    materializer, run = prepared_run
+
+    tasks = materializer.materialize(run.run_id)
+
+    assert len(tasks) == 2
+    assert [task.status for task in tasks] == ["pending", "pending"]
+    assert tasks[0].input["action"] == "asset_inventory"
+    assert tasks[0].input["authorized_scope"] == "Company-owned staging assets only"
+    assert tasks[0].input["parameters"] == {"asset_group": "staging"}
+    assert tasks[1].input["depends_on"] == ["inventory"]
+
+    with database.connect() as conn:
+        rows = conn.execute(
+            "SELECT status FROM tasks ORDER BY created_at, rowid"
+        ).fetchall()
+    assert all(row["status"] == "pending" for row in rows)
+
+
+def test_materializer_rejects_duplicate_materialization(prepared_run):
+    materializer, run = prepared_run
+    materializer.materialize(run.run_id)
+
+    with pytest.raises(ValueError, match="already been materialized"):
+        materializer.materialize(run.run_id)
+
+
+def test_materializer_rejects_unknown_run(prepared_run):
+    materializer, _ = prepared_run
+
+    with pytest.raises(LookupError, match="not found"):
+        materializer.materialize("unknown-run")
