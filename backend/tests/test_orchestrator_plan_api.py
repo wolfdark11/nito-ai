@@ -160,13 +160,14 @@ def test_list_plans_endpoint_returns_bounded_plan_list(monkeypatch):
         created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
     )
     captured = {}
-    def fake_list(*, limit):
-        captured["limit"] = limit
+
+    def fake_list(*, limit, offset):
+        captured.update(limit=limit, offset=offset)
         return [stored]
 
     monkeypatch.setattr(plan_store, "list", fake_list)
 
-    result = list_plans(limit=25)
+    result = list_plans(limit=25, offset=50)
 
     assert result == [stored]
-    assert captured["limit"] == 25
+    assert captured == {"limit": 25, "offset": 50}
