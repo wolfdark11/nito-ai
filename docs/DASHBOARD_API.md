@@ -26,7 +26,8 @@ operational visibility, not as a transactional snapshot across all tables.
 Authenticated `GET /dashboard/recent-activity` returns a bounded page of
 recent task and orchestration-run events. The `limit` parameter accepts 1 to
 100 records (default 20), and `offset` accepts 0 to 10,000 records (default 0).
-Results are ordered by creation time descending with a stable resource-ID
-tie-breaker. Each item contains an event type, resource ID, display label,
-current status, and creation timestamp. It does not expose task inputs,
-results, or execution errors.
+The optional `activity_type` parameter filters results to `task` or
+`orchestration_run`. Results are ordered by creation time descending with a
+stable resource-ID tie-breaker. Each item contains an event type, resource ID,
+display label, current status, and creation timestamp. It does not expose task
+inputs, results, or execution errors.
