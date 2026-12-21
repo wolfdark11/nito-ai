@@ -47,20 +47,25 @@ async def queue_task(task_id: str):
             detail="Task not found"
         )
 
+    queued_task = None
     try:
-        queued_task = task_manager.update_status(
-            task_id,
-            "queued"
-        )
-
+        queued_task = task_manager.update_status(task_id, "queued")
         await execution_engine.enqueue_task(task_id)
-
         return queued_task
 
-    except (ValueError, RuntimeError) as e:
+    except (ValueError, RuntimeError) as exc:
+        if queued_task is not None:
+            try:
+                task_manager.update_status(task_id, "cancelled")
+            except Exception as rollback_error:
+                raise HTTPException(
+                    status_code=500,
+                    detail="Task enqueue failed and its queued state could not be rolled back",
+                ) from rollback_error
+
         raise HTTPException(
             status_code=400,
-            detail=str(e)
-        )
+            detail=str(exc)
+        ) from exc
 
 
