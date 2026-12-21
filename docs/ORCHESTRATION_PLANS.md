@@ -50,3 +50,14 @@ fails. Run and step state is persisted in SQLite.
 This is a state-machine foundation only. The scheduler does not create task
 records, dispatch agents, or invoke executors; that integration is a separate
 stage.
+
+## Persisted dependency scheduler
+
+A prepared session can create a persisted scheduler run through the backend
+service. Only sessions backed by approved plans can create runs. The scheduler
+atomically claims one ready step at a time, unlocks dependent steps only after
+all prerequisites complete, and marks remaining ready/blocked steps as
+skipped if a step fails. Run and step state is persisted in SQLite.
+
+This is a state-machine foundation only. It does not create task records,
+dispatch agents, or invoke executors.
