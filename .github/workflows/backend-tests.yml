@@ -29,6 +29,7 @@ on:
       - fix/unicode-safe-operator-auth
       - fix/atomic-task-state-transitions
       - test/concurrent-terminal-task-transitions
+      - fix/bound-execution-result-payloads
   push:
     branches:
       - feature/execution-engine-reliability
@@ -58,6 +59,7 @@ on:
       - fix/atomic-task-state-transitions
       - test/concurrent-terminal-task-transitions
       - fix/bound-execution-result-payloads
+      - fix/bound-task-and-plan-inputs
 
 jobs:
   test:
