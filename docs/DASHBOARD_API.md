@@ -11,6 +11,7 @@ The response includes a UTC generation timestamp and aggregate counts for:
 - Orchestration plans by approval state.
 - Orchestration runs by lifecycle status.
 - Execution attempts by lifecycle status.
+- Execution Engine runtime state, queue depth, configured worker count, and maximum worker count.
 
 The endpoint does not return task inputs, execution results, credentials, asset
 identifiers, or other per-record details. Use the dedicated authenticated
