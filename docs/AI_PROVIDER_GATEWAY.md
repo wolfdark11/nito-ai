@@ -31,8 +31,8 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_COMPATIBLE_API_KEY` | Compatible provider credential |
 | `NITO_AI_COMPATIBLE_MODEL` | Compatible provider model |
 | `NITO_AI_DEFAULT_PROVIDER` | Default provider when no task route is set |
-| `NITO_AI_ROUTE_PLANNING` | Planning route, for example `openai:gpt-4.1-mini` |
-| `NITO_AI_FALLBACKS` | Ordered fallback list, for example `anthropic:claude-model,ollama:qwen-model` |
+| `NITO_AI_ROUTE_PLANNING` | Planning route, for example `openai:your-model-id` |
+| `NITO_AI_FALLBACKS` | Ordered fallback list, for example `anthropic:your-model-id,ollama:your-local-model` |
 | `NITO_AI_CLOUD_ENABLED` | Server-side cloud permission; defaults to false |
 | `NITO_AI_MAX_OUTPUT_TOKENS` | Global output-token ceiling; defaults to 4096 |
 | `NITO_AI_TIMEOUT_SECONDS` | Per-request timeout from 1 to 180 seconds |
