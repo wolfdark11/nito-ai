@@ -2,8 +2,8 @@
 
 NITO accepts bounded, structured plans with an explicit goal, authorized
 scope, and at most 12 steps. Supported actions are asset inventory,
-configuration audit, network audit, web application audit, and report
-generation. Unsupported actions and invalid dependency graphs are rejected.
+configuration audit, network audit, web application audit, HTTPS security-header
+audit, and report generation. Unsupported actions and invalid dependency graphs are rejected.
 
 ## Validation and persistence
 
