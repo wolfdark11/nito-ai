@@ -1,11 +1,8 @@
-from types import SimpleNamespace
-
 import pytest
 from fastapi import HTTPException
 
 from app.api import tasks as tasks_api
 from app.models.task import Task
-
 
 class FakeTaskManager:
     def __init__(self, task=None):
