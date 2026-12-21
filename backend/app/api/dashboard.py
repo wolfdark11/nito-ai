@@ -29,11 +29,15 @@ def get_dashboard_summary(
 @router.get("/recent-activity", response_model=list[RecentActivityItem])
 def get_recent_activity(
     limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
     principal: str = Depends(require_approval_principal),
 ):
     """Return recent task and orchestration-run events for the dashboard."""
     try:
-        return dashboard_summary_service.get_recent_activity(limit=limit)
+        return dashboard_summary_service.get_recent_activity(
+            limit=limit,
+            offset=offset,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=500,
