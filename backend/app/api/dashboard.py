@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.approval_auth import require_approval_principal
@@ -26,11 +28,16 @@ def get_dashboard_summary(
 def get_recent_activity(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
+    activity_type: Literal["task", "orchestration_run"] | None = Query(default=None),
     principal: str = Depends(require_approval_principal),
 ):
     """Return recent task and orchestration-run events for the dashboard."""
     try:
-        return dashboard_summary_service.get_recent_activity(limit=limit, offset=offset)
+        return dashboard_summary_service.get_recent_activity(
+            limit=limit,
+            offset=offset,
+            activity_type=activity_type,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=500,
