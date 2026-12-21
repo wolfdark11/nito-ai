@@ -73,17 +73,3 @@ async def test_executor_failure_marks_task_failed():
 
     finally:
         await engine.stop()
-
-        if task_id:
-            with registry._connect() as conn:
-                conn.execute(
-                    "DELETE FROM execution_history WHERE task_id = ?",
-                    (task_id,)
-                )
-            task_manager.delete_task(task_id)
-
-        with registry._connect() as conn:
-            conn.execute(
-                "DELETE FROM agents WHERE id = ?",
-                (agent_id,)
-            )
