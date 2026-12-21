@@ -32,7 +32,9 @@ status: `pending`, `queued`, `ready`, `running`, `completed`, `failed`,
 or `cancelled`. Optional `created_after` and `created_before` parameters
 accept timezone-aware ISO 8601 timestamps and bound the creation-time window.
 When both are supplied, `created_after` must not be later than
-`created_before`. Results are ordered by creation time descending with a
-stable resource-ID tie-breaker. Each item contains an event type, resource ID,
+`created_before`. The optional `search` parameter performs a case-insensitive
+substring search across the activity label and resource ID, with a maximum
+length of 100 characters. Results are ordered by creation time descending
+with a stable resource-ID tie-breaker. Each item contains an event type, resource ID,
 display label, current status, and creation timestamp. It does not expose task
 inputs, results, or execution errors.
