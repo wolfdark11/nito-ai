@@ -41,6 +41,7 @@ on:
       - feature/secured-plan-approval-gate
       - feature/orchestration-session-preparation
       - feature/orchestration-step-scheduler
+      - feature/plan-task-materialization
 
 jobs:
   test:
