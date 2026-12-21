@@ -56,8 +56,6 @@ on:
       - fix-preserve-unbounded-internal-task-reads
       - feat/dashboard-recent-activity-api
       - feat/paginate-dashboard-activity
-      - feat/paginate-dashboard-activity
-      - feat/filter-dashboard-activity-type
       - feat/filter-dashboard-activity-type
       - feat/filter-dashboard-activity-status
   push:
