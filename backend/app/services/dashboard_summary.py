@@ -146,8 +146,8 @@ class DashboardSummaryService:
                   AND (? IS NULL OR created_at <= ?)
                   AND (
                     ? IS NULL
-                    OR LOWER(label) LIKE LOWER(?) ESCAPE '\\'
-                    OR LOWER(activity_id) LIKE LOWER(?) ESCAPE '\\'
+                    OR LOWER(label) LIKE LOWER(?) ESCAPE '\'
+                    OR LOWER(activity_id) LIKE LOWER(?) ESCAPE '\'
                   )
                 ORDER BY created_at DESC, activity_id DESC
                 LIMIT ? OFFSET ?
