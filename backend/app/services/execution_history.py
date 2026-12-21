@@ -48,7 +48,7 @@ class ExecutionHistory:
                 SET status = ?, error = ?, completed_at = ?
                 WHERE id = ? AND status = 'running'
                 """,
-                ("failed", error, completed_at, execution_id)
+                ("failed", sanitize_error_message(error), completed_at, execution_id)
             )
             return cursor.rowcount == 1
 
@@ -85,7 +85,7 @@ class ExecutionHistory:
                 SET status = 'failed', error = ?, completed_at = ?
                 WHERE id = ? AND status IN ('queued', 'running')
                 """,
-                (error, completed_at, task_id)
+                (sanitize_error_message(error), completed_at, task_id)
             )
             history_cursor = conn.execute(
                 """
@@ -93,7 +93,7 @@ class ExecutionHistory:
                 SET status = 'failed', error = ?, completed_at = ?
                 WHERE id = ? AND task_id = ? AND status = 'running'
                 """,
-                (error, completed_at, execution_id, task_id)
+                (sanitize_error_message(error), completed_at, execution_id, task_id)
             )
             if task_cursor.rowcount != 1 or history_cursor.rowcount != 1:
                 raise RuntimeError("Task or execution history is no longer active")
@@ -108,7 +108,7 @@ class ExecutionHistory:
                 SET status = 'cancelled', error = ?, completed_at = ?
                 WHERE id = ? AND status = 'running'
                 """,
-                (reason, completed_at, task_id)
+                (sanitize_error_message(reason), completed_at, task_id)
             )
             history_cursor = conn.execute(
                 """
@@ -116,7 +116,7 @@ class ExecutionHistory:
                 SET status = 'cancelled', error = ?, completed_at = ?
                 WHERE id = ? AND task_id = ? AND status = 'running'
                 """,
-                (reason, completed_at, execution_id, task_id)
+                (sanitize_error_message(reason), completed_at, execution_id, task_id)
             )
             if task_cursor.rowcount != 1 or history_cursor.rowcount != 1:
                 raise RuntimeError("Task or execution history is no longer running")
