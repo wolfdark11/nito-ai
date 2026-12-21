@@ -12,6 +12,7 @@ PlanAction = Literal[
     "configuration_audit",
     "network_audit",
     "web_application_audit",
+    "web_security_headers",
     "report_generation",
 ]
 
