@@ -261,13 +261,13 @@ async def test_dispatch_existing_task_assigns_and_queues_pending_task():
     ready = Agent(
         id="agent-ready-existing",
         name="Ready Existing",
-        capabilities=["network_audit"],
+        capabilities=["network_audit", "asset_inventory"],
     )
     tasks = FakeTasks()
     existing = Task(
         id="existing-task-01",
         title="Existing plan task",
-        input={"required_capabilities": ["network_audit"]},
+        input={"action": "asset_inventory", "required_capabilities": ["network_audit"]},
     )
     tasks.created.append(existing)
     tasks.statuses[existing.id] = "pending"
@@ -434,3 +434,51 @@ async def test_orchestrator_dispatches_to_registered_web_security_headers_agent(
     assert result.status == "queued"
     assert dispatch_engine.enqueued == [result.id]
     assert registration_engine.executors[WEB_SECURITY_HEADERS_AGENT_ID] is execute_web_security_headers
+
+
+
+@pytest.mark.anyio
+async def test_dispatch_routes_web_security_headers_action_to_matching_agent():
+    asset_agent = Agent(
+        id="agent-asset-action",
+        name="Asset Inventory",
+        capabilities=["asset_inventory"],
+    )
+    headers_agent = Agent(
+        id="agent-headers-action",
+        name="Web Security Headers",
+        capabilities=["web_security_headers", "http_security_headers"],
+    )
+    service = make_orchestrator(
+        [asset_agent, headers_agent],
+        [asset_agent.id, headers_agent.id],
+    )
+
+    result = await service.dispatch(
+        TaskCreate(
+            title="Action-based web security headers routing",
+            input={"action": "web_security_headers"},
+        )
+    )
+
+    assert result.agent_id == headers_agent.id
+
+
+@pytest.mark.anyio
+async def test_dispatch_fails_closed_when_action_has_no_matching_agent():
+    asset_agent = Agent(
+        id="agent-asset-only",
+        name="Asset Inventory",
+        capabilities=["asset_inventory"],
+    )
+    service = make_orchestrator([asset_agent], [asset_agent.id])
+
+    with pytest.raises(OrchestrationError, match="No eligible idle agent"):
+        await service.dispatch(
+            TaskCreate(
+                title="Unsupported network audit executor",
+                input={"action": "network_audit"},
+            )
+        )
+
+    assert service.tasks.created == []

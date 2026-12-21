@@ -1,12 +1,7 @@
 import asyncio
 
-from app.agents.registry import (
-    MAX_CAPABILITIES,
-    MAX_CAPABILITY_LENGTH,
-    Agent,
-    AgentRegistry,
-    registry,
-)
+from app.agents.registry import Agent, AgentRegistry, registry
+from app.core.capabilities import required_capabilities_from_input
 from app.executors.registry import ExecutorRegistry, executor_registry
 from app.models.task import Task, TaskCreate
 from app.core.execution_engine import ExecutionEngine, execution_engine
@@ -38,23 +33,10 @@ class AgentOrchestrator:
 
     @staticmethod
     def _required_capabilities(data: TaskCreate) -> set[str]:
-        raw = data.input.get("required_capabilities", [])
-        if (
-            not isinstance(raw, list)
-            or any(not isinstance(item, str) or not item.strip() for item in raw)
-        ):
-            raise OrchestrationError(
-                "required_capabilities must be a list of non-empty strings"
-            )
-        if len(raw) > MAX_CAPABILITIES:
-            raise OrchestrationError(
-                f"required_capabilities cannot exceed {MAX_CAPABILITIES} entries"
-            )
-        if any(len(item.strip()) > MAX_CAPABILITY_LENGTH for item in raw):
-            raise OrchestrationError(
-                f"required capability names cannot exceed {MAX_CAPABILITY_LENGTH} characters"
-            )
-        return {item.strip().casefold() for item in raw}
+        try:
+            return required_capabilities_from_input(data.input)
+        except ValueError as exc:
+            raise OrchestrationError(str(exc)) from exc
 
     @staticmethod
     def _supports(agent: Agent, required: set[str]) -> bool:
