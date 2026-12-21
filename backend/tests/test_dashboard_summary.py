@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from app.agents.registry import Agent, registry
 from app.core.database import database
 from app.models.plan import ExecutionPlan
@@ -104,7 +106,7 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
             SET status = 'completed', completed_at = ?
             WHERE id = ?
             """,
-            ("2026-12-21T12:00:05+00:00", execution_id),
+            (datetime.now(timezone.utc).isoformat(), execution_id),
         )
 
     performance = DashboardSummaryService().get_agent_performance()
