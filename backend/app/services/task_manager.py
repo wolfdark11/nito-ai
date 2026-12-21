@@ -87,6 +87,36 @@ class TaskManager:
 
         return self._row_to_task(row)
 
+    def cancel_before_execution(self, task_id: str) -> Task | None:
+        """Atomically cancel only tasks that have not entered execution."""
+        now = datetime.now(timezone.utc).isoformat()
+        with database.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT status FROM tasks WHERE id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["status"] not in {"pending", "queued"}:
+                raise ValueError("Only pending or queued tasks can be cancelled")
+
+            cursor = conn.execute(
+                """
+                UPDATE tasks
+                SET status = 'cancelled', completed_at = ?
+                WHERE id = ? AND status IN ('pending', 'queued')
+                """,
+                (now, task_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Task changed before cancellation")
+            updated = conn.execute(
+                "SELECT * FROM tasks WHERE id = ?",
+                (task_id,),
+            ).fetchone()
+        return self._row_to_task(updated)
+
     def assign_agent(self, task_id: str, agent_id: str) -> Task | None:
         """Assign an agent only while a task is still pending."""
         with database.connect() as conn:
@@ -157,8 +187,10 @@ class TaskManager:
         now = datetime.now(timezone.utc).isoformat()
 
         with database.connect() as conn:
-            # Serialize competing transitions before reading the current state.
+            # Serialize competing lifecycle transitions before reading state.
+            # This prevents a worker from overwriting a concurrent cancellation.
             conn.execute("BEGIN IMMEDIATE")
+
             row = conn.execute(
                 "SELECT * FROM tasks WHERE id = ?",
                 (task_id,)
