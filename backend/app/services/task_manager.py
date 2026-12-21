@@ -187,11 +187,8 @@ class TaskManager:
         now = datetime.now(timezone.utc).isoformat()
 
         with database.connect() as conn:
-            # Serialize competing transitions before reading the current state.
-            conn.execute("BEGIN IMMEDIATE")
-            # Serialize lifecycle transitions against cancellation. Without an
-            # immediate write lock, a worker can read "queued", lose the race
-            # to cancellation, then overwrite "cancelled" with "running".
+            # Serialize competing lifecycle transitions before reading state.
+            # This prevents a worker from overwriting a concurrent cancellation.
             conn.execute("BEGIN IMMEDIATE")
 
             row = conn.execute(
