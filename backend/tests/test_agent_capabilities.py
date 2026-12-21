@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import sqlite3
 
 import pytest
+from pydantic import ValidationError
 
 from app.agents.registry import Agent, AgentRegistry
 
@@ -100,3 +101,21 @@ def test_agent_capabilities_enforce_count_and_name_length_limits(tmp_path):
         )
 
     assert registry.list_all() == []
+
+
+
+def test_agent_model_bounds_metadata_fields():
+    with pytest.raises(ValidationError):
+        Agent(id="", name="Valid Name")
+
+    with pytest.raises(ValidationError):
+        Agent(id="x" * 129, name="Valid Name")
+
+    with pytest.raises(ValidationError):
+        Agent(id="valid-id", name="")
+
+    with pytest.raises(ValidationError):
+        Agent(id="valid-id", name="x" * 121)
+
+    with pytest.raises(ValidationError):
+        Agent(id="valid-id", name="Valid Name", description="x" * 2001)

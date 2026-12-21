@@ -89,3 +89,9 @@ endpoint accepts `limit` from 1 to 100 (default 50) and `offset` from 0 to
 10,000. The response includes the total number of registered agents so
 operator interfaces can display page counts. Internal orchestrator registry
 reads remain unpaginated and are not affected by this API limit.
+
+
+Agent metadata is bounded at the model/API boundary: IDs are limited to 128
+characters, names to 120 characters, descriptions to 2,000 characters, and
+capability lists to the existing 32-item maximum. Individual capability names
+retain the existing 64-character validation.
