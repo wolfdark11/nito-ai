@@ -2,6 +2,15 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 
+class ExecutionEngineRuntime(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    is_running: bool
+    queue_size: int
+    active_workers: int
+    max_workers: int
+
+
 class DashboardSummary(BaseModel):
     """Aggregated, non-sensitive operational counts for the dashboard."""
 
@@ -13,3 +22,4 @@ class DashboardSummary(BaseModel):
     plans: dict[str, int]
     runs: dict[str, int]
     executions: dict[str, int]
+    execution_engine: ExecutionEngineRuntime
