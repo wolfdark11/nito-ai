@@ -87,3 +87,8 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     assert summary.plans["approved"] == 1
     assert summary.runs["ready"] == 1
     assert summary.executions["running"] == 1
+
+    assert summary.execution_engine.is_running is False
+    assert summary.execution_engine.queue_size == 0
+    assert summary.execution_engine.worker_count == 0
+    assert summary.execution_engine.max_workers >= 1
