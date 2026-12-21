@@ -131,7 +131,7 @@ class ExecutionHistory:
                 SET status = 'failed', error = ?, completed_at = ?
                 WHERE id = ? AND status = 'running'
                 """,
-                (error, completed_at, task_id)
+                (sanitize_error_message(error), completed_at, task_id)
             )
             conn.execute(
                 """
@@ -139,7 +139,7 @@ class ExecutionHistory:
                 SET status = 'failed', error = ?, completed_at = ?
                 WHERE task_id = ? AND status = 'running'
                 """,
-                (error, completed_at, task_id)
+                (sanitize_error_message(error), completed_at, task_id)
             )
             return task_cursor.rowcount
 
