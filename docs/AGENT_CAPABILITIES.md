@@ -80,3 +80,12 @@ Capability matching is rechecked at execution time, but remains a scheduling con
 ## Agent runtime status
 
 The agent status endpoint accepts only `idle` and `disabled` as operator-managed states. The `running` state is owned by the Execution Engine and cannot be set or overwritten through the public status API. Attempts to change a currently running agent return HTTP 409. This prevents manual status changes from making an executing agent appear available for new work.
+
+
+## Agent inventory pagination
+
+Authenticated `GET /api/agents/` returns a bounded page of agents. The
+endpoint accepts `limit` from 1 to 100 (default 50) and `offset` from 0 to
+10,000. The response includes the total number of registered agents so
+operator interfaces can display page counts. Internal orchestrator registry
+reads remain unpaginated and are not affected by this API limit.
