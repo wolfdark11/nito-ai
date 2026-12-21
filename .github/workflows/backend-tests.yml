@@ -21,6 +21,7 @@ on:
       - feature/orchestration-session-preparation
       - feature/orchestration-step-scheduler
       - feature/plan-task-materialization
+      - feature/plan-execution-coordinator
       - feature/plan-task-materialization
   push:
     branches:
