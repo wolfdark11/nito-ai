@@ -94,3 +94,53 @@ async def test_stop_rejects_new_tasks_while_draining():
             task_manager.delete_task(task_id)
         with registry._connect() as conn:
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
+
+
+@pytest.mark.anyio
+async def test_executor_cancellation_marks_task_and_history_cancelled():
+    agent_id = "nito-cancellation-test-agent"
+    task_id = None
+    engine = ExecutionEngine(max_workers=1)
+    executor_started = asyncio.Event()
+    never_release = asyncio.Event()
+
+    async def waiting_executor(agent, task):
+        executor_started.set()
+        await never_release.wait()
+        return {"success": True}
+
+    try:
+        registry.register(Agent(id=agent_id, name="NITO Cancellation Test Agent"))
+        engine.register_executor(agent_id, waiting_executor)
+        task = task_manager.create_task(
+            TaskCreate(title="Cancellation Persistence Test", agent_id=agent_id)
+        )
+        task_id = task.id
+        task_manager.update_status(task_id, "queued")
+
+        await engine.start()
+        await asyncio.wait_for(executor_started.wait(), timeout=5)
+
+        worker = engine.workers[0]
+        worker.cancel()
+        result = await asyncio.gather(worker, return_exceptions=True)
+
+        assert isinstance(result[0], asyncio.CancelledError)
+
+        cancelled_task = task_manager.get_task(task_id)
+        history = execution_history.get_by_task(task_id)
+        updated_agent = registry.get(agent_id)
+
+        assert cancelled_task.status == "cancelled"
+        assert cancelled_task.error == "Execution cancelled"
+        assert len(history) == 1
+        assert history[0]["status"] == "cancelled"
+        assert history[0]["error"] == "Execution cancelled"
+        assert history[0]["completed_at"] is not None
+        assert updated_agent.status == "idle"
+    finally:
+        await engine.stop()
+        if task_id is not None:
+            task_manager.delete_task(task_id)
+        with registry._connect() as conn:
+            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
