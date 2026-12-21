@@ -7,10 +7,11 @@ from app.models.task import Task
 from app.services.task_manager import task_manager
 from app.executors.registry import executor_registry
 from app.services.execution_history import execution_history
+from app.models.execution import ExecutionResult
 
 
 logger = logging.getLogger(__name__)
-AgentExecutor = Callable[[Agent, Task], Awaitable[dict]]
+AgentExecutor = Callable[[Agent, Task], Awaitable[dict | ExecutionResult]]
 
 
 class ExecutionEngine:
@@ -156,11 +157,19 @@ class ExecutionEngine:
                 if task is None:
                     raise RuntimeError("Task disappeared during execution")
                 result = await executor(agent, task)
-                if not isinstance(result, dict):
-                    raise TypeError("Agent executor must return a dictionary")
+                if not isinstance(result, (dict, ExecutionResult)):
+                    raise TypeError("Agent executor must return a dictionary or ExecutionResult")
+                validated_result = ExecutionResult.model_validate(result)
+                if not validated_result.success:
+                    raise RuntimeError(
+                        validated_result.summary or "Executor reported an unsuccessful result"
+                    )
+                normalized_result = validated_result.model_dump(
+                    mode="json", exclude_unset=True
+                )
                 await self._db(
                     execution_history.complete_task_execution,
-                    task_id, execution_id, result
+                    task_id, execution_id, normalized_result
                 )
             except asyncio.CancelledError:
                 if execution_id is not None:
