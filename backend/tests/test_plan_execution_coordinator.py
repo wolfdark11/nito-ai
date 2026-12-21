@@ -129,7 +129,7 @@ async def test_coordinator_fails_run_and_cancels_unqueued_task(coordinator_conte
         statuses = conn.execute(
             "SELECT status FROM tasks ORDER BY created_at, rowid"
         ).fetchall()
-    assert statuses[0]["status"] == "cancelled"
+    assert [row["status"] for row in statuses] == ["cancelled", "cancelled"]
 
 
 @pytest.mark.anyio
