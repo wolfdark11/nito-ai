@@ -1,4 +1,6 @@
 
+from uuid import uuid4
+
 import pytest
 
 from app.agents.registry import Agent, registry
@@ -11,7 +13,7 @@ from app.services.execution_history import execution_history
 @pytest.mark.anyio
 async def test_executor_failure_marks_task_failed():
 
-    agent_id = "nito-failure-test-agent"
+    agent_id = f"nito-failure-test-agent-{uuid4()}"
     task_id = None
 
     engine = ExecutionEngine(max_workers=2)
@@ -73,13 +75,12 @@ async def test_executor_failure_marks_task_failed():
         await engine.stop()
 
         if task_id:
-            task_manager.delete_task(task_id)
-
             with registry._connect() as conn:
                 conn.execute(
                     "DELETE FROM execution_history WHERE task_id = ?",
                     (task_id,)
                 )
+            task_manager.delete_task(task_id)
 
         with registry._connect() as conn:
             conn.execute(
