@@ -1,0 +1,143 @@
+from app.models.run import OrchestrationRun, PlanExecutionProgress
+from app.services.orchestration_scheduler import orchestration_scheduler
+from app.services.plan_task_materializer import plan_task_materializer
+from app.services.orchestrator import orchestrator
+from app.services.task_manager import task_manager
+
+
+class PlanExecutionCoordinator:
+    """Advance an approved plan by dispatching one dependency-ready task at a time."""
+
+    def __init__(
+        self,
+        scheduler=orchestration_scheduler,
+        materializer=plan_task_materializer,
+        tasks=task_manager,
+        agent_orchestrator=orchestrator,
+    ):
+        self.scheduler = scheduler
+        self.materializer = materializer
+        self.tasks = tasks
+        self.agent_orchestrator = agent_orchestrator
+
+    def _task_id(self, run_id: str, step_id: str) -> str | None:
+        return self.materializer.get_task_id(run_id, step_id)
+
+    def _fail_missing_task(self, run_id: str, step_id: str, message: str):
+        run = self.scheduler.fail_step(run_id, step_id, message)
+        return PlanExecutionProgress(
+            action="failed",
+            run=run,
+            active_step_id=step_id,
+        )
+
+    async def _dispatch(self, run_id: str, step_id: str, task_id: str):
+        try:
+            task = await self.agent_orchestrator.dispatch_existing_task(task_id)
+        except Exception as exc:
+            current = self.tasks.get_task(task_id)
+            if current is not None and current.status in {"pending", "queued"}:
+                try:
+                    self.tasks.update_status(task_id, "cancelled")
+                except ValueError:
+                    pass
+            run = self.scheduler.fail_step(run_id, step_id, str(exc))
+            return PlanExecutionProgress(
+                action="failed",
+                run=run,
+                active_step_id=step_id,
+                task_id=task_id,
+            )
+
+        run = self.scheduler.get_run(run_id)
+        if run is None:
+            raise LookupError("Orchestration run not found")
+        return PlanExecutionProgress(
+            action="dispatched",
+            run=run,
+            active_step_id=step_id,
+            task_id=task.id,
+        )
+
+    async def advance(self, run_id: str) -> PlanExecutionProgress:
+        run = self.scheduler.get_run(run_id)
+        if run is None:
+            raise LookupError("Orchestration run not found")
+
+        if run.status == "completed":
+            return PlanExecutionProgress(action="completed", run=run)
+        if run.status == "failed":
+            return PlanExecutionProgress(action="failed", run=run)
+
+        active_step = next(
+            (step for step in run.steps if step.status == "running"),
+            None,
+        )
+
+        if active_step is not None:
+            task_id = self._task_id(run_id, active_step.step_id)
+            if task_id is None:
+                return self._fail_missing_task(
+                    run_id,
+                    active_step.step_id,
+                    "No task is linked to the active orchestration step",
+                )
+
+            task = self.tasks.get_task(task_id)
+            if task is None:
+                return self._fail_missing_task(
+                    run_id,
+                    active_step.step_id,
+                    "The task linked to the active step no longer exists",
+                )
+
+            if task.status == "completed":
+                run = self.scheduler.complete_step(run_id, active_step.step_id)
+                if run.status == "completed":
+                    return PlanExecutionProgress(action="completed", run=run)
+            elif task.status in {"failed", "cancelled"}:
+                run = self.scheduler.fail_step(
+                    run_id,
+                    active_step.step_id,
+                    task.error or f"Task ended with status: {task.status}",
+                )
+                return PlanExecutionProgress(
+                    action="failed",
+                    run=run,
+                    active_step_id=active_step.step_id,
+                    task_id=task_id,
+                )
+            elif task.status == "pending":
+                return await self._dispatch(
+                    run_id,
+                    active_step.step_id,
+                    task_id,
+                )
+            else:
+                return PlanExecutionProgress(
+                    action="waiting",
+                    run=run,
+                    active_step_id=active_step.step_id,
+                    task_id=task_id,
+                )
+
+        step = self.scheduler.claim_next_ready_step(run_id)
+        if step is None:
+            refreshed = self.scheduler.get_run(run_id)
+            if refreshed is None:
+                raise LookupError("Orchestration run not found")
+            action = "completed" if refreshed.status == "completed" else "waiting"
+            return PlanExecutionProgress(action=action, run=refreshed)
+
+        task_id = self._task_id(run_id, step.step_id)
+        if task_id is None:
+            return self._fail_missing_task(
+                run_id,
+                step.step_id,
+                "No materialized task exists for the ready orchestration step",
+            )
+
+        return await self._dispatch(run_id, step.step_id, task_id)
+
+
+plan_execution_coordinator = PlanExecutionCoordinator()
