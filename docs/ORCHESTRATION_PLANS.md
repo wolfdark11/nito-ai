@@ -173,3 +173,10 @@ Plan approval uses a serialized SQLite write transaction. If two authenticated
 approval requests race for the same plan, exactly one immutable approval audit
 record is created and the competing request receives an already-approved
 conflict.
+
+
+Materialized task dispatch is idempotent across backend processes. If another
+worker has already moved the task to `queued` or `running`, repeated dispatch
+requests return the current task state instead of failing the orchestration
+run or enqueueing duplicate work. A task assigned by a competing process is
+re-read before dispatch continues.
