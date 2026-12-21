@@ -117,9 +117,16 @@ class DashboardSummaryService:
             )
         return items
 
-    def get_recent_activity(self, *, limit: int = 20) -> list[RecentActivityItem]:
+    def get_recent_activity(
+        self,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[RecentActivityItem]:
         if isinstance(limit, bool) or not 1 <= limit <= 100:
             raise ValueError("Recent activity limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Recent activity offset must be between 0 and 10000")
 
         with database.connect() as conn:
             rows = conn.execute(
@@ -143,9 +150,9 @@ class DashboardSummaryService:
                     FROM orchestration_session_runs
                 )
                 ORDER BY created_at DESC, activity_id DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (limit,),
+                (limit, offset),
             ).fetchall()
 
         return [
