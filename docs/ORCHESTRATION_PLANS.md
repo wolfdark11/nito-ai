@@ -113,7 +113,9 @@ Authenticated operators can list recent runs for a prepared session with
 an empty list when the session has no runs.
 
 Authenticated operators can retrieve persisted run status and per-step progress
-with `GET /orchestrator/runs/{run_id}`. Unknown run IDs return `404`.
+with `GET /orchestrator/runs/{run_id}`. After task materialization, each step
+includes its linked task ID; before materialization that field is `null`.
+Unknown run IDs return `404`.
 
 The run advance endpoint dispatches at most one dependency-ready task at a
 time through the existing Agent Orchestrator and Execution Engine. A later

@@ -53,6 +53,7 @@ on:
       - fix/paginate-session-run-list
       - feat/dashboard-execution-engine-runtime-metrics
       - fix-sanitize-legacy-history-errors
+      - fix-preserve-unbounded-internal-task-reads
   push:
     branches:
       - feature/execution-engine-reliability
@@ -106,6 +107,7 @@ on:
       - feat/dashboard-execution-engine-runtime-metrics
       - fix-sanitize-legacy-history-errors
       - fix-preserve-unbounded-internal-task-reads
+      - feat-link-task-ids-in-orchestration-run-progress
 
 jobs:
   test:

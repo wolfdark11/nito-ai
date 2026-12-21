@@ -19,6 +19,7 @@ class OrchestrationRunStep(BaseModel):
 
     step_id: str
     position: int
+    task_id: str | None = None
     depends_on: list[str]
     status: RunStepStatus
     error: str | None = None
