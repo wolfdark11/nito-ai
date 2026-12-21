@@ -126,3 +126,13 @@ executor as context; the API does not independently verify asset ownership.
 Only use this workflow against systems you own or are explicitly authorized
 to assess. Approval and task dispatch do not bypass executor capability checks,
 timeouts, retries, or execution history.
+
+
+## Task cancellation
+
+Authenticated operators can cancel tasks before execution begins with
+`POST /tasks/{task_id}/cancel`. Pending and queued tasks can be cancelled.
+Running tasks are not interrupted by this endpoint and return `409`; terminal
+tasks also cannot be cancelled. A queued task that is cancelled remains in the
+in-memory queue until a worker dequeues and skips it based on its persisted
+terminal status.
