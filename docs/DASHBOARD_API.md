@@ -38,3 +38,11 @@ length of 100 characters. Results are ordered by creation time descending
 with a stable resource-ID tie-breaker. Each item contains an event type, resource ID,
 display label, current status, and creation timestamp. It does not expose task
 inputs, results, or execution errors.
+
+## Agent performance
+
+Authenticated `GET /dashboard/agent-performance` returns aggregate execution
+counts per registered agent, including completed, failed, and cancelled
+attempts, completion ratio, and average duration when completed attempts are
+available. The endpoint supports `limit` from 1 to 100 and `offset` from 0 to
+10,000. It does not return task inputs, execution results, or error messages.
