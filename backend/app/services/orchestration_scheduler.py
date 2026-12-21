@@ -238,6 +238,7 @@ class OrchestrationScheduler:
             raise LookupError("Orchestration run not found")
         if run["status"] not in {"ready", "running"}:
             raise ValueError("Orchestration run is not active")
+
     def complete_step(self, run_id: str, step_id: str) -> OrchestrationRun:
         now = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
