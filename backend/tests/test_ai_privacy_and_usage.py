@@ -81,7 +81,14 @@ def test_redaction_covers_additional_secret_fields_and_provider_tokens():
         'private_key=private-value '
         'AKIA1234567890ABCDEF '
         'AIza123456789abcdefghijklmnopqrstuvwxyz '
-        'ghp_abcdefghijklmnopqrstuvwxyz1234567890'
+        'ghp_abcdefghijklmnopqrstuvwxyz1234567890 '
+        'github_pat_abcdefghijklmnopqrstuvwxyz1234567890 '
+        'xoxb-1234567890-abcdefghij '
+        'glpat-abcdefghijklmnopqrstuvwxyz1234567890 '
+        'npm_abcdefghijklmnopqrstuvwxyz1234567890 '
+        'pypi-abcdefghijklmnopqrstuvwxyz1234567890 '
+        'ya29.abcdefghijklmnopqrstuvwxyz1234567890 '
+        'ASIA1234567890ABCDEF'
     )
     result = redact_sensitive_text(value)
 
@@ -95,6 +102,13 @@ def test_redaction_covers_additional_secret_fields_and_provider_tokens():
         "AKIA1234567890ABCDEF",
         "AIza123456789abcdefghijklmnopqrstuvwxyz",
         "ghp_abcdefghijklmnopqrstuvwxyz1234567890",
+        "github_pat_abcdefghijklmnopqrstuvwxyz1234567890",
+        "xoxb-1234567890-abcdefghij",
+        "glpat-abcdefghijklmnopqrstuvwxyz1234567890",
+        "npm_abcdefghijklmnopqrstuvwxyz1234567890",
+        "pypi-abcdefghijklmnopqrstuvwxyz1234567890",
+        "ya29.abcdefghijklmnopqrstuvwxyz1234567890",
+        "ASIA1234567890ABCDEF",
     ):
         assert secret not in result
 
