@@ -25,6 +25,8 @@ class FakeDashboardService:
         offset=0,
         activity_type=None,
         status=None,
+        created_after=None,
+        created_before=None,
     ):
         if self.error:
             raise self.error
@@ -34,6 +36,10 @@ class FakeDashboardService:
         ]
         if status is not None:
             activity = [item for item in activity if item.status == status]
+        if created_after is not None:
+            activity = [item for item in activity if item.created_at >= created_after]
+        if created_before is not None:
+            activity = [item for item in activity if item.created_at <= created_before]
         return activity[offset:offset + limit]
 
 
@@ -105,6 +111,8 @@ def test_dashboard_recent_activity_endpoint_returns_bounded_events(monkeypatch):
         offset=0,
         activity_type="task",
         status="completed",
+        created_after=datetime(2026, 12, 21, 11, 0, tzinfo=timezone.utc),
+        created_before=datetime(2026, 12, 21, 13, 0, tzinfo=timezone.utc),
     )
 
     assert result == activity
