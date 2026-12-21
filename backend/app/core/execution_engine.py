@@ -2,7 +2,12 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
-from app.agents.registry import Agent, registry
+from app.agents.registry import (
+    MAX_CAPABILITIES,
+    MAX_CAPABILITY_LENGTH,
+    Agent,
+    registry,
+)
 from app.models.task import Task
 from app.services.task_manager import task_manager
 from app.executors.registry import executor_registry
@@ -100,8 +105,6 @@ class ExecutionEngine:
 
     @staticmethod
     def _validate_required_capabilities(agent: Agent, task: Task) -> None:
-        from app.agents.registry import MAX_CAPABILITIES, MAX_CAPABILITY_LENGTH
-
         required = task.input.get("required_capabilities", [])
         if (
             not isinstance(required, list)
