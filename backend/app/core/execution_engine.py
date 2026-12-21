@@ -271,6 +271,7 @@ class ExecutionEngine:
                                 raise RuntimeError(
                                     "Could not record failed execution attempt"
                                 ) from exc
+                            execution_id = None
                             logger.warning(
                                 "Retrying task %s after attempt %s/%s: %s",
                                 task_id, attempt + 1, self.max_retries + 1, exc
