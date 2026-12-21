@@ -40,6 +40,9 @@ def _provider(name: str, kind: str, base_url: str, model: str, key_name: str):
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError(f"AI provider '{name}' base URL cannot contain credentials, query, or fragment")
     key = os.getenv(key_name)
+    # Cloud routes may supply their model independently. Local Ollama still
+    # needs a model configured because it has no API credential to signal readiness.
+    enabled = bool(model) if name == "ollama" else bool(key)
     return ProviderConfig(
         name=name,
         kind=kind,
@@ -47,7 +50,7 @@ def _provider(name: str, kind: str, base_url: str, model: str, key_name: str):
         model=model,
         api_key=key,
         timeout_seconds=_positive_float("NITO_AI_TIMEOUT_SECONDS", 30),
-        enabled=bool(model and (key or name == "ollama")),
+        enabled=enabled,
     )
 
 
