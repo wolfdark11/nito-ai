@@ -162,6 +162,21 @@ class ExecutionEngine:
                     execution_history.complete_task_execution,
                     task_id, execution_id, result
                 )
+            except asyncio.CancelledError:
+                if execution_id is not None:
+                    try:
+                        await self._db(
+                            execution_history.cancel_task_execution,
+                            task_id,
+                            execution_id,
+                            "Execution cancelled"
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Could not persist cancellation for task %s / execution %s",
+                            task_id, execution_id
+                        )
+                raise
             except Exception as exc:
                 if execution_id is not None:
                     try:
