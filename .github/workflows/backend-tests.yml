@@ -61,6 +61,7 @@ on:
       - test/concurrent-terminal-task-transitions
       - fix/bound-execution-result-payloads
       - fix/bound-task-and-plan-inputs
+      - fix/enforce-one-active-task-per-agent
 
 jobs:
   test:
