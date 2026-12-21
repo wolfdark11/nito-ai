@@ -17,6 +17,8 @@ class PlanTaskMaterializer:
         created_tasks: list[Task] = []
 
         with database.connect() as conn:
+            # Serialize concurrent materializers before checking existing mappings.
+            conn.execute("BEGIN IMMEDIATE")
             run = conn.execute(
                 """
                 SELECT
