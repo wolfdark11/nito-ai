@@ -101,7 +101,7 @@ class TaskManager:
             if row["agent_id"] not in (None, agent_id):
                 raise ValueError("Task is already assigned to a different agent")
 
-            conn.execute(
+            cursor = conn.execute(
                 """
                 UPDATE tasks
                 SET agent_id = ?
@@ -109,6 +109,8 @@ class TaskManager:
                 """,
                 (agent_id, task_id),
             )
+            if cursor.rowcount != 1:
+                raise ValueError("Task changed before agent assignment")
             updated = conn.execute(
                 "SELECT * FROM tasks WHERE id = ?",
                 (task_id,),
