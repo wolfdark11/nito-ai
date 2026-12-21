@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from app.core.database import database
@@ -5,11 +7,12 @@ from app.models.plan import ExecutionPlan
 from app.services.plan_store import PlanStore
 
 
-def make_plan(plan_id="plan-persist-test"):
+def make_plan(plan_id="plan-persist-test", authorization_confirmed=False):
     return ExecutionPlan.model_validate({
         "plan_id": plan_id,
         "goal": "Audit the approved staging environment",
         "authorized_scope": "Company-owned staging assets only",
+        "authorization_confirmed": authorization_confirmed,
         "steps": [
             {
                 "id": "inventory",
@@ -50,3 +53,49 @@ def test_plan_store_rejects_duplicate_plan_ids(isolated_plan_store):
 
 def test_plan_store_returns_none_for_unknown_plan(isolated_plan_store):
     assert isolated_plan_store.get("missing-plan") is None
+
+
+def test_plan_store_requires_explicit_authorization_before_approval(isolated_plan_store):
+    plan = make_plan(authorization_confirmed=False)
+    isolated_plan_store.create(plan)
+
+    with pytest.raises(ValueError, match="explicitly confirmed"):
+        isolated_plan_store.approve(
+            plan.plan_id,
+            approved_by="test-operator",
+            approval_note="Reviewed the declared scope",
+        )
+
+
+def test_plan_store_records_approval_and_keeps_plan_non_executable(isolated_plan_store):
+    plan = make_plan(authorization_confirmed=True)
+    isolated_plan_store.create(plan)
+
+    approved = isolated_plan_store.approve(
+        plan.plan_id,
+        approved_by="test-operator",
+        approval_note="Reviewed ownership and approved scope",
+    )
+
+    assert approved.status == "approved"
+    assert approved.requires_human_approval is False
+    assert approved.executable is False
+    assert approved.approval.approved_by == "test-operator"
+    assert approved.approval.approval_note == "Reviewed ownership and approved scope"
+
+
+def test_plan_approval_audit_record_cannot_be_modified(isolated_plan_store):
+    plan = make_plan(authorization_confirmed=True)
+    isolated_plan_store.create(plan)
+    isolated_plan_store.approve(
+        plan.plan_id,
+        approved_by="test-operator",
+        approval_note="Reviewed ownership and approved scope",
+    )
+
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        with database.connect() as conn:
+            conn.execute(
+                "UPDATE plan_approvals SET approval_note = ? WHERE plan_id = ?",
+                ("tampered", plan.plan_id),
+            )
