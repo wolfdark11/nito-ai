@@ -2,10 +2,10 @@ name: Backend Tests
 
 on:
   pull_request:
-  push:
-    branches:
-      - feature/execution-engine-reliability
-      - feature/asset-inventory-agent-v1
+
+concurrency:
+  group: backend-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
