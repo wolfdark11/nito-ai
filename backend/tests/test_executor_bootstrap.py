@@ -91,3 +91,30 @@ def test_existing_executor_is_not_overwritten(monkeypatch, bootstrap_agent):
         register_configured_test_executors()
 
     assert executor_registry.get(bootstrap_agent) is existing_executor
+
+
+@pytest.mark.anyio
+async def test_application_lifespan_registers_and_cleans_up_test_executor(
+    monkeypatch, bootstrap_agent
+):
+    from app import main
+
+    observed = {}
+
+    async def fake_start():
+        observed["executor_at_start"] = executor_registry.get(bootstrap_agent)
+
+    async def fake_stop():
+        observed["stop_called"] = True
+
+    monkeypatch.setattr(main.execution_engine, "start", fake_start)
+    monkeypatch.setattr(main.execution_engine, "stop", fake_stop)
+    monkeypatch.setenv("NITO_ENVIRONMENT", "development")
+    monkeypatch.setenv("NITO_TEST_EXECUTOR_AGENT_IDS", bootstrap_agent)
+
+    async with main.app.router.lifespan_context(main.app):
+        assert executor_registry.get(bootstrap_agent) is execute_test_task
+
+    assert observed["executor_at_start"] is execute_test_task
+    assert observed["stop_called"] is True
+    assert executor_registry.get(bootstrap_agent) is None
