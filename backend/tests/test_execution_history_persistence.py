@@ -1,5 +1,6 @@
 
 import json
+from uuid import uuid4
 
 from app.agents.registry import Agent, registry
 from app.models.task import TaskCreate
@@ -10,7 +11,7 @@ from app.services.execution_history import execution_history
 
 def test_execution_history_persists_after_reconnect():
 
-    agent_id = "nito-history-persistence-agent"
+    agent_id = f"nito-history-persistence-agent-{uuid4()}"
     task_id = None
 
     result = {
@@ -71,6 +72,8 @@ def test_execution_history_persists_after_reconnect():
 
     finally:
         if task_id is not None:
+            with registry._connect() as conn:
+                conn.execute("DELETE FROM execution_history WHERE task_id = ?", (task_id,))
             task_manager.delete_task(task_id)
 
         with registry._connect() as conn:
