@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from app.api import tasks as tasks_api
@@ -34,8 +35,8 @@ def test_task_history_endpoint_returns_typed_audit_records(monkeypatch):
         "task_id": task.id,
         "agent_id": "history-agent",
         "status": "completed",
-        "started_at": "2026-12-21T10:00:00+00:00",
-        "completed_at": "2026-12-21T10:00:05+00:00",
+        "started_at": datetime(2026, 12, 21, 10, 0, tzinfo=timezone.utc),
+        "completed_at": datetime(2026, 12, 21, 10, 0, 5, tzinfo=timezone.utc),
         "result": {"success": True, "summary": "Completed"},
         "error": None,
     }]
