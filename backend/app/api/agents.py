@@ -19,6 +19,10 @@ class AgentCreate(BaseModel):
     capabilities: list[str] = Field(default_factory=list)
 
 
+class AgentCapabilitiesUpdate(BaseModel):
+    capabilities: list[str]
+
+
 class AgentStatusUpdate(BaseModel):
     status: Literal["idle", "running", "disabled"]
 
@@ -37,18 +41,40 @@ async def create_agent(data: AgentCreate):
     try:
         agent = Agent(**data.model_dump())
         registry.register(agent)
-        return agent
+        return registry.get(agent.id)
 
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             status_code=409,
-            detail="Agent already exists"
-        )
+            detail=str(exc)
+        ) from exc
 
 
 @router.get("/{agent_id}")
 async def get_agent(agent_id: str):
     agent = registry.get(agent_id)
+
+    if agent is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent not found"
+        )
+
+    return agent
+
+
+@router.patch("/{agent_id}/capabilities")
+async def update_agent_capabilities(
+    agent_id: str,
+    data: AgentCapabilitiesUpdate
+):
+    try:
+        agent = registry.update_capabilities(
+            agent_id,
+            data.capabilities
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     if agent is None:
         raise HTTPException(
