@@ -16,7 +16,8 @@ def require_approval_principal(
 
     if (
         not expected_key
-        or len(expected_key.encode("utf-8")) < MIN_APPROVAL_KEY_BYTES
+        or not expected_key.isascii()
+        or len(expected_key.encode("ascii")) < MIN_APPROVAL_KEY_BYTES
         or not principal
         or not principal.strip()
     ):
@@ -24,7 +25,7 @@ def require_approval_principal(
             status_code=503,
             detail=(
                 "Operator authentication is not securely configured; "
-                "the approval key must contain at least 32 UTF-8 bytes "
+                "the approval key must contain at least 32 ASCII bytes "
                 "and the principal must be non-empty"
             ),
         )
@@ -32,9 +33,10 @@ def require_approval_principal(
     supplied_key = x_nito_approval_key
     if (
         supplied_key is None
+        or not supplied_key.isascii()
         or not hmac.compare_digest(
-            supplied_key.encode("utf-8"),
-            expected_key.encode("utf-8"),
+            supplied_key.encode("ascii"),
+            expected_key.encode("ascii"),
         )
     ):
         raise HTTPException(
