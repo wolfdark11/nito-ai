@@ -62,3 +62,46 @@ async def test_get_session_returns_404_when_missing(monkeypatch):
         await get_plan_session("missing", principal="operator")
 
     assert exc.value.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_task_materialization_endpoint_returns_pending_tasks(monkeypatch):
+    from app.api.orchestrator import materialize_plan_tasks
+    from app.models.task import Task
+    from app.services.plan_task_materializer import plan_task_materializer
+
+    expected = [
+        Task(
+            id="task-1",
+            title="Inventory assets",
+            input={"action": "asset_inventory"},
+        )
+    ]
+    captured = {}
+
+    def fake_materialize(run_id):
+        captured["run_id"] = run_id
+        return expected
+
+    monkeypatch.setattr(plan_task_materializer, "materialize", fake_materialize)
+    result = await materialize_plan_tasks("run-1", principal="operator")
+
+    assert result == expected
+    assert result[0].status == "pending"
+    assert captured["run_id"] == "run-1"
+
+
+@pytest.mark.anyio
+async def test_task_materialization_endpoint_rejects_unapproved_run(monkeypatch):
+    from app.api.orchestrator import materialize_plan_tasks
+    from app.services.plan_task_materializer import plan_task_materializer
+
+    def reject(_run_id):
+        raise PermissionError("An approved plan is required")
+
+    monkeypatch.setattr(plan_task_materializer, "materialize", reject)
+
+    with pytest.raises(HTTPException) as exc:
+        await materialize_plan_tasks("run-1", principal="operator")
+
+    assert exc.value.status_code == 403
