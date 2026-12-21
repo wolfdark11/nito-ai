@@ -4,6 +4,7 @@ import pytest
 
 from app.agents.asset_inventory import (
     AGENT_ID,
+    SCOPE_ENV_VAR,
     execute_asset_inventory,
     register_asset_inventory,
 )
@@ -12,7 +13,9 @@ from app.models.task import Task
 
 
 @pytest.mark.anyio
-async def test_asset_inventory_resolves_only_authorized_domain(monkeypatch):
+async def test_asset_inventory_resolves_only_server_scoped_domain(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com, example.org")
+
     def fake_getaddrinfo(host, port, family, socktype):
         assert host == "example.com"
         return [
@@ -21,52 +24,60 @@ async def test_asset_inventory_resolves_only_authorized_domain(monkeypatch):
         ]
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-    task = Task(
-        title="Inventory authorized domain",
-        input={"target": "EXAMPLE.COM.", "authorized_domains": ["example.com"]},
-    )
+    task = Task(title="Inventory scoped domain", input={"target": "EXAMPLE.COM."})
     result = await execute_asset_inventory(Agent(id="test", name="Test"), task)
+
     assert result["target"] == "example.com"
-    assert result["scope_match"] is True
-    assert result["authorization_verified"] is False
+    assert result["scope_enforced"] is True
+    assert result["scope_source"] == "server_configuration"
     assert result["addresses"] == ["203.0.113.10"]
     assert result["inventory_type"] == "passive_dns"
 
 
 @pytest.mark.anyio
-async def test_asset_inventory_rejects_out_of_scope_target(monkeypatch):
+async def test_asset_inventory_rejects_domain_outside_server_scope(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+
     def should_not_resolve(*args, **kwargs):
-        raise AssertionError("DNS lookup must not happen for an out-of-scope target")
+        raise AssertionError("DNS lookup must not happen for an out-of-scope domain")
 
     monkeypatch.setattr(socket, "getaddrinfo", should_not_resolve)
+    task = Task(title="Out-of-scope inventory", input={"target": "other.example"})
+    with pytest.raises(ValueError, match="server-configured"):
+        await execute_asset_inventory(Agent(id="test", name="Test"), task)
+
+
+@pytest.mark.anyio
+async def test_asset_inventory_requires_server_scope_configuration(monkeypatch):
+    monkeypatch.delenv(SCOPE_ENV_VAR, raising=False)
+    task = Task(title="Inventory without server scope", input={"target": "example.com"})
+    with pytest.raises(ValueError, match="not configured"):
+        await execute_asset_inventory(Agent(id="test", name="Test"), task)
+
+
+@pytest.mark.anyio
+async def test_asset_inventory_rejects_task_supplied_scope(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
     task = Task(
-        title="Inventory out-of-scope domain",
-        input={"target": "other.example", "authorized_domains": ["example.com"]},
+        title="Caller supplied scope",
+        input={"target": "example.com", "authorized_domains": ["example.com"]},
     )
-    with pytest.raises(ValueError, match="outside"):
+    with pytest.raises(ValueError, match="not accepted"):
         await execute_asset_inventory(Agent(id="test", name="Test"), task)
 
 
 @pytest.mark.anyio
-async def test_asset_inventory_requires_explicit_scope():
-    task = Task(title="Inventory without scope", input={"target": "example.com"})
-    with pytest.raises(ValueError, match="authorized_domains"):
-        await execute_asset_inventory(Agent(id="test", name="Test"), task)
-
-
-@pytest.mark.anyio
-async def test_asset_inventory_rejects_invalid_domain_forms():
+async def test_asset_inventory_rejects_invalid_domain_forms(monkeypatch):
     for target in ("*.example.com", "203.0.113.10", "example.com..", ".example.com"):
-        task = Task(
-            title="Invalid inventory target",
-            input={"target": target, "authorized_domains": [target]},
-        )
+        monkeypatch.setenv(SCOPE_ENV_VAR, target)
+        task = Task(title="Invalid inventory target", input={"target": target})
         with pytest.raises(ValueError):
             await execute_asset_inventory(Agent(id="test", name="Test"), task)
 
 
 @pytest.mark.anyio
-async def test_asset_inventory_normalizes_idna_scope(monkeypatch):
+async def test_asset_inventory_normalizes_idna_server_scope(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "xn--bcher-kva.example")
     resolved = []
 
     def fake_getaddrinfo(host, port, family, socktype):
@@ -76,11 +87,9 @@ async def test_asset_inventory_normalizes_idna_scope(monkeypatch):
         ]
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-    task = Task(
-        title="Inventory internationalized domain",
-        input={"target": "bücher.example", "authorized_domains": ["xn--bcher-kva.example"]},
-    )
+    task = Task(title="Internationalized domain", input={"target": "bücher.example"})
     result = await execute_asset_inventory(Agent(id="test", name="Test"), task)
+
     assert resolved == ["xn--bcher-kva.example"]
     assert result["target"] == "xn--bcher-kva.example"
 
@@ -118,20 +127,24 @@ def test_asset_inventory_registration_is_safe_to_repeat():
 
 
 @pytest.mark.anyio
-async def test_asset_inventory_bounds_authorization_input():
-    task = Task(
-        title="Inventory oversized scope",
-        input={
-            "target": "example.com",
-            "authorized_domains": [f"host-{index}.example.com" for index in range(101)],
-        },
+async def test_asset_inventory_bounds_server_scope_configuration(monkeypatch):
+    monkeypatch.setenv(
+        SCOPE_ENV_VAR,
+        ",".join(f"host-{index}.example.com" for index in range(101)),
     )
-    with pytest.raises(ValueError, match="between 1 and 100"):
+    task = Task(title="Oversized server scope", input={"target": "example.com"})
+    with pytest.raises(ValueError, match="cannot exceed 100"):
         await execute_asset_inventory(Agent(id="test", name="Test"), task)
 
-    task = Task(
-        title="Inventory oversized domain",
-        input={"target": "a" * 300, "authorized_domains": ["a" * 300]},
-    )
+    monkeypatch.setenv(SCOPE_ENV_VAR, "a" * 300)
+    task = Task(title="Oversized configured domain", input={"target": "example.com"})
     with pytest.raises(ValueError, match="maximum supported length"):
+        await execute_asset_inventory(Agent(id="test", name="Test"), task)
+
+
+@pytest.mark.anyio
+async def test_asset_inventory_rejects_empty_server_scope_entries(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com,,example.org")
+    task = Task(title="Malformed server scope", input={"target": "example.com"})
+    with pytest.raises(ValueError, match="empty domain"):
         await execute_asset_inventory(Agent(id="test", name="Test"), task)
