@@ -99,3 +99,34 @@ def test_plan_approval_audit_record_cannot_be_modified(isolated_plan_store):
                 "UPDATE plan_approvals SET approval_note = ? WHERE plan_id = ?",
                 ("tampered", plan.plan_id),
             )
+
+
+
+def test_plan_store_lists_recent_plans_with_approval_state(isolated_plan_store):
+    pending = make_plan(plan_id="pending-list-plan")
+    approved = make_plan(
+        plan_id="approved-list-plan",
+        authorization_confirmed=True,
+    )
+    isolated_plan_store.create(pending)
+    isolated_plan_store.create(approved)
+    isolated_plan_store.approve(
+        approved.plan_id,
+        approved_by="test-operator",
+        approval_note="Reviewed ownership and authorized scope",
+    )
+
+    plans = isolated_plan_store.list()
+    limited = isolated_plan_store.list(limit=1)
+
+    assert {item.plan.plan_id for item in plans} == {
+        pending.plan_id,
+        approved.plan_id,
+    }
+    assert {item.status for item in plans} == {"pending_approval", "approved"}
+    assert len(limited) == 1
+
+
+def test_plan_store_rejects_invalid_list_limit(isolated_plan_store):
+    with pytest.raises(ValueError, match="between 1 and 100"):
+        isolated_plan_store.list(limit=101)
