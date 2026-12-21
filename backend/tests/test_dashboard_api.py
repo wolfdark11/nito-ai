@@ -18,10 +18,14 @@ class FakeDashboardService:
             raise self.error
         return self.summary
 
-    def get_recent_activity(self, *, limit=20, offset=0):
+    def get_recent_activity(self, *, limit=20, offset=0, activity_type=None):
         if self.error:
             raise self.error
-        return self.activity[offset:offset + limit]
+        activity = [
+            item for item in self.activity
+            if activity_type is None or item.activity_type == activity_type
+        ]
+        return activity[offset:offset + limit]
 
 
 def make_summary():
@@ -87,6 +91,10 @@ def test_dashboard_recent_activity_endpoint_returns_bounded_events(monkeypatch):
         FakeDashboardService(activity=activity),
     )
 
-    result = dashboard_api.get_recent_activity(limit=10, offset=2)
+    result = dashboard_api.get_recent_activity(
+        limit=10,
+        offset=2,
+        activity_type="task",
+    )
 
     assert result == activity
