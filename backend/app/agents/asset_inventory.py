@@ -14,22 +14,37 @@ AGENT_NAME = "NITO Asset Inventory"
 def _normalize_domain(value: str) -> str:
     if not isinstance(value, str):
         raise ValueError("Domain values must be strings")
-    domain = value.strip().rstrip(".").encode("idna").decode("ascii").lower()
-    if not domain or len(domain) > 253 or "*" in domain:
+
+    value = value.strip()
+    if value.endswith("."):
+        value = value[:-1]
+    if not value or value.endswith("."):
         raise ValueError("A valid exact domain name is required")
+
+    try:
+        domain = value.encode("idna").decode("ascii").lower()
+    except UnicodeError as exc:
+        raise ValueError("A valid IDNA domain name is required") from exc
+
+    if len(domain) > 253 or "*" in domain:
+        raise ValueError("A valid exact domain name is required")
+
     try:
         ipaddress.ip_address(domain)
     except ValueError:
         pass
     else:
         raise ValueError("IP literals are not accepted as domain names")
+
     labels = domain.split(".")
     if len(labels) < 2 or any(
-        not label or len(label) > 63
+        not label
+        or len(label) > 63
         or re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", label) is None
         for label in labels
     ):
         raise ValueError("A valid fully-qualified domain name is required")
+
     return domain
 
 
@@ -39,6 +54,7 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
     authorized_values = task.input.get("authorized_domains")
     if not isinstance(authorized_values, list) or not authorized_values:
         raise ValueError("authorized_domains must contain the explicitly authorized domain")
+
     authorized = {_normalize_domain(value) for value in authorized_values}
     target = _normalize_domain(target_value)
     if target not in authorized:
@@ -59,8 +75,7 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
 
 
 def register_asset_inventory(registry, execution_engine) -> None:
-    existing = registry.get(AGENT_ID)
-    if existing is None:
+    if registry.get(AGENT_ID) is None:
         registry.register(
             Agent(
                 id=AGENT_ID,
