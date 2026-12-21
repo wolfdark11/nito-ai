@@ -23,10 +23,36 @@ class FakeDashboardService:
             raise self.error
         return self.summary
 
-    def get_recent_activity(self, *, limit=20):
+    def get_recent_activity(
+        self,
+        *,
+        limit=20,
+        offset=0,
+        activity_type=None,
+        status=None,
+        created_after=None,
+        created_before=None,
+        search=None,
+    ):
         if self.error:
             raise self.error
-        return self.activity[:limit]
+        activity = [
+            item for item in self.activity
+            if activity_type is None or item.activity_type == activity_type
+        ]
+        if status is not None:
+            activity = [item for item in activity if item.status == status]
+        if created_after is not None:
+            activity = [item for item in activity if item.created_at >= created_after]
+        if created_before is not None:
+            activity = [item for item in activity if item.created_at <= created_before]
+        if search:
+            term = search.casefold()
+            activity = [
+                item for item in activity
+                if term in item.label.casefold() or term in item.activity_id.casefold()
+            ]
+        return activity[offset:offset + limit]
 
     def get_agent_performance(self, *, limit=50, offset=0):
         if self.error:
@@ -97,7 +123,15 @@ def test_dashboard_recent_activity_endpoint_returns_bounded_events(monkeypatch):
         FakeDashboardService(activity=activity),
     )
 
-    result = dashboard_api.get_recent_activity(limit=10)
+    result = dashboard_api.get_recent_activity(
+        limit=10,
+        offset=0,
+        activity_type="task",
+        status="completed",
+        created_after=datetime(2026, 12, 21, 11, 0, tzinfo=timezone.utc),
+        created_before=datetime(2026, 12, 21, 13, 0, tzinfo=timezone.utc),
+        search="Inventory",
+    )
 
     assert result == activity
 
