@@ -17,12 +17,15 @@ AGENT_CAPABILITIES = ["asset_inventory", "passive_dns"]
 
 async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
     """Perform passive DNS resolution within the server-configured domain scope."""
-    if "authorized_domains" in task.input:
+    task_parameters = task.input.get("parameters", task.input)
+    if not isinstance(task_parameters, dict):
+        raise ValueError("Task parameters must be an object")
+    if "authorized_domains" in task.input or "authorized_domains" in task_parameters:
         raise ValueError(
             "Task-supplied authorized_domains are not accepted; configure scope on the server"
         )
 
-    target = normalize_domain(task.input.get("target"))
+    target = normalize_domain(task_parameters.get("target"))
     configured_scope = configured_scope_domains()
     if target not in configured_scope:
         raise ValueError("Target is outside the server-configured asset inventory scope")
