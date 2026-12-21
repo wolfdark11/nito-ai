@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from app.api import orchestrator as orchestrator_api
@@ -18,7 +19,7 @@ class FakeScheduler:
 
 
 def make_run():
-    now = "2026-12-21T12:00:00+00:00"
+    now = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
     return OrchestrationRun.model_validate({
         "run_id": "run-read-test",
         "session_id": "session-read-test",
