@@ -58,7 +58,10 @@ def get_recent_activity(
         raise HTTPException(
             status_code=500,
             detail="Recent activity could not be retrieved",
-        ) from exc@router.get("/agent-performance", response_model=list[AgentPerformanceItem])
+        ) from exc
+
+
+@router.get("/agent-performance", response_model=list[AgentPerformanceItem])
 def get_agent_performance(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
