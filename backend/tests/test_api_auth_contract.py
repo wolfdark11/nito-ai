@@ -1,5 +1,6 @@
 from app.core.approval_auth import require_approval_principal
 from app.api.agents import router as agents_router
+from app.api.dashboard import router as dashboard_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
 
@@ -29,3 +30,12 @@ def test_orchestration_state_and_data_endpoints_require_operator_authentication(
     }
 
     assert unprotected_routes == {"/orchestrator/plans/validate"}
+
+
+
+def test_all_dashboard_endpoints_require_operator_authentication():
+    assert dashboard_router.routes
+    assert all(
+        _requires_operator_authentication(route)
+        for route in dashboard_router.routes
+    )

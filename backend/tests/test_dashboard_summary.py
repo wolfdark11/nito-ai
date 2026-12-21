@@ -1,0 +1,89 @@
+from app.agents.registry import Agent, registry
+from app.core.database import database
+from app.models.plan import ExecutionPlan
+from app.models.task import TaskCreate
+from app.services.dashboard_summary import DashboardSummaryService
+from app.services.execution_history import ExecutionHistory
+from app.services.orchestration_scheduler import OrchestrationScheduler
+from app.services.plan_session_store import PlanSessionStore
+from app.services.plan_store import PlanStore
+from app.services.task_manager import TaskManager
+
+
+def test_dashboard_summary_aggregates_persisted_operational_counts(
+    tmp_path,
+    monkeypatch,
+):
+    db_path = tmp_path / "dashboard.sqlite3"
+    monkeypatch.setattr(database, "db_path", db_path)
+    monkeypatch.setattr(registry, "db_path", db_path)
+
+    with registry._connect() as conn:
+        conn.execute("""
+            CREATE TABLE agents (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                capabilities TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL CHECK(status IN ('idle', 'running', 'disabled')),
+                created_at TEXT NOT NULL
+            )
+        """)
+
+    database.initialize()
+    registry.register(Agent(id="dashboard-agent", name="Dashboard Agent"))
+
+    tasks = TaskManager()
+    task = tasks.create_task(TaskCreate(
+        title="Dashboard summary task",
+        agent_id="dashboard-agent",
+    ))
+    tasks.update_status(task.id, "queued")
+
+    plans = PlanStore()
+    pending_plan = ExecutionPlan.model_validate({
+        "plan_id": "dashboard-pending-plan",
+        "goal": "Review approved staging assets",
+        "authorized_scope": "Company-owned staging environment",
+        "steps": [{
+            "id": "inventory",
+            "title": "Inventory staging assets",
+            "action": "asset_inventory",
+        }],
+    })
+    approved_plan = ExecutionPlan.model_validate({
+        "plan_id": "dashboard-approved-plan",
+        "goal": "Review approved production inventory",
+        "authorized_scope": "Company-owned production inventory",
+        "authorization_confirmed": True,
+        "steps": [{
+            "id": "inventory",
+            "title": "Inventory approved assets",
+            "action": "asset_inventory",
+        }],
+    })
+    plans.create(pending_plan)
+    plans.create(approved_plan)
+    plans.approve(
+        approved_plan.plan_id,
+        approved_by="dashboard-operator",
+        approval_note="Confirmed ownership and authorized scope",
+    )
+
+    session = PlanSessionStore().create(approved_plan.plan_id)
+    run = OrchestrationScheduler().create_run(session.session_id)
+    assert run.status == "ready"
+
+    ExecutionHistory().create(task.id, "dashboard-agent")
+
+    summary = DashboardSummaryService().get_summary()
+
+    assert summary.agents["total"] == 1
+    assert summary.agents["idle"] == 1
+    assert summary.tasks["total"] == 1
+    assert summary.tasks["queued"] == 1
+    assert summary.plans["total"] == 2
+    assert summary.plans["pending_approval"] == 1
+    assert summary.plans["approved"] == 1
+    assert summary.runs["ready"] == 1
+    assert summary.executions["running"] == 1
