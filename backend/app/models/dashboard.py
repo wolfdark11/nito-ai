@@ -34,3 +34,17 @@ class RecentActivityItem(BaseModel):
     label: str
     status: str
     created_at: datetime
+
+
+class AgentPerformanceItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    agent_id: str
+    name: str
+    status: str
+    total_executions: int
+    completed: int
+    failed: int
+    cancelled: int
+    success_rate: float
+    average_duration_seconds: float | None = None
