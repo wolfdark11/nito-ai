@@ -39,6 +39,7 @@ on:
       - feat/paginate-task-execution-history
       - feat/orchestration-run-read-api
       - fix/preserve-execution-history-on-task-delete
+      - feat/list-session-orchestration-runs
   push:
     branches:
       - feature/execution-engine-reliability
@@ -78,6 +79,7 @@ on:
       - feat/orchestration-run-read-api
       - fix/preserve-execution-history-on-task-delete
       - feat/list-session-orchestration-runs
+      - feat/list-orchestration-plans
 
 jobs:
   test:

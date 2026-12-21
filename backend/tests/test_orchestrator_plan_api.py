@@ -7,6 +7,7 @@ from app.api.orchestrator import (
     approve_plan,
     create_plan,
     get_plan,
+    list_plans,
     validate_plan,
 )
 from app.models.plan import (
@@ -148,3 +149,24 @@ async def test_approval_endpoint_rejects_unconfirmed_authorization(monkeypatch):
         )
 
     assert exc.value.status_code == 409
+
+
+
+def test_list_plans_endpoint_returns_bounded_plan_list(monkeypatch):
+    plan = make_plan("listed-plan")
+    stored = StoredExecutionPlan(
+        plan=plan,
+        status="pending_approval",
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    captured = {}
+    def fake_list(*, limit):
+        captured["limit"] = limit
+        return [stored]
+
+    monkeypatch.setattr(plan_store, "list", fake_list)
+
+    result = list_plans(limit=25)
+
+    assert result == [stored]
+    assert captured["limit"] == 25
