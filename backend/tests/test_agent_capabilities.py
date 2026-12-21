@@ -1,0 +1,78 @@
+from datetime import datetime, timezone
+import sqlite3
+
+import pytest
+
+from app.agents.registry import Agent, AgentRegistry
+
+
+def make_registry(tmp_path):
+    instance = AgentRegistry.__new__(AgentRegistry)
+    instance.db_path = tmp_path / "agents.db"
+    instance._initialize_database()
+    return instance
+
+
+def test_agent_capabilities_persist_and_update(tmp_path):
+    registry = make_registry(tmp_path)
+    agent = Agent(
+        id="agent-capabilities",
+        name="Capability Agent",
+        capabilities=[" web_audit ", "network_scan", "WEB_AUDIT"],
+    )
+
+    created = registry.register(agent)
+    assert created.capabilities == ["web_audit", "network_scan"]
+    assert registry.get(agent.id).capabilities == ["web_audit", "network_scan"]
+
+    updated = registry.update_capabilities(
+        agent.id,
+        ["asset_inventory", " web_audit "],
+    )
+
+    assert updated.capabilities == ["asset_inventory", "web_audit"]
+    assert registry.get(agent.id).capabilities == ["asset_inventory", "web_audit"]
+
+
+def test_agent_capability_update_rejects_empty_values(tmp_path):
+    registry = make_registry(tmp_path)
+    registry.register(Agent(id="agent-validation", name="Validation"))
+
+    with pytest.raises(ValueError, match="non-empty strings"):
+        registry.update_capabilities("agent-validation", ["web_audit", "  "])
+
+    assert registry.get("agent-validation").capabilities == []
+
+
+def test_existing_agent_database_migrates_capabilities(tmp_path):
+    db_path = tmp_path / "legacy.db"
+    connection = sqlite3.connect(db_path)
+    connection.execute("""
+        CREATE TABLE agents (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+    """)
+    connection.execute(
+        "INSERT INTO agents (id, name, description, status, created_at) VALUES (?, ?, ?, ?, ?)",
+        (
+            "legacy-agent",
+            "Legacy Agent",
+            "",
+            "idle",
+            datetime.now(timezone.utc).isoformat(),
+        ),
+    )
+    connection.commit()
+    connection.close()
+
+    registry = AgentRegistry.__new__(AgentRegistry)
+    registry.db_path = db_path
+    registry._initialize_database()
+
+    migrated = registry.get("legacy-agent")
+    assert migrated is not None
+    assert migrated.capabilities == []
