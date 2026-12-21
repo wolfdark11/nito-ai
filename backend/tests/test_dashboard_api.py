@@ -4,18 +4,24 @@ import pytest
 from fastapi import HTTPException
 
 from app.api import dashboard as dashboard_api
-from app.models.dashboard import DashboardSummary, ExecutionEngineRuntime
+from app.models.dashboard import DashboardSummary, ExecutionEngineRuntime, RecentActivityItem
 
 
 class FakeDashboardService:
-    def __init__(self, summary=None, error=None):
+    def __init__(self, summary=None, error=None, activity=None):
         self.summary = summary
         self.error = error
+        self.activity = activity or []
 
     def get_summary(self):
         if self.error:
             raise self.error
         return self.summary
+
+    def get_recent_activity(self, *, limit=20):
+        if self.error:
+            raise self.error
+        return self.activity[:limit]
 
 
 def make_summary():
@@ -62,3 +68,25 @@ def test_dashboard_summary_endpoint_hides_storage_errors(monkeypatch):
     assert exc.value.status_code == 500
     assert exc.value.detail == "Dashboard summary could not be retrieved"
     assert "secret" not in exc.value.detail
+
+
+
+def test_dashboard_recent_activity_endpoint_returns_bounded_events(monkeypatch):
+    activity = [
+        RecentActivityItem(
+            activity_type="task",
+            activity_id="task-1",
+            label="Inventory task",
+            status="completed",
+            created_at=datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc),
+        )
+    ]
+    monkeypatch.setattr(
+        dashboard_api,
+        "dashboard_summary_service",
+        FakeDashboardService(activity=activity),
+    )
+
+    result = dashboard_api.get_recent_activity(limit=10)
+
+    assert result == activity
