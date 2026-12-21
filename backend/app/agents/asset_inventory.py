@@ -9,11 +9,15 @@ from app.models.task import Task
 
 AGENT_ID = "nito-asset-inventory-001"
 AGENT_NAME = "NITO Asset Inventory"
+MAX_AUTHORIZED_DOMAINS = 100
 
 
 def _normalize_domain(value: str) -> str:
     if not isinstance(value, str):
         raise ValueError("Domain values must be strings")
+
+    if len(value) > 254:
+        raise ValueError("Domain name exceeds the maximum supported length")
 
     value = value.strip()
     if value.endswith("."):
@@ -52,8 +56,14 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
     """Perform passive DNS resolution for one explicitly authorized domain."""
     target_value = task.input.get("target")
     authorized_values = task.input.get("authorized_domains")
-    if not isinstance(authorized_values, list) or not authorized_values:
-        raise ValueError("authorized_domains must contain the explicitly authorized domain")
+    if (
+        not isinstance(authorized_values, list)
+        or not authorized_values
+        or len(authorized_values) > MAX_AUTHORIZED_DOMAINS
+    ):
+        raise ValueError(
+            f"authorized_domains must contain between 1 and {MAX_AUTHORIZED_DOMAINS} exact domains"
+        )
 
     authorized = {_normalize_domain(value) for value in authorized_values}
     target = _normalize_domain(target_value)
