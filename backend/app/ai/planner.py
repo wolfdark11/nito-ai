@@ -11,7 +11,7 @@ Return only one JSON object matching this schema:
 {
   "goal": "string",
   "authorized_scope": "string",
-  "authorization_confirmed": true,
+  "authorization_confirmed": false,
   "steps": [
     {
       "id": "lowercase_identifier",
@@ -25,7 +25,7 @@ Return only one JSON object matching this schema:
     }
   ]
 }
-Use only the supplied authorized scope. Never broaden it, infer permission, or include exploit, credential theft, persistence, evasion, or destructive actions. If the request is ambiguous or authorization is not explicit, return a minimal plan that clearly requires human clarification in its goal and does not claim authorization. Plans are proposals only and must be reviewed by a human."""
+Use only the supplied user-declared scope. Never broaden it, infer permission, or include exploit, credential theft, persistence, evasion, or destructive actions. Do not claim that authorization has been independently verified. If the request is ambiguous, return a minimal proposal that clearly requires human clarification. Plans are proposals only and must be reviewed and explicitly approved by a human."""
 
 
 class AIPlanner:
@@ -51,6 +51,12 @@ class AIPlanner:
         ))
         try:
             payload = json.loads(response.content)
+            if not isinstance(payload, dict):
+                raise ValueError("Plan response must be a JSON object")
+            # A model cannot attest to authorization. Only the human approval
+            # workflow may change this field to an approved state.
+            payload["authorization_confirmed"] = False
+            payload["authorized_scope"] = authorized_scope
             plan = ExecutionPlan.model_validate(payload)
         except (json.JSONDecodeError, ValueError) as exc:
             raise ValueError("AI provider did not return a valid NITO execution plan") from exc
