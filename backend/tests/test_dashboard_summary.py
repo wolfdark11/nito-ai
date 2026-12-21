@@ -131,6 +131,14 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
         item.activity_id for item in activity
     }
 
+    dashboard_matches = service.get_recent_activity(search="DASHBOARD SUMMARY")
+    run_matches = service.get_recent_activity(search="orchestration")
+    assert len(dashboard_matches) == 1
+    assert dashboard_matches[0].activity_type == "task"
+    assert len(run_matches) == 1
+    assert run_matches[0].activity_type == "orchestration_run"
+    assert service.get_recent_activity(search="%") == []
+
     import pytest
 
     with pytest.raises(ValueError, match="offset must be between 0 and 10000"):
@@ -146,3 +154,5 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
             created_after=latest + timedelta(seconds=1),
             created_before=earliest,
         )
+    with pytest.raises(ValueError, match="search must not exceed 100 characters"):
+        service.get_recent_activity(search="x" * 101)
