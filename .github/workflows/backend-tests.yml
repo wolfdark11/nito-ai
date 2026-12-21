@@ -35,6 +35,7 @@ on:
       - fix/sanitize-persisted-execution-errors
       - fix/sanitize-api-error-responses
       - fix/bound-task-description-length
+      - feat/task-execution-history-api
   push:
     branches:
       - feature/execution-engine-reliability
@@ -70,6 +71,7 @@ on:
       - fix/sanitize-api-error-responses
       - fix/bound-task-description-length
       - feat/task-execution-history-api
+      - feat/paginate-task-execution-history
 
 jobs:
   test:
