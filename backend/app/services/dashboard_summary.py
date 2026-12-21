@@ -120,6 +120,14 @@ class DashboardSummaryService:
             search_pattern = f"%{escaped_search}%"
 
         with database.connect() as conn:
+            # SQLite's built-in LOWER() only handles ASCII. CASEFOLD keeps
+            # dashboard search consistent for Unicode labels and resource IDs.
+            conn.create_function(
+                "CASEFOLD",
+                1,
+                lambda value: value.casefold() if isinstance(value, str) else value,
+                deterministic=True,
+            )
             rows = conn.execute(
                 """
                 SELECT activity_type, activity_id, label, status, created_at
@@ -146,8 +154,8 @@ class DashboardSummaryService:
                   AND (? IS NULL OR created_at <= ?)
                   AND (
                     ? IS NULL
-                    OR LOWER(label) LIKE LOWER(?) ESCAPE '\'
-                    OR LOWER(activity_id) LIKE LOWER(?) ESCAPE '\'
+                    OR CASEFOLD(label) LIKE CASEFOLD(?) ESCAPE '\\'
+                    OR CASEFOLD(activity_id) LIKE CASEFOLD(?) ESCAPE '\\'
                   )
                 ORDER BY created_at DESC, activity_id DESC
                 LIMIT ? OFFSET ?
