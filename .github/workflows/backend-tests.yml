@@ -17,6 +17,7 @@ on:
       - feature/execution-retry-policies
       - feature/orchestration-plan-validation
       - feature/persisted-orchestration-approvals
+      - feature/secured-plan-approval-gate
   push:
     branches:
       - feature/execution-engine-reliability
@@ -34,6 +35,7 @@ on:
       - feature/orchestration-plan-validation
       - feature/persisted-orchestration-approvals
       - feature/secured-plan-approval-gate
+      - feature/orchestration-session-preparation
 
 jobs:
   test:
