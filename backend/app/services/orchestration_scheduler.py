@@ -120,6 +120,35 @@ class OrchestrationScheduler:
             ready_step_ids=[step.step_id for step in steps if step.status == "ready"],
         )
 
+    def list_runs_for_session(
+        self,
+        session_id: str,
+        *,
+        limit: int = 50,
+    ) -> list[OrchestrationRun]:
+        """Return recent persisted runs for a session, newest first."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Run list limit must be between 1 and 100")
+
+        with database.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT run_id
+                FROM orchestration_session_runs
+                WHERE session_id = ?
+                ORDER BY created_at DESC, run_id DESC
+                LIMIT ?
+                """,
+                (session_id, limit),
+            ).fetchall()
+
+        runs = []
+        for row in rows:
+            run = self.get_run(row["run_id"])
+            if run is not None:
+                runs.append(run)
+        return runs
+
     def claim_next_ready_step(self, run_id: str) -> OrchestrationRunStep | None:
         now = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
