@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from app.core.database import database
+from app.core.error_sanitizer import sanitize_error_message
 from app.models.run import OrchestrationRun, OrchestrationRunStep
 
 
@@ -114,7 +115,11 @@ class OrchestrationScheduler:
                 task_id=row["task_id"],
                 depends_on=json.loads(row["depends_on_json"]),
                 status=row["status"],
-                error=row["error"],
+                error=(
+                    sanitize_error_message(row["error"])
+                    if row["error"] is not None
+                    else None
+                ),
             )
             for row in step_rows
         ]
@@ -291,7 +296,7 @@ class OrchestrationScheduler:
                 SET status = 'failed', error = ?
                 WHERE run_id = ? AND step_id = ? AND status = 'running'
                 """,
-                (error, run_id, step_id),
+                (sanitize_error_message(error), run_id, step_id),
             )
             if cursor.rowcount != 1:
                 raise ValueError("Only a running step can be failed")
