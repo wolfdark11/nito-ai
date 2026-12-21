@@ -1,0 +1,119 @@
+import pytest
+
+from app.core.database import database
+from app.models.plan import ExecutionPlan
+from app.services.orchestration_scheduler import OrchestrationScheduler
+from app.services.plan_session_store import PlanSessionStore
+from app.services.plan_store import PlanStore
+
+
+def make_plan():
+    return ExecutionPlan.model_validate({
+        "plan_id": "scheduler-plan",
+        "goal": "Audit the approved staging environment",
+        "authorized_scope": "Company-owned staging assets only",
+        "authorization_confirmed": True,
+        "steps": [
+            {
+                "id": "inventory",
+                "title": "Inventory approved assets",
+                "action": "asset_inventory",
+            },
+            {
+                "id": "configuration",
+                "title": "Review configuration",
+                "action": "configuration_audit",
+                "depends_on": ["inventory"],
+            },
+            {
+                "id": "report",
+                "title": "Prepare audit report",
+                "action": "report_generation",
+                "depends_on": ["inventory", "configuration"],
+            },
+        ],
+    })
+
+
+@pytest.fixture
+def prepared_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "db_path", tmp_path / "scheduler.sqlite3")
+    database.initialize()
+    plans = PlanStore()
+    sessions = PlanSessionStore()
+    scheduler = OrchestrationScheduler()
+
+    plan = make_plan()
+    plans.create(plan)
+    plans.approve(
+        plan.plan_id,
+        approved_by="test-operator",
+        approval_note="Reviewed ownership and authorized scope",
+    )
+    session = sessions.create(plan.plan_id)
+    run = scheduler.create_run(session.session_id)
+    return scheduler, run
+
+
+def test_run_starts_with_only_dependency_free_steps_ready(prepared_run):
+    _, run = prepared_run
+
+    assert run.status == "ready"
+    assert run.ready_step_ids == ["inventory"]
+    assert [step.status for step in run.steps] == [
+        "ready",
+        "blocked",
+        "blocked",
+    ]
+
+
+def test_scheduler_claims_one_ready_step_at_a_time(prepared_run):
+    scheduler, run = prepared_run
+
+    first = scheduler.claim_next_ready_step(run.run_id)
+    second = scheduler.claim_next_ready_step(run.run_id)
+
+    assert first.step_id == "inventory"
+    assert first.status == "running"
+    assert second is None
+
+
+def test_scheduler_unlocks_dependents_only_after_completion(prepared_run):
+    scheduler, run = prepared_run
+
+    step = scheduler.claim_next_ready_step(run.run_id)
+    after_inventory = scheduler.complete_step(run.run_id, step.step_id)
+
+    assert after_inventory.ready_step_ids == ["configuration"]
+
+    step = scheduler.claim_next_ready_step(run.run_id)
+    after_configuration = scheduler.complete_step(run.run_id, step.step_id)
+
+    assert after_configuration.ready_step_ids == ["report"]
+
+    step = scheduler.claim_next_ready_step(run.run_id)
+    completed = scheduler.complete_step(run.run_id, step.step_id)
+
+    assert completed.status == "completed"
+    assert completed.ready_step_ids == []
+
+
+def test_scheduler_failure_skips_remaining_steps(prepared_run):
+    scheduler, run = prepared_run
+
+    step = scheduler.claim_next_ready_step(run.run_id)
+    failed = scheduler.fail_step(run.run_id, step.step_id, "Inventory failed")
+
+    assert failed.status == "failed"
+    assert [item.status for item in failed.steps] == [
+        "failed",
+        "skipped",
+        "skipped",
+    ]
+
+
+def test_scheduler_rejects_completing_non_running_step(prepared_run):
+    scheduler, run = prepared_run
+
+    with pytest.raises(ValueError, match="running step"):
+        scheduler.complete_step(run.run_id, "configuration")
