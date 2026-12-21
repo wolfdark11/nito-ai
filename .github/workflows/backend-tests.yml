@@ -10,6 +10,7 @@ on:
       - fix/task-queue-enqueue-rollback
       - fix/protect-agent-runtime-status
       - test/orchestrator-api-contract
+      - fix/agent-capability-validation
   push:
     branches:
       - feature/execution-engine-reliability
@@ -20,6 +21,7 @@ on:
       - fix/protect-agent-runtime-status
       - test/orchestrator-api-contract
       - fix/agent-capability-validation
+      - fix/revalidate-capabilities-at-execution
 
 jobs:
   test:
