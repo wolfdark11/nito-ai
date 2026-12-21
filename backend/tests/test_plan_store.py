@@ -118,6 +118,7 @@ def test_plan_store_lists_recent_plans_with_approval_state(isolated_plan_store):
 
     plans = isolated_plan_store.list()
     limited = isolated_plan_store.list(limit=1)
+    second_page = isolated_plan_store.list(limit=1, offset=1)
 
     assert {item.plan.plan_id for item in plans} == {
         pending.plan_id,
@@ -125,8 +126,16 @@ def test_plan_store_lists_recent_plans_with_approval_state(isolated_plan_store):
     }
     assert {item.status for item in plans} == {"pending_approval", "approved"}
     assert len(limited) == 1
+    assert len(second_page) == 1
+    assert limited[0].plan.plan_id != second_page[0].plan.plan_id
 
 
 def test_plan_store_rejects_invalid_list_limit(isolated_plan_store):
     with pytest.raises(ValueError, match="between 1 and 100"):
         isolated_plan_store.list(limit=101)
+
+
+
+def test_plan_store_rejects_invalid_list_offset(isolated_plan_store):
+    with pytest.raises(ValueError, match="between 0 and 10000"):
+        isolated_plan_store.list(offset=10001)
