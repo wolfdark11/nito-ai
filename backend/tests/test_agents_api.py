@@ -1,8 +1,8 @@
-from fastapi.testclient import TestClient
+import pytest
+from fastapi import HTTPException
 
-from app.api import agents as agents_api
-from app.main import app
 from app.agents.registry import AgentRegistry
+from app.api import agents as agents_api
 
 
 class FakeAgentRegistry:
@@ -12,8 +12,8 @@ class FakeAgentRegistry:
     def register(self, agent):
         if agent.id in self.agents:
             raise ValueError("Agent already exists")
-        capabilities = AgentRegistry._normalize_capabilities(agent.capabilities)
-        stored = agent.model_copy(update={"capabilities": capabilities})
+        normalized = AgentRegistry._normalize_capabilities(agent.capabilities)
+        stored = agent.model_copy(update={"capabilities": normalized})
         self.agents[agent.id] = stored
         return stored
 
@@ -33,71 +33,64 @@ class FakeAgentRegistry:
         return updated
 
 
-def test_agent_api_registers_and_returns_capabilities(monkeypatch):
+@pytest.fixture
+def fake_registry(monkeypatch):
     registry = FakeAgentRegistry()
     monkeypatch.setattr(agents_api, "registry", registry)
-    client = TestClient(app)
+    return registry
 
-    response = client.post(
-        "/api/agents/",
-        json={
-            "id": "api-agent",
-            "name": "API Agent",
-            "capabilities": [" web_audit ", "WEB_AUDIT", "http_analysis"],
-        },
+
+@pytest.mark.anyio
+async def test_agent_api_registers_and_returns_capabilities(fake_registry):
+    response = await agents_api.create_agent(
+        agents_api.AgentCreate(
+            id="api-agent",
+            name="API Agent",
+            capabilities=[" web_audit ", "WEB_AUDIT", "http_analysis"],
+        )
     )
 
-    assert response.status_code == 200
-    assert response.json()["capabilities"] == ["web_audit", "http_analysis"]
+    assert response.capabilities == ["web_audit", "http_analysis"]
 
 
-def test_agent_api_updates_capabilities(monkeypatch):
-    registry = FakeAgentRegistry()
-    monkeypatch.setattr(agents_api, "registry", registry)
-    client = TestClient(app)
-
-    created = client.post(
-        "/api/agents/",
-        json={"id": "update-agent", "name": "Update Agent"},
-    )
-    assert created.status_code == 200
-
-    response = client.patch(
-        "/api/agents/update-agent/capabilities",
-        json={"capabilities": ["network_scan", "http_analysis"]},
+@pytest.mark.anyio
+async def test_agent_api_updates_capabilities(fake_registry):
+    await agents_api.create_agent(
+        agents_api.AgentCreate(id="update-agent", name="Update Agent")
     )
 
-    assert response.status_code == 200
-    assert response.json()["capabilities"] == ["network_scan", "http_analysis"]
-
-
-def test_agent_api_returns_404_for_unknown_agent_capability_update(monkeypatch):
-    monkeypatch.setattr(agents_api, "registry", FakeAgentRegistry())
-    client = TestClient(app)
-
-    response = client.patch(
-        "/api/agents/missing-agent/capabilities",
-        json={"capabilities": ["web_audit"]},
+    response = await agents_api.update_agent_capabilities(
+        "update-agent",
+        agents_api.AgentCapabilitiesUpdate(
+            capabilities=["network_scan", "http_analysis"]
+        ),
     )
 
-    assert response.status_code == 404
+    assert response.capabilities == ["network_scan", "http_analysis"]
 
 
-def test_agent_api_rejects_blank_capabilities_with_422(monkeypatch):
-    registry = FakeAgentRegistry()
-    monkeypatch.setattr(agents_api, "registry", registry)
-    client = TestClient(app)
+@pytest.mark.anyio
+async def test_agent_api_returns_404_for_unknown_agent_capability_update(fake_registry):
+    with pytest.raises(HTTPException) as error:
+        await agents_api.update_agent_capabilities(
+            "missing-agent",
+            agents_api.AgentCapabilitiesUpdate(capabilities=["web_audit"]),
+        )
 
-    created = client.post(
-        "/api/agents/",
-        json={"id": "invalid-agent", "name": "Invalid Agent"},
+    assert error.value.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_agent_api_rejects_blank_capabilities_with_422(fake_registry):
+    await agents_api.create_agent(
+        agents_api.AgentCreate(id="invalid-agent", name="Invalid Agent")
     )
-    assert created.status_code == 200
 
-    response = client.patch(
-        "/api/agents/invalid-agent/capabilities",
-        json={"capabilities": ["web_audit", "  "]},
-    )
+    with pytest.raises(HTTPException) as error:
+        await agents_api.update_agent_capabilities(
+            "invalid-agent",
+            agents_api.AgentCapabilitiesUpdate(capabilities=["web_audit", "  "]),
+        )
 
-    assert response.status_code == 422
-    assert registry.get("invalid-agent").capabilities == []
+    assert error.value.status_code == 422
+    assert fake_registry.get("invalid-agent").capabilities == []
