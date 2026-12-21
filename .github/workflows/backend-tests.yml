@@ -32,6 +32,7 @@ on:
       - fix/bound-execution-result-payloads
       - fix/bound-task-and-plan-inputs
       - fix/enforce-one-active-task-per-agent
+      - fix/sanitize-persisted-execution-errors
   push:
     branches:
       - feature/execution-engine-reliability
@@ -64,6 +65,7 @@ on:
       - fix/bound-task-and-plan-inputs
       - fix/enforce-one-active-task-per-agent
       - fix/sanitize-persisted-execution-errors
+      - fix/sanitize-api-error-responses
 
 jobs:
   test:

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.approval_auth import require_approval_principal
+from app.core.error_sanitizer import sanitize_error_message
 from app.core.execution_engine import execution_engine
 from app.models.task import TaskCreate, TaskStatus
 from app.services.task_manager import task_manager
@@ -16,8 +17,16 @@ def create_task(
     """Create a pending task record for an authenticated operator."""
     try:
         return task_manager.create_task(task_data)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=sanitize_error_message(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Task could not be created",
+        ) from exc
 
 
 @router.get("/")
@@ -27,8 +36,11 @@ def list_tasks(
 ):
     try:
         return task_manager.list_tasks(status=status)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Tasks could not be listed",
+        ) from exc
 
 
 @router.get("/{task_id}")
@@ -79,5 +91,5 @@ async def queue_task(
 
         raise HTTPException(
             status_code=400,
-            detail=str(exc)
+            detail=sanitize_error_message(exc)
         ) from exc
