@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api import dashboard as dashboard_api
-from app.models.dashboard import DashboardSummary
+from app.models.dashboard import DashboardSummary, ExecutionEngineRuntime
 
 
 class FakeDashboardService:
@@ -26,6 +26,12 @@ def make_summary():
         plans={"total": 1, "pending_approval": 1},
         runs={"total": 0},
         executions={"total": 0},
+        execution_engine=ExecutionEngineRuntime(
+            is_running=True,
+            queue_size=3,
+            worker_count=2,
+            max_workers=2,
+        ),
     )
 
 
