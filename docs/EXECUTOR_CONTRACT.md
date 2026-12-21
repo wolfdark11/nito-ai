@@ -60,3 +60,12 @@ running tasks for one agent. It fails initialization with the conflicting
 agent IDs rather than silently cancelling or rewriting task records. An
 operator must resolve those existing execution conflicts before restarting
 the backend.
+
+
+## Execution history API
+
+Authenticated operators can retrieve the ordered execution attempts for a task
+with `GET /tasks/{task_id}/history`. Each record includes the execution ID,
+agent ID, lifecycle status, timestamps, validated result, and sanitized error
+message. A missing task returns `404`; unexpected storage failures return a
+generic server error without exposing database details.
