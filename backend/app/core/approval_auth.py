@@ -29,8 +29,13 @@ def require_approval_principal(
             ),
         )
 
-    if not x_nito_approval_key or not hmac.compare_digest(
-        x_nito_approval_key, expected_key
+    supplied_key = x_nito_approval_key
+    if (
+        supplied_key is None
+        or not hmac.compare_digest(
+            supplied_key.encode("utf-8"),
+            expected_key.encode("utf-8"),
+        )
     ):
         raise HTTPException(
             status_code=401,
