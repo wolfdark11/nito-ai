@@ -38,3 +38,15 @@ Session preparation requires an authenticated operator and an approved plan.
 The response identifies dependency-free steps as `ready` and dependent steps
 as `blocked`; it does not create tasks, dispatch agents, or run operations.
 Session state can be retrieved with `GET /orchestrator/sessions/{session_id}`.
+
+## Dependency scheduler state machine
+
+A prepared session can be converted into a persisted scheduler run by the
+backend service. Only approved plans can produce sessions and runs. The
+scheduler claims one ready step at a time, unlocks dependent steps only after
+all dependencies complete, and marks remaining work as skipped if a step
+fails. Run and step state is persisted in SQLite.
+
+This is a state-machine foundation only. The scheduler does not create task
+records, dispatch agents, or invoke executors; that integration is a separate
+stage.
