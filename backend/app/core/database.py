@@ -101,8 +101,8 @@ class Database:
                     row["agent_id"] for row in duplicate_active_agents
                 )
                 raise RuntimeError(
-                    "Cannot enforce one active task per agent; resolve existing "
-                    f"queued/running task conflicts for: {duplicate_ids}"
+                    "Cannot enforce one running task per agent; resolve existing "
+                    f"running task conflicts for: {duplicate_ids}"
                 )
 
             conn.execute("""
