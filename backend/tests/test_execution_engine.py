@@ -1,6 +1,8 @@
 
 import asyncio
 
+from uuid import uuid4
+
 import pytest
 
 from app.agents.registry import Agent, registry
@@ -13,8 +15,8 @@ from app.services.task_manager import task_manager
 async def test_two_agents_execute_concurrently():
 
     agent_ids = [
-        "nito-test-agent-01",
-        "nito-test-agent-02"
+        f"nito-test-agent-01-{uuid4()}",
+        f"nito-test-agent-02-{uuid4()}"
     ]
 
     task_ids = []
@@ -92,16 +94,3 @@ async def test_two_agents_execute_concurrently():
 
     finally:
         await engine.stop()
-
-        for task_id in task_ids:
-            task_manager.delete_task(task_id)
-
-        for agent_id in agent_ids:
-            registry.update_status(agent_id, "idle")
-
-            # Test agents are removed after the test.
-            with registry._connect() as conn:
-                conn.execute(
-                    "DELETE FROM agents WHERE id = ?",
-                    (agent_id,)
-                )

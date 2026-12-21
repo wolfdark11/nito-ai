@@ -39,7 +39,7 @@ class DashboardSummaryService:
                     COUNT(*) AS count
                 FROM orchestration_plans AS p
                 LEFT JOIN plan_approvals AS a ON a.plan_id = p.plan_id
-                GROUP BY status
+                GROUP BY 1
                 """
             ).fetchall()
             plans = {row["status"]: row["count"] for row in plan_rows}
