@@ -44,6 +44,7 @@ on:
       - feat/operator-dashboard-summary-api
       - feat/backend-readiness-endpoint
       - feat/agent-execution-history-api
+      - feat/cancel-pending-and-queued-tasks
   push:
     branches:
       - feature/execution-engine-reliability
@@ -88,6 +89,7 @@ on:
       - feat/backend-readiness-endpoint
       - feat/agent-execution-history-api
       - feat/cancel-pending-and-queued-tasks
+      - feat/create-retry-task-copy
 
 jobs:
   test:

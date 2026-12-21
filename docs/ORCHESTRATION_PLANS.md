@@ -136,3 +136,14 @@ Running tasks are not interrupted by this endpoint and return `409`; terminal
 tasks also cannot be cancelled. A queued task that is cancelled remains in the
 in-memory queue until a worker dequeues and skips it based on its persisted
 terminal status.
+
+
+## Retrying failed tasks
+
+Authenticated operators can create a fresh pending copy of a failed or
+cancelled task with `POST /tasks/{task_id}/retry`. The new task receives a new
+ID and copies the original title, description, agent assignment, and input.
+It is not queued or executed automatically; the operator must explicitly queue
+it after reviewing the copied scope. Completed, pending, queued, and running
+tasks cannot be retried through this endpoint. The original task and its
+execution history remain unchanged.
