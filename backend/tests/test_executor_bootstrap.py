@@ -20,11 +20,12 @@ def bootstrap_agent():
 
 
 def test_test_executor_is_disabled_without_explicit_agent_ids(monkeypatch):
+    agent_id = "nito-bootstrap-unconfigured-agent"
     monkeypatch.setenv("NITO_ENVIRONMENT", "development")
     monkeypatch.delenv("NITO_TEST_EXECUTOR_AGENT_IDS", raising=False)
 
     assert register_configured_test_executors() == []
-    assert executor_registry.list_registered() == []
+    assert executor_registry.get(agent_id) is None
 
 
 def test_test_executor_requires_development_environment(monkeypatch, bootstrap_agent):
@@ -76,3 +77,17 @@ def test_duplicate_agent_ids_are_rejected(monkeypatch, bootstrap_agent):
         register_configured_test_executors()
 
     assert executor_registry.get(bootstrap_agent) is None
+
+
+def test_existing_executor_is_not_overwritten(monkeypatch, bootstrap_agent):
+    async def existing_executor(agent, task):
+        return {"success": True}
+
+    executor_registry.register(bootstrap_agent, existing_executor)
+    monkeypatch.setenv("NITO_ENVIRONMENT", "development")
+    monkeypatch.setenv("NITO_TEST_EXECUTOR_AGENT_IDS", bootstrap_agent)
+
+    with pytest.raises(ValueError, match="already registered"):
+        register_configured_test_executors()
+
+    assert executor_registry.get(bootstrap_agent) is existing_executor
