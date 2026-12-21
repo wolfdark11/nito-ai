@@ -114,3 +114,23 @@ def test_asset_inventory_registration_is_safe_to_repeat():
     assert registry.register_calls == 1
     assert registry.agent.id == AGENT_ID
     assert engine.executors[AGENT_ID] is execute_asset_inventory
+
+
+@pytest.mark.anyio
+async def test_asset_inventory_bounds_authorization_input():
+    task = Task(
+        title="Inventory oversized scope",
+        input={
+            "target": "example.com",
+            "authorized_domains": [f"host-{index}.example.com" for index in range(101)],
+        },
+    )
+    with pytest.raises(ValueError, match="between 1 and 100"):
+        await execute_asset_inventory(Agent(id="test", name="Test"), task)
+
+    task = Task(
+        title="Inventory oversized domain",
+        input={"target": "a" * 300, "authorized_domains": ["a" * 300]},
+    )
+    with pytest.raises(ValueError, match="maximum supported length"):
+        await execute_asset_inventory(Agent(id="test", name="Test"), task)
