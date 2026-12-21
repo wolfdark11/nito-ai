@@ -143,6 +143,7 @@ def test_concurrent_transitions_only_allow_one_stale_writer(monkeypatch):
         assert len(successes) == 1
         assert len(failures) == 1
         assert "concurrently" in str(failures[0]).lower()
+        monkeypatch.setattr(database, "connect", original_connect)
         assert task_manager.get_task(task.id).status == "queued"
     finally:
         monkeypatch.setattr(database, "connect", original_connect)
