@@ -167,3 +167,9 @@ Run-step completion and failure transitions are serialized with a SQLite write
 reservation. If completion and failure are requested concurrently for the same
 running step, exactly one terminal transition can succeed; the competing
 request receives a normal invalid-state conflict.
+
+
+Plan approval uses a serialized SQLite write transaction. If two authenticated
+approval requests race for the same plan, exactly one immutable approval audit
+record is created and the competing request receives an already-approved
+conflict.
