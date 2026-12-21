@@ -27,6 +27,7 @@ on:
       - fix/secure-agent-and-task-api
       - fix/require-strong-operator-key
       - fix/unicode-safe-operator-auth
+      - fix/atomic-task-state-transitions
   push:
     branches:
       - feature/execution-engine-reliability
@@ -53,6 +54,7 @@ on:
       - fix/secure-agent-and-task-api
       - fix/require-strong-operator-key
       - fix/unicode-safe-operator-auth
+      - fix/atomic-task-state-transitions
 
 jobs:
   test:
