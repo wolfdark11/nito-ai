@@ -38,6 +38,11 @@ class FakeTasks:
         self.statuses[task.id] = "pending"
         return task
 
+    def assign_agent(self, task_id, agent_id):
+        index = next(i for i, item in enumerate(self.created) if item.id == task_id)
+        self.created[index] = self.created[index].model_copy(update={"agent_id": agent_id})
+        return self.created[index]
+
     def update_status(self, task_id, status):
         self.statuses[task_id] = status
         return SimpleNamespace(id=task_id, status=status)
