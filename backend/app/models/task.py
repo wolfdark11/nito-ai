@@ -22,7 +22,7 @@ class TaskCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str = Field(min_length=3, max_length=150)
-    description: str = ""
+    description: str = Field(default="", max_length=2000)
     agent_id: str | None = None
     input: dict = Field(default_factory=dict)
 

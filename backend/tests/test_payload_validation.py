@@ -49,3 +49,11 @@ def test_plan_step_rejects_oversized_input():
 def test_payload_validator_rejects_non_string_object_keys():
     with pytest.raises(ValueError, match="keys must be strings"):
         validate_json_payload({1: "value"}, label="Test payload")
+
+
+def test_task_create_rejects_overlong_description():
+    with pytest.raises(ValidationError):
+        TaskCreate(
+            title="Overlong description",
+            description="x" * 2001,
+        )
