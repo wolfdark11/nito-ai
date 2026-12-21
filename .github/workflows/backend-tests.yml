@@ -114,6 +114,7 @@ on:
       - fix/serialize-plan-task-materialization
       - fix/serialize-run-step-terminal-transitions
       - fix/serialize-plan-approval
+      - fix/idempotent-materialized-task-dispatch
 
 jobs:
   test:
