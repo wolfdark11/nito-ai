@@ -23,10 +23,10 @@ class FakeDashboardService:
             raise self.error
         return self.summary
 
-    def get_recent_activity(self, *, limit=20):
+    def get_recent_activity(self, *, limit=20, offset=0):
         if self.error:
             raise self.error
-        return self.activity[:limit]
+        return self.activity[offset:offset + limit]
 
     def get_agent_performance(self, *, limit=50, offset=0):
         if self.error:
@@ -97,7 +97,7 @@ def test_dashboard_recent_activity_endpoint_returns_bounded_events(monkeypatch):
         FakeDashboardService(activity=activity),
     )
 
-    result = dashboard_api.get_recent_activity(limit=10)
+    result = dashboard_api.get_recent_activity(limit=10, offset=0)
 
     assert result == activity
 
