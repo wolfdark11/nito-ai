@@ -272,13 +272,55 @@ async def test_dispatch_existing_task_assigns_and_queues_pending_task():
 
 
 @pytest.mark.anyio
-async def test_dispatch_existing_task_rejects_non_pending_task():
+async def test_dispatch_existing_task_is_idempotent_for_queued_task():
     ready = Agent(id="agent-ready-existing", name="Ready Existing")
     tasks = FakeTasks()
     existing = Task(id="existing-task-02", title="Existing plan task")
     tasks.created.append(existing)
     tasks.statuses[existing.id] = "queued"
-    service = make_orchestrator([ready], [ready.id], tasks, FakeEngine())
+    engine = FakeEngine()
+    service = make_orchestrator([ready], [ready.id], tasks, engine)
 
-    with pytest.raises(OrchestrationError, match="Only pending"):
-        await service.dispatch_existing_task(existing.id)
+    result = await service.dispatch_existing_task(existing.id)
+
+    assert result.status == "queued"
+    assert engine.enqueued == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_existing_task_is_idempotent_for_running_task():
+    ready = Agent(id="agent-ready-existing", name="Ready Existing")
+    tasks = FakeTasks()
+    existing = Task(id="existing-task-03", title="Existing plan task")
+    tasks.created.append(existing)
+    tasks.statuses[existing.id] = "running"
+    engine = FakeEngine()
+    service = make_orchestrator([ready], [ready.id], tasks, engine)
+
+    result = await service.dispatch_existing_task(existing.id)
+
+    assert result.status == "running"
+    assert engine.enqueued == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_existing_task_accepts_concurrent_dispatch_winner():
+    ready = Agent(id="agent-ready-existing", name="Ready Existing")
+
+    class RacingTasks(FakeTasks):
+        def assign_agent(self, task_id, agent_id):
+            super().assign_agent(task_id, agent_id)
+            self.statuses[task_id] = "queued"
+            raise ValueError("Task was queued by another process")
+
+    tasks = RacingTasks()
+    existing = Task(id="existing-task-04", title="Existing plan task")
+    tasks.created.append(existing)
+    tasks.statuses[existing.id] = "pending"
+    engine = FakeEngine()
+    service = make_orchestrator([ready], [ready.id], tasks, engine)
+
+    result = await service.dispatch_existing_task(existing.id)
+
+    assert result.status == "queued"
+    assert engine.enqueued == []
