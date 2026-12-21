@@ -155,3 +155,9 @@ execution history remain unchanged.
 Orchestration step failure messages are sanitized and limited to 2,000
 characters before persistence and when read back, matching task and execution
 history error handling.
+
+
+Plan task materialization acquires a SQLite write reservation before checking
+existing mappings. Concurrent materialization requests therefore serialize:
+one request creates the complete task set, and later requests receive the
+already-materialized conflict without creating partial duplicate tasks.
