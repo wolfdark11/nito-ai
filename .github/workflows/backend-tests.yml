@@ -41,6 +41,7 @@ on:
       - fix/preserve-execution-history-on-task-delete
       - feat/list-session-orchestration-runs
       - feat/list-orchestration-plans
+      - feat/operator-dashboard-summary-api
   push:
     branches:
       - feature/execution-engine-reliability
@@ -82,6 +83,7 @@ on:
       - feat/list-session-orchestration-runs
       - feat/list-orchestration-plans
       - feat/operator-dashboard-summary-api
+      - feat/backend-readiness-endpoint
 
 jobs:
   test:
