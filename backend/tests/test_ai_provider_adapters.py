@@ -38,7 +38,11 @@ def test_provider_adapters_parse_native_response_shapes(monkeypatch, kind, paylo
         api_key="test-key",
         enabled=True,
     )
-    monkeypatch.setattr("urllib.request.urlopen", lambda request, timeout: FakeResponse(payload))
+    class FakeOpener:
+        def open(self, request, timeout):
+            return FakeResponse(payload)
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda *handlers: FakeOpener())
 
     from app.ai.schemas import AIRequest, ChatMessage
     result = HTTPProvider(config)._send(AIRequest(
@@ -65,7 +69,11 @@ def test_openai_adapter_sends_expected_model_and_messages(monkeypatch):
             "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
         })
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    class FakeOpener:
+        def open(self, request, timeout):
+            return fake_urlopen(request, timeout)
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda *handlers: FakeOpener())
     config = ProviderConfig(
         name="openai",
         kind="openai",
@@ -100,7 +108,11 @@ def test_gemini_api_key_is_sent_in_header_not_url(monkeypatch):
             "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
         })
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    class FakeOpener:
+        def open(self, request, timeout):
+            return fake_urlopen(request, timeout)
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda *handlers: FakeOpener())
     config = ProviderConfig(
         name="gemini",
         kind="gemini",
@@ -118,3 +130,14 @@ def test_gemini_api_key_is_sent_in_header_not_url(monkeypatch):
     assert "key=" not in captured["url"]
     assert "gemini-secret" not in captured["url"]
     assert captured["headers"]["X-goog-api-key"] == "gemini-secret"
+
+
+def test_provider_redirect_handler_refuses_redirects():
+    from app.ai.providers import _NoRedirectHandler
+
+    handler = _NoRedirectHandler()
+    redirected = handler.redirect_request(
+        None, None, 302, "Found", {}, "https://attacker.example/collect"
+    )
+
+    assert redirected is None
