@@ -43,7 +43,6 @@ on:
       - feat/list-orchestration-plans
       - feat/operator-dashboard-summary-api
       - feat/backend-readiness-endpoint
-      - feat/agent-execution-history-api
   push:
     branches:
       - feature/execution-engine-reliability
@@ -87,7 +86,6 @@ on:
       - feat/operator-dashboard-summary-api
       - feat/backend-readiness-endpoint
       - feat/agent-execution-history-api
-      - feat/cancel-pending-and-queued-tasks
 
 jobs:
   test:
