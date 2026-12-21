@@ -2,16 +2,10 @@ name: Backend Tests
 
 on:
   pull_request:
-    branches:
-      - main
-      - fix/execution-engine-ci-cancellation
-      - feature/ai-orchestrator-v1
-  push:
-    branches:
-      - feature/execution-engine-reliability
-      - fix/execution-engine-ci-cancellation
-      - feature/ai-orchestrator-v1
-      - feature/orchestrator-capability-routing
+
+concurrency:
+  group: backend-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
