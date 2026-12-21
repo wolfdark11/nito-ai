@@ -116,6 +116,7 @@ on:
       - fix/serialize-plan-approval
       - fix/idempotent-materialized-task-dispatch
       - fix/bound-agent-metadata-fields
+      - feat/paginate-dashboard-recent-activity
 
 jobs:
   test:
