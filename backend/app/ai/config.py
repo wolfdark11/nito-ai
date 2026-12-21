@@ -37,6 +37,8 @@ def _provider(name: str, kind: str, base_url: str, model: str, key_name: str):
         name == "ollama" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
     ):
         raise ValueError(f"AI provider '{name}' must use HTTPS")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError(f"AI provider '{name}' base URL cannot contain credentials, query, or fragment")
     key = os.getenv(key_name)
     return ProviderConfig(
         name=name,
@@ -53,15 +55,15 @@ def load_provider_configs() -> dict[str, ProviderConfig]:
     return {
         "openai": _provider(
             "openai", "openai", os.getenv("NITO_AI_OPENAI_BASE_URL", "https://api.openai.com/v1"),
-            os.getenv("NITO_AI_OPENAI_MODEL", "gpt-4.1-mini"), "NITO_AI_OPENAI_API_KEY",
+            os.getenv("NITO_AI_OPENAI_MODEL", ""), "NITO_AI_OPENAI_API_KEY",
         ),
         "anthropic": _provider(
             "anthropic", "anthropic", os.getenv("NITO_AI_ANTHROPIC_BASE_URL", "https://api.anthropic.com/v1"),
-            os.getenv("NITO_AI_ANTHROPIC_MODEL", "claude-3-5-haiku-latest"), "NITO_AI_ANTHROPIC_API_KEY",
+            os.getenv("NITO_AI_ANTHROPIC_MODEL", ""), "NITO_AI_ANTHROPIC_API_KEY",
         ),
         "gemini": _provider(
             "gemini", "gemini", os.getenv("NITO_AI_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"),
-            os.getenv("NITO_AI_GEMINI_MODEL", "gemini-2.0-flash"), "NITO_AI_GEMINI_API_KEY",
+            os.getenv("NITO_AI_GEMINI_MODEL", ""), "NITO_AI_GEMINI_API_KEY",
         ),
         "ollama": _provider(
             "ollama", "ollama", os.getenv("NITO_AI_OLLAMA_BASE_URL", "http://127.0.0.1:11434"),
