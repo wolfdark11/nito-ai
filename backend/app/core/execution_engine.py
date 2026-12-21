@@ -14,6 +14,7 @@ from app.services.task_manager import task_manager
 from app.executors.registry import executor_registry
 from app.services.execution_history import execution_history
 from app.models.execution import ExecutionResult
+from app.executors.errors import RetryableExecutionError
 
 
 logger = logging.getLogger(__name__)
@@ -22,7 +23,9 @@ AgentExecutor = Callable[[Agent, Task], Awaitable[dict | ExecutionResult]]
 
 class ExecutionEngine:
 
-    def __init__(self, max_workers: int = 2, executor_timeout_seconds: float = 60):
+    def __init__(self, max_workers: int = 2, executor_timeout_seconds: float = 60,
+                 max_retries: int = 0, retry_delay_seconds: float = 0.25,
+                 retry_backoff: float = 2, max_retry_delay_seconds: float = 5):
         if max_workers < 1:
             raise ValueError("max_workers must be at least 1")
         if (
@@ -32,8 +35,28 @@ class ExecutionEngine:
             or executor_timeout_seconds <= 0
         ):
             raise ValueError("executor_timeout_seconds must be a finite positive number")
+        if isinstance(max_retries, bool) or not isinstance(max_retries, int) or not 0 <= max_retries <= 10:
+            raise ValueError("max_retries must be an integer between 0 and 10")
+        for name, value, allow_zero in (
+            ("retry_delay_seconds", retry_delay_seconds, True),
+            ("retry_backoff", retry_backoff, False),
+            ("max_retry_delay_seconds", max_retry_delay_seconds, True),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or value < 0
+                or (not allow_zero and value < 1)
+            ):
+                requirement = "non-negative" if allow_zero else "at least 1"
+                raise ValueError(f"{name} must be a finite number {requirement}")
         self.max_workers = max_workers
         self.executor_timeout_seconds = float(executor_timeout_seconds)
+        self.max_retries = max_retries
+        self.retry_delay_seconds = float(retry_delay_seconds)
+        self.retry_backoff = float(retry_backoff)
+        self.max_retry_delay_seconds = float(max_retry_delay_seconds)
         self.queue = asyncio.Queue()
         self.workers = []
         self.agent_locks: dict[str, asyncio.Lock] = {}
@@ -196,36 +219,79 @@ class ExecutionEngine:
             execution_id = None
             agent_marked_running = False
             try:
-                execution_id = await self._db(execution_history.create, task_id, agent_id)
                 await self._db(registry.update_status, agent_id, "running")
                 agent_marked_running = True
                 await self._db(task_manager.update_status, task_id, "running")
                 task = await self._db(task_manager.get_task, task_id)
                 if task is None:
                     raise RuntimeError("Task disappeared during execution")
-                try:
-                    result = await asyncio.wait_for(
-                        executor(agent, task),
-                        timeout=self.executor_timeout_seconds,
+
+                for attempt in range(self.max_retries + 1):
+                    execution_id = None
+                    execution_id = await self._db(
+                        execution_history.create, task_id, agent_id
                     )
-                except TimeoutError as exc:
-                    raise TimeoutError(
-                        f"Executor timed out after {self.executor_timeout_seconds:g} seconds"
-                    ) from exc
-                if not isinstance(result, (dict, ExecutionResult)):
-                    raise TypeError("Agent executor must return a dictionary or ExecutionResult")
-                validated_result = ExecutionResult.model_validate(result)
-                if not validated_result.success:
-                    raise RuntimeError(
-                        validated_result.summary or "Executor reported an unsuccessful result"
-                    )
-                normalized_result = validated_result.model_dump(
-                    mode="json", exclude_unset=True
-                )
-                await self._db(
-                    execution_history.complete_task_execution,
-                    task_id, execution_id, normalized_result
-                )
+                    try:
+                        result = await asyncio.wait_for(
+                            executor(agent, task),
+                            timeout=self.executor_timeout_seconds,
+                        )
+                        if not isinstance(result, (dict, ExecutionResult)):
+                            raise TypeError(
+                                "Agent executor must return a dictionary or ExecutionResult"
+                            )
+                        validated_result = ExecutionResult.model_validate(result)
+                        if not validated_result.success:
+                            raise RuntimeError(
+                                validated_result.summary
+                                or "Executor reported an unsuccessful result"
+                            )
+                        normalized_result = validated_result.model_dump(
+                            mode="json", exclude_unset=True
+                        )
+                        await self._db(
+                            execution_history.complete_task_execution,
+                            task_id, execution_id, normalized_result
+                        )
+                        return
+                    except (RetryableExecutionError, TimeoutError) as exc:
+                        if attempt < self.max_retries:
+                            delay = self.retry_delay_seconds
+                            for _ in range(attempt):
+                                delay = min(
+                                    delay * self.retry_backoff,
+                                    self.max_retry_delay_seconds,
+                                )
+                            if delay > 0:
+                                await asyncio.sleep(delay)
+                            recorded = await self._db(
+                                execution_history.fail, execution_id, str(exc)
+                            )
+                            if not recorded:
+                                raise RuntimeError(
+                                    "Could not record failed execution attempt"
+                                ) from exc
+                            logger.warning(
+                                "Retrying task %s after attempt %s/%s: %s",
+                                task_id, attempt + 1, self.max_retries + 1, exc
+                            )
+                            continue
+                        await self._db(
+                            execution_history.fail_task_execution,
+                            task_id, execution_id, str(exc)
+                        )
+                        logger.error(
+                            "Task %s exhausted retries after %s attempts",
+                            task_id, attempt + 1
+                        )
+                        return
+                    except Exception as exc:
+                        await self._db(
+                            execution_history.fail_task_execution,
+                            task_id, execution_id, str(exc)
+                        )
+                        logger.exception("Task %s execution failed", task_id)
+                        return
             except asyncio.CancelledError:
                 if execution_id is not None:
                     try:
@@ -240,25 +306,30 @@ class ExecutionEngine:
                             "Could not persist cancellation for task %s / execution %s",
                             task_id, execution_id
                         )
+                else:
+                    try:
+                        current_task = await self._db(task_manager.get_task, task_id)
+                        if current_task is not None and current_task.status == "running":
+                            await self._db(task_manager.update_status, task_id, "cancelled")
+                    except Exception:
+                        logger.exception("Could not persist cancellation for task %s", task_id)
                 raise
             except Exception as exc:
-                if execution_id is not None:
-                    try:
+                try:
+                    if execution_id is not None:
                         await self._db(
                             execution_history.fail_task_execution,
                             task_id, execution_id, str(exc)
                         )
-                    except Exception:
-                        logger.exception(
-                            "Could not persist failure for task %s / execution %s",
-                            task_id, execution_id
-                        )
-                else:
-                    try:
-                        await self._fail_queued_task(task_id, str(exc))
-                    except Exception:
-                        logger.exception("Could not mark task %s as failed", task_id)
-                logger.exception("Task %s execution failed", task_id)
+                    else:
+                        current_task = await self._db(task_manager.get_task, task_id)
+                        if current_task is not None and current_task.status in {"queued", "running"}:
+                            await self._db(
+                                task_manager.update_status, task_id, "failed", error=str(exc)
+                            )
+                except Exception:
+                    logger.exception("Could not persist unexpected failure for task %s", task_id)
+                logger.exception("Task %s execution setup failed", task_id)
             finally:
                 if agent_marked_running:
                     try:
