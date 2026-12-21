@@ -1,5 +1,4 @@
-from datetime import datetime, timezone
-
+from datetime import datetime, timedelta, timezone
 from app.agents.registry import Agent, registry
 from app.core.database import database
 from app.models.plan import ExecutionPlan
@@ -98,6 +97,72 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     activity = DashboardSummaryService().get_recent_activity(limit=10)
     assert {item.activity_type for item in activity} == {"task", "orchestration_run"}
     assert all(item.activity_id for item in activity)
+
+    service = DashboardSummaryService()
+    first_page = service.get_recent_activity(limit=1, offset=0)
+    second_page = service.get_recent_activity(limit=1, offset=1)
+
+    assert len(first_page) == 1
+    assert len(second_page) == 1
+    assert first_page[0].activity_id != second_page[0].activity_id
+    assert {first_page[0].activity_id, second_page[0].activity_id} == {
+        item.activity_id for item in activity
+    }
+
+    task_activity = service.get_recent_activity(activity_type="task")
+    run_activity = service.get_recent_activity(activity_type="orchestration_run")
+    assert all(item.activity_type == "task" for item in task_activity)
+    assert all(item.activity_type == "orchestration_run" for item in run_activity)
+    assert len(task_activity) == len(run_activity) == 1
+
+    queued_activity = service.get_recent_activity(status="queued")
+    ready_activity = service.get_recent_activity(status="ready")
+    assert len(queued_activity) == len(ready_activity) == 1
+    assert queued_activity[0].activity_type == "task"
+    assert ready_activity[0].activity_type == "orchestration_run"
+
+    earliest = min(item.created_at for item in activity)
+    latest = max(item.created_at for item in activity)
+    time_window_activity = service.get_recent_activity(
+        created_after=earliest,
+        created_before=latest,
+    )
+    assert {item.activity_id for item in time_window_activity} == {
+        item.activity_id for item in activity
+    }
+
+    dashboard_matches = service.get_recent_activity(search="DASHBOARD SUMMARY")
+    run_matches = service.get_recent_activity(search="orchestration")
+    assert len(dashboard_matches) == 1
+    assert dashboard_matches[0].activity_type == "task"
+    assert len(run_matches) == 1
+    assert run_matches[0].activity_type == "orchestration_run"
+    assert service.get_recent_activity(search="%") == []
+
+    unicode_task = tasks.create_task(TaskCreate(
+        title="Straße inventory",
+        agent_id="dashboard-agent",
+    ))
+    unicode_matches = service.get_recent_activity(search="STRASSE")
+    assert [item.activity_id for item in unicode_matches] == [unicode_task.id]
+
+    import pytest
+
+    with pytest.raises(ValueError, match="offset must be between 0 and 10000"):
+        service.get_recent_activity(offset=10001)
+    with pytest.raises(ValueError, match="Unsupported recent activity type"):
+        service.get_recent_activity(activity_type="agent")
+    with pytest.raises(ValueError, match="Unsupported recent activity status"):
+        service.get_recent_activity(status="unknown")
+    with pytest.raises(ValueError, match="created_after must include a timezone"):
+        service.get_recent_activity(created_after=earliest.replace(tzinfo=None))
+    with pytest.raises(ValueError, match="must not be later"):
+        service.get_recent_activity(
+            created_after=latest + timedelta(seconds=1),
+            created_before=earliest,
+        )
+    with pytest.raises(ValueError, match="search must not exceed 100 characters"):
+        service.get_recent_activity(search="x" * 101)
 
     with database.connect() as conn:
         conn.execute(
