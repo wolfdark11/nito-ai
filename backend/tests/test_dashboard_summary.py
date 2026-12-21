@@ -139,6 +139,13 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     assert run_matches[0].activity_type == "orchestration_run"
     assert service.get_recent_activity(search="%") == []
 
+    unicode_task = tasks.create_task(TaskCreate(
+        title="Straße inventory",
+        agent_id="dashboard-agent",
+    ))
+    unicode_matches = service.get_recent_activity(search="STRASSE")
+    assert [item.activity_id for item in unicode_matches] == [unicode_task.id]
+
     import pytest
 
     with pytest.raises(ValueError, match="offset must be between 0 and 10000"):
