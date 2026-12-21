@@ -1,3 +1,4 @@
+from datetime import timedelta, timezone
 from app.agents.registry import Agent, registry
 from app.core.database import database
 from app.models.plan import ExecutionPlan
@@ -120,6 +121,16 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     assert queued_activity[0].activity_type == "task"
     assert ready_activity[0].activity_type == "orchestration_run"
 
+    earliest = min(item.created_at for item in activity)
+    latest = max(item.created_at for item in activity)
+    time_window_activity = service.get_recent_activity(
+        created_after=earliest,
+        created_before=latest,
+    )
+    assert {item.activity_id for item in time_window_activity} == {
+        item.activity_id for item in activity
+    }
+
     import pytest
 
     with pytest.raises(ValueError, match="offset must be between 0 and 10000"):
@@ -128,3 +139,10 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
         service.get_recent_activity(activity_type="agent")
     with pytest.raises(ValueError, match="Unsupported recent activity status"):
         service.get_recent_activity(status="unknown")
+    with pytest.raises(ValueError, match="created_after must include a timezone"):
+        service.get_recent_activity(created_after=earliest.replace(tzinfo=None))
+    with pytest.raises(ValueError, match="must not be later"):
+        service.get_recent_activity(
+            created_after=latest + timedelta(seconds=1),
+            created_before=earliest,
+        )
