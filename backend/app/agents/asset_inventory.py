@@ -1,5 +1,6 @@
 import asyncio
 import ipaddress
+import os
 import re
 import socket
 
@@ -9,6 +10,7 @@ from app.models.task import Task
 
 AGENT_ID = "nito-asset-inventory-001"
 AGENT_NAME = "NITO Asset Inventory"
+SCOPE_ENV_VAR = "NITO_ASSET_INVENTORY_ALLOWED_DOMAINS"
 MAX_AUTHORIZED_DOMAINS = 100
 
 
@@ -52,23 +54,35 @@ def _normalize_domain(value: str) -> str:
     return domain
 
 
-async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
-    """Perform passive DNS resolution for one explicitly authorized domain."""
-    target_value = task.input.get("target")
-    authorized_values = task.input.get("authorized_domains")
-    if (
-        not isinstance(authorized_values, list)
-        or not authorized_values
-        or len(authorized_values) > MAX_AUTHORIZED_DOMAINS
-    ):
+def _configured_scope_domains() -> set[str]:
+    raw_scope = os.environ.get(SCOPE_ENV_VAR, "")
+    if not raw_scope.strip():
         raise ValueError(
-            f"authorized_domains must contain between 1 and {MAX_AUTHORIZED_DOMAINS} exact domains"
+            f"Server-side asset inventory scope is not configured ({SCOPE_ENV_VAR})"
         )
 
-    authorized = {_normalize_domain(value) for value in authorized_values}
-    target = _normalize_domain(target_value)
-    if target not in authorized:
-        raise ValueError("Target is outside the explicitly authorized domain scope")
+    values = [value.strip() for value in raw_scope.split(",")]
+    if any(not value for value in values):
+        raise ValueError("Server-side asset inventory scope contains an empty domain")
+    if len(values) > MAX_AUTHORIZED_DOMAINS:
+        raise ValueError(
+            f"Server-side asset inventory scope cannot exceed {MAX_AUTHORIZED_DOMAINS} domains"
+        )
+
+    return {_normalize_domain(value) for value in values}
+
+
+async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
+    """Perform passive DNS resolution within the server-configured domain scope."""
+    if "authorized_domains" in task.input:
+        raise ValueError(
+            "Task-supplied authorized_domains are not accepted; configure scope on the server"
+        )
+
+    target = _normalize_domain(task.input.get("target"))
+    configured_scope = _configured_scope_domains()
+    if target not in configured_scope:
+        raise ValueError("Target is outside the server-configured asset inventory scope")
 
     records = await asyncio.to_thread(
         socket.getaddrinfo, target, None, socket.AF_UNSPEC, socket.SOCK_STREAM
@@ -78,8 +92,8 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
         "agent_id": AGENT_ID,
         "inventory_type": "passive_dns",
         "target": target,
-        "scope_match": True,
-        "authorization_verified": False,
+        "scope_enforced": True,
+        "scope_source": "server_configuration",
         "addresses": addresses,
         "address_count": len(addresses),
     }
@@ -92,8 +106,8 @@ def register_asset_inventory(registry, execution_engine) -> None:
                 id=AGENT_ID,
                 name=AGENT_NAME,
                 description=(
-                    "Passive DNS asset inventory for one exact, explicitly "
-                    "authorized domain. Performs no port scanning or exploitation."
+                    "Passive DNS asset inventory restricted to an exact "
+                    "server-configured domain allowlist. No port scanning or exploitation."
                 ),
             )
         )
