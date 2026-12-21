@@ -79,19 +79,3 @@ async def test_execution_engine_records_history():
 
     finally:
         await engine.stop()
-
-        if task_id is not None:
-            with registry._connect() as conn:
-                conn.execute(
-                    "DELETE FROM execution_history WHERE task_id = ?",
-                    (task_id,)
-                )
-            task_manager.delete_task(task_id)
-
-        registry.update_status(agent_id, "idle")
-
-        with registry._connect() as conn:
-            conn.execute(
-                "DELETE FROM agents WHERE id = ?",
-                (agent_id,)
-            )
