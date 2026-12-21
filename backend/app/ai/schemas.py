@@ -21,6 +21,8 @@ class AIRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_messages(self):
+        if not any(message.role == "user" for message in self.messages):
+            raise ValueError("At least one user message is required")
         if sum(len(message.content) for message in self.messages) > 100000:
             raise ValueError("Combined message content exceeds 100000 characters")
         return self
