@@ -91,10 +91,18 @@ class OrchestrationScheduler:
 
             step_rows = conn.execute(
                 """
-                SELECT step_id, position, depends_on_json, status, error
-                FROM orchestration_session_run_steps
-                WHERE run_id = ?
-                ORDER BY position
+                SELECT
+                    s.step_id,
+                    s.position,
+                    s.depends_on_json,
+                    s.status,
+                    s.error,
+                    m.task_id
+                FROM orchestration_session_run_steps AS s
+                LEFT JOIN orchestration_step_tasks AS m
+                    ON m.run_id = s.run_id AND m.step_id = s.step_id
+                WHERE s.run_id = ?
+                ORDER BY s.position
                 """,
                 (run_id,),
             ).fetchall()
@@ -103,6 +111,7 @@ class OrchestrationScheduler:
             OrchestrationRunStep(
                 step_id=row["step_id"],
                 position=row["position"],
+                task_id=row["task_id"],
                 depends_on=json.loads(row["depends_on_json"]),
                 status=row["status"],
                 error=row["error"],
