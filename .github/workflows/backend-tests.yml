@@ -115,6 +115,7 @@ on:
       - fix/serialize-run-step-terminal-transitions
       - fix/serialize-plan-approval
       - fix/idempotent-materialized-task-dispatch
+      - fix/bound-agent-metadata-fields
 
 jobs:
   test:
