@@ -108,7 +108,15 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
         item.activity_id for item in activity
     }
 
+    task_activity = service.get_recent_activity(activity_type="task")
+    run_activity = service.get_recent_activity(activity_type="orchestration_run")
+    assert all(item.activity_type == "task" for item in task_activity)
+    assert all(item.activity_type == "orchestration_run" for item in run_activity)
+    assert len(task_activity) == len(run_activity) == 1
+
     import pytest
 
     with pytest.raises(ValueError, match="offset must be between 0 and 10000"):
         service.get_recent_activity(offset=10001)
+    with pytest.raises(ValueError, match="Unsupported recent activity type"):
+        service.get_recent_activity(activity_type="agent")
