@@ -96,3 +96,19 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     activity = DashboardSummaryService().get_recent_activity(limit=10)
     assert {item.activity_type for item in activity} == {"task", "orchestration_run"}
     assert all(item.activity_id for item in activity)
+
+    service = DashboardSummaryService()
+    first_page = service.get_recent_activity(limit=1, offset=0)
+    second_page = service.get_recent_activity(limit=1, offset=1)
+
+    assert len(first_page) == 1
+    assert len(second_page) == 1
+    assert first_page[0].activity_id != second_page[0].activity_id
+    assert {first_page[0].activity_id, second_page[0].activity_id} == {
+        item.activity_id for item in activity
+    }
+
+    import pytest
+
+    with pytest.raises(ValueError, match="offset must be between 0 and 10000"):
+        service.get_recent_activity(offset=10001)
