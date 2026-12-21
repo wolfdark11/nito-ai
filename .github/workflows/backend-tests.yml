@@ -6,12 +6,14 @@ on:
       - main
       - fix/execution-engine-ci-cancellation
       - feature/ai-orchestrator-v1
+      - feature/orchestrator-capability-routing
   push:
     branches:
       - feature/execution-engine-reliability
       - fix/execution-engine-ci-cancellation
       - feature/ai-orchestrator-v1
       - feature/orchestrator-capability-routing
+      - fix/task-queue-enqueue-rollback
 
 jobs:
   test:
