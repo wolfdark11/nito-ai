@@ -16,7 +16,7 @@ The adapters use Python's standard-library HTTP client. No vendor SDK or new run
 
 ## Configuration
 
-Set provider credentials only in the backend process environment or a secret manager. Never put them in the dashboard, source control, task payloads, or logs.
+Set provider credentials and current model identifiers only in the backend process environment or a secret manager. Never put credentials in the dashboard, source control, task payloads, or logs. Model identifiers are intentionally not hard-coded as defaults because provider model catalogs change.
 
 | Variable | Purpose |
 | --- | --- |
