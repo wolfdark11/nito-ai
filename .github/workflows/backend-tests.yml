@@ -28,6 +28,7 @@ on:
       - fix/revalidate-capabilities-at-execution
       - feature/structured-execution-results-v2
       - feature/executor-timeout-controls
+      - feature/execution-retry-policies
 
 jobs:
   test:
