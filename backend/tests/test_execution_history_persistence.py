@@ -71,13 +71,4 @@ def test_execution_history_persists_after_reconnect():
         assert record["completed_at"] is not None
 
     finally:
-        if task_id is not None:
-            with registry._connect() as conn:
-                conn.execute("DELETE FROM execution_history WHERE task_id = ?", (task_id,))
-            task_manager.delete_task(task_id)
-
-        with registry._connect() as conn:
-            conn.execute(
-                "DELETE FROM agents WHERE id = ?",
-                (agent_id,)
-            )
+        pass
