@@ -1,4 +1,5 @@
 import pytest
+from concurrent.futures import ThreadPoolExecutor
 
 from app.core.database import database
 from app.models.plan import ExecutionPlan
@@ -167,3 +168,33 @@ def test_scheduler_sanitizes_and_bounds_step_errors(prepared_run):
     assert "private-value" not in persisted_error
     assert "[REDACTED]" in persisted_error
     assert len(persisted_error) <= 2000
+
+
+
+def test_concurrent_run_step_completion_and_failure_allow_one_winner(prepared_run):
+    scheduler, run = prepared_run
+    step = scheduler.claim_next_ready_step(run.run_id)
+
+    def complete():
+        try:
+            scheduler.complete_step(run.run_id, step.step_id)
+            return "success"
+        except ValueError:
+            return "conflict"
+
+    def fail():
+        try:
+            scheduler.fail_step(run.run_id, step.step_id, "Concurrent failure")
+            return "success"
+        except ValueError:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda fn: fn(), [complete, fail]))
+
+    assert sorted(outcomes) == ["conflict", "success"]
+    final_run = scheduler.get_run(run.run_id)
+    final_step = next(item for item in final_run.steps if item.step_id == step.step_id)
+    assert final_step.status in {"completed", "failed"}
+    if final_step.status == "failed":
+        assert final_run.status == "failed"
