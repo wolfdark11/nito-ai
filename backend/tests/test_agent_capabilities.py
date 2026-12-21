@@ -76,3 +76,27 @@ def test_existing_agent_database_migrates_capabilities(tmp_path):
     migrated = registry.get("legacy-agent")
     assert migrated is not None
     assert migrated.capabilities == []
+
+
+def test_agent_capabilities_enforce_count_and_name_length_limits(tmp_path):
+    registry = make_registry(tmp_path)
+
+    with pytest.raises(ValueError, match="cannot exceed"):
+        registry.register(
+            Agent(
+                id="too-many-capabilities",
+                name="Too Many",
+                capabilities=[f"capability-{index}" for index in range(33)],
+            )
+        )
+
+    with pytest.raises(ValueError, match="cannot exceed"):
+        registry.register(
+            Agent(
+                id="capability-name-too-long",
+                name="Too Long",
+                capabilities=["x" * 65],
+            )
+        )
+
+    assert registry.list_all() == []

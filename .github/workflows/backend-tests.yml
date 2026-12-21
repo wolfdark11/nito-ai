@@ -9,6 +9,7 @@ on:
       - feature/orchestrator-capability-routing
       - fix/task-queue-enqueue-rollback
       - fix/protect-agent-runtime-status
+      - test/orchestrator-api-contract
   push:
     branches:
       - feature/execution-engine-reliability
@@ -18,6 +19,7 @@ on:
       - fix/task-queue-enqueue-rollback
       - fix/protect-agent-runtime-status
       - test/orchestrator-api-contract
+      - fix/agent-capability-validation
 
 jobs:
   test:

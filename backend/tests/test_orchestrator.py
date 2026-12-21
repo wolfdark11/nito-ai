@@ -200,3 +200,39 @@ async def test_dispatch_rejects_malformed_required_capabilities():
         )
 
     assert service.tasks.created == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_rejects_too_many_required_capabilities():
+    agent = Agent(id="agent-ready", name="Ready")
+    service = make_orchestrator([agent], ["agent-ready"])
+
+    with pytest.raises(OrchestrationError, match="cannot exceed"):
+        await service.dispatch(
+            TaskCreate(
+                title="Too many required capabilities",
+                input={
+                    "required_capabilities": [
+                        f"capability-{index}" for index in range(33)
+                    ]
+                },
+            )
+        )
+
+    assert service.tasks.created == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_rejects_overlong_required_capability_name():
+    agent = Agent(id="agent-ready", name="Ready")
+    service = make_orchestrator([agent], ["agent-ready"])
+
+    with pytest.raises(OrchestrationError, match="cannot exceed"):
+        await service.dispatch(
+            TaskCreate(
+                title="Overlong required capability",
+                input={"required_capabilities": ["x" * 65]},
+            )
+        )
+
+    assert service.tasks.created == []

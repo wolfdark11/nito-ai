@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.agents.registry import Agent, registry
+from app.agents.registry import Agent, AgentAlreadyExistsError, registry
 
 
 router = APIRouter(
@@ -43,11 +43,10 @@ async def create_agent(data: AgentCreate):
         registry.register(agent)
         return registry.get(agent.id)
 
+    except AgentAlreadyExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(
-            status_code=409,
-            detail=str(exc)
-        ) from exc
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/{agent_id}")
