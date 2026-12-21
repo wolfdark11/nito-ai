@@ -154,7 +154,16 @@ class ExecutionHistory:
                 """,
                 (task_id,)
             ).fetchall()
-        return [dict(row) for row in rows]
+        records = []
+        for row in rows:
+            record = dict(row)
+            record["result"] = (
+                json.loads(record["result"])
+                if record["result"] is not None
+                else None
+            )
+            records.append(record)
+        return records
 
 
 execution_history = ExecutionHistory()
