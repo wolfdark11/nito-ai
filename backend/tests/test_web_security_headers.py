@@ -2,6 +2,8 @@ import http.client
 
 import pytest
 
+from app.agents import web_security_headers as agent
+
 from app.agents.registry import Agent
 from app.agents.web_security_headers import (
     AGENT_ID,
@@ -37,8 +39,9 @@ class FakeConnection:
     requests = []
     hosts = []
 
-    def __init__(self, host, port, timeout, context):
+    def __init__(self, host, pinned_ip, port, timeout, context):
         self.host = host
+        self.pinned_ip = pinned_ip
         self.response = self.responses.pop(0)
         self.closed = False
         self.hosts.append(host)
@@ -57,7 +60,8 @@ def reset_fake_connection(monkeypatch, responses):
     FakeConnection.responses = list(responses)
     FakeConnection.requests = []
     FakeConnection.hosts = []
-    monkeypatch.setattr(http.client, "HTTPSConnection", FakeConnection)
+    monkeypatch.setattr(agent, "_PinnedHTTPSConnection", FakeConnection)
+    monkeypatch.setattr(agent, "_resolve_public_ip", lambda host: "93.184.216.34")
 
 
 @pytest.mark.anyio
@@ -241,3 +245,154 @@ async def test_web_security_headers_rejects_scope_expansion_inside_plan_paramete
 
     with pytest.raises(ValueError, match="not accepted"):
         await execute_web_security_headers(Agent(id="test", name="Test"), task)
+
+
+
+def _dns_record(address):
+    return (
+        agent.socket.AF_INET6 if ":" in address else agent.socket.AF_INET,
+        agent.socket.SOCK_STREAM,
+        agent.socket.IPPROTO_TCP,
+        "",
+        (address, 443, 0, 0) if ":" in address else (address, 443),
+    )
+
+
+def test_resolve_public_ip_returns_public_address(monkeypatch):
+    monkeypatch.setattr(
+        agent.socket,
+        "getaddrinfo",
+        lambda host, port, type: [_dns_record("93.184.216.34")],
+    )
+
+    assert agent._resolve_public_ip("allowed.example") == "93.184.216.34"
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [
+        ["127.0.0.1"],
+        ["10.0.0.8"],
+        ["169.254.10.20"],
+        ["::1"],
+        ["fc00::1"],
+        ["93.184.216.34", "192.168.1.10"],
+    ],
+)
+def test_resolve_public_ip_rejects_non_public_answers(monkeypatch, addresses):
+    monkeypatch.setattr(
+        agent.socket,
+        "getaddrinfo",
+        lambda host, port, type: [_dns_record(value) for value in addresses],
+    )
+
+    with pytest.raises(ValueError, match="non-public"):
+        agent._resolve_public_ip("allowed.example")
+
+
+def test_resolve_public_ip_rejects_empty_dns_answer(monkeypatch):
+    monkeypatch.setattr(
+        agent.socket,
+        "getaddrinfo",
+        lambda host, port, type: [],
+    )
+
+    with pytest.raises(ValueError, match="did not resolve"):
+        agent._resolve_public_ip("allowed.example")
+
+
+def test_inspection_pins_each_redirect_destination(monkeypatch):
+    resolved = {
+        "first.example": "93.184.216.34",
+        "second.example": "1.1.1.1",
+    }
+    monkeypatch.setattr(agent, "_resolve_public_ip", lambda host: resolved[host])
+
+    class RedirectResponse:
+        def __init__(self, status, location=None):
+            self.status = status
+            self.location = location
+
+        def getheaders(self):
+            return [("X-Content-Type-Options", "nosniff")]
+
+        def getheader(self, name):
+            return self.location if name.casefold() == "location" else None
+
+        def close(self):
+            pass
+
+    connections = []
+
+    class RedirectConnection:
+        def __init__(self, host, pinned_ip, **kwargs):
+            self.host = host
+            self.pinned_ip = pinned_ip
+            self.response = (
+                RedirectResponse(302, "https://second.example/next")
+                if host == "first.example"
+                else RedirectResponse(200)
+            )
+            connections.append(self)
+
+        def request(self, method, path, headers):
+            assert method == "GET"
+
+        def getresponse(self):
+            return self.response
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(agent, "_PinnedHTTPSConnection", RedirectConnection)
+    monkeypatch.setattr(agent.ssl, "create_default_context", lambda: object())
+
+    result = agent._inspect_https_target(
+        "https://first.example/",
+        "/",
+        {"first.example", "second.example"},
+    )
+
+    assert [(item.host, item.pinned_ip) for item in connections] == [
+        ("first.example", "93.184.216.34"),
+        ("second.example", "1.1.1.1"),
+    ]
+    assert result["final_host"] == "second.example"
+    assert result["redirect_count"] == 1
+
+
+def test_pinned_connection_uses_ip_for_socket_and_hostname_for_tls(monkeypatch):
+    calls = {}
+
+    class FakeSocket:
+        def close(self):
+            calls["raw_closed"] = True
+
+    class FakeTLSContext:
+        def wrap_socket(self, raw_socket, *, server_hostname):
+            calls["raw_socket"] = raw_socket
+            calls["server_hostname"] = server_hostname
+            return "tls-socket"
+
+    raw_socket = FakeSocket()
+
+    def fake_create_connection(address, timeout, source_address):
+        calls["address"] = address
+        calls["timeout"] = timeout
+        calls["source_address"] = source_address
+        return raw_socket
+
+    monkeypatch.setattr(agent.socket, "create_connection", fake_create_connection)
+
+    connection = agent._PinnedHTTPSConnection(
+        "allowed.example",
+        "93.184.216.34",
+        port=443,
+        timeout=8,
+        context=FakeTLSContext(),
+    )
+    connection.connect()
+
+    assert calls["address"] == ("93.184.216.34", 443)
+    assert calls["server_hostname"] == "allowed.example"
+    assert connection.sock == "tls-socket"
