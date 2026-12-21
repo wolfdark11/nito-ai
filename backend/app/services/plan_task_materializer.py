@@ -87,7 +87,7 @@ class PlanTaskMaterializer:
                         "parameters": step.input,
                     },
                 )
-                task = Task(**task_data.model_dump())
+                task = Task(**task_data.model_dump(), created_at=now)
                 conn.execute(
                     """
                     INSERT INTO tasks (
