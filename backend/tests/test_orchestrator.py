@@ -3,6 +3,11 @@ from types import SimpleNamespace
 import pytest
 
 from app.agents.registry import Agent
+from app.agents.web_security_headers import (
+    AGENT_ID as WEB_SECURITY_HEADERS_AGENT_ID,
+    execute_web_security_headers,
+    register_web_security_headers,
+)
 from app.agents.asset_inventory import (
     AGENT_ID as ASSET_INVENTORY_AGENT_ID,
     execute_asset_inventory,
@@ -379,3 +384,53 @@ async def test_orchestrator_dispatches_to_registered_asset_inventory_agent():
     assert result.status == "queued"
     assert dispatch_engine.enqueued == [result.id]
     assert registration_engine.executors[ASSET_INVENTORY_AGENT_ID] is execute_asset_inventory
+
+
+
+@pytest.mark.anyio
+async def test_orchestrator_dispatches_to_registered_web_security_headers_agent():
+    class FakeRegistry:
+        def __init__(self):
+            self.agent = None
+
+        def get(self, agent_id):
+            assert agent_id == WEB_SECURITY_HEADERS_AGENT_ID
+            return self.agent
+
+        def register(self, agent):
+            self.agent = agent
+
+    class FakeRegistrationEngine:
+        def __init__(self):
+            self.executors = {}
+
+        def register_executor(self, agent_id, executor):
+            self.executors[agent_id] = executor
+
+    registration_registry = FakeRegistry()
+    registration_engine = FakeRegistrationEngine()
+    register_web_security_headers(registration_registry, registration_engine)
+
+    tasks = FakeTasks()
+    dispatch_engine = FakeEngine()
+    service = AgentOrchestrator(
+        agent_registry=FakeAgents([registration_registry.agent]),
+        executors=FakeExecutors(registration_engine.executors),
+        tasks=tasks,
+        engine=dispatch_engine,
+    )
+
+    result = await service.dispatch(
+        TaskCreate(
+            title="HTTPS security headers orchestration",
+            input={
+                "target": "example.com",
+                "required_capabilities": ["web_security_headers"],
+            },
+        )
+    )
+
+    assert result.agent_id == WEB_SECURITY_HEADERS_AGENT_ID
+    assert result.status == "queued"
+    assert dispatch_engine.enqueued == [result.id]
+    assert registration_engine.executors[WEB_SECURITY_HEADERS_AGENT_ID] is execute_web_security_headers
