@@ -21,6 +21,7 @@ on:
       - feature/orchestration-session-preparation
       - feature/orchestration-step-scheduler
       - feature/plan-task-materialization
+      - feature/plan-task-materialization
   push:
     branches:
       - feature/execution-engine-reliability
