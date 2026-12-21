@@ -1,6 +1,4 @@
-import asyncio
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -113,7 +111,7 @@ async def test_dispatch_rejects_agent_without_executor():
     ready = Agent(id="agent-ready", name="Ready")
     service = make_orchestrator([ready], [])
 
-    with pytest.raises(OrchestrationError, match="no registered executor"):
+    with pytest.raises(OrchestrationError, match="No eligible idle agent"):
         await service.dispatch(TaskCreate(title="Missing executor test"))
 
     assert service.tasks.created == []
