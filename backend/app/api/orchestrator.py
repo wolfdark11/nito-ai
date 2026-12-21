@@ -138,6 +138,7 @@ async def get_plan_session(
 def list_session_runs(
     session_id: str,
     limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
     principal: str = Depends(require_approval_principal),
 ):
     """List recent persisted runs for an authenticated session."""
@@ -147,6 +148,7 @@ def list_session_runs(
     return orchestration_scheduler.list_runs_for_session(
         session_id,
         limit=limit,
+        offset=offset,
     )
 
 

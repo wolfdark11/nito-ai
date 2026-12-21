@@ -109,8 +109,8 @@ simulated success must never be interpreted as a completed security audit.
 
 Authenticated operators can list recent runs for a prepared session with
 `GET /orchestrator/sessions/{session_id}/runs`. The endpoint accepts a bounded
-`limit` from 1 to 100 (default 50) and returns an empty list when the session
-has no runs.
+`limit` from 1 to 100 (default 50) and `offset` from 0 to 10,000, and returns
+an empty list when the session has no runs.
 
 Authenticated operators can retrieve persisted run status and per-step progress
 with `GET /orchestrator/runs/{run_id}`. Unknown run IDs return `404`.

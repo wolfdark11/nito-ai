@@ -20,8 +20,8 @@ class FakeRunScheduler:
         self.runs = runs or []
         self.calls = []
 
-    def list_runs_for_session(self, session_id, *, limit=50):
-        self.calls.append((session_id, limit))
+    def list_runs_for_session(self, session_id, *, limit=50, offset=0):
+        self.calls.append((session_id, limit, offset))
         return self.runs
 
 
@@ -48,10 +48,10 @@ def test_list_session_runs_returns_persisted_runs(monkeypatch):
         FakeSessionStore(["session-run-list"]),
     )
 
-    result = orchestrator_api.list_session_runs("session-run-list", limit=20)
+    result = orchestrator_api.list_session_runs("session-run-list", limit=20, offset=40)
 
     assert result == [run]
-    assert scheduler.calls == [("session-run-list", 20)]
+    assert scheduler.calls == [("session-run-list", 20, 40)]
 
 
 def test_list_session_runs_returns_404_for_unknown_session(monkeypatch):

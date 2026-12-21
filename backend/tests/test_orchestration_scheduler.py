@@ -126,12 +126,15 @@ def test_scheduler_lists_recent_runs_for_session(prepared_run):
 
     runs = scheduler.list_runs_for_session(first_run.session_id)
     limited = scheduler.list_runs_for_session(first_run.session_id, limit=1)
+    second_page = scheduler.list_runs_for_session(first_run.session_id, limit=1, offset=1)
 
     assert {run.run_id for run in runs} == {
         first_run.run_id,
         second_run.run_id,
     }
     assert len(limited) == 1
+    assert len(second_page) == 1
+    assert limited[0].run_id != second_page[0].run_id
     assert all(run.session_id == first_run.session_id for run in runs)
 
 
@@ -140,3 +143,11 @@ def test_scheduler_rejects_invalid_run_list_limit(prepared_run):
 
     with pytest.raises(ValueError, match="between 1 and 100"):
         scheduler.list_runs_for_session(run.session_id, limit=101)
+
+
+
+def test_scheduler_rejects_invalid_run_list_offset(prepared_run):
+    scheduler, run = prepared_run
+
+    with pytest.raises(ValueError, match="between 0 and 10000"):
+        scheduler.list_runs_for_session(run.session_id, offset=10001)
