@@ -2,6 +2,7 @@ import asyncio
 import json
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 from dataclasses import dataclass
 
 from app.ai.config import ProviderConfig
@@ -64,7 +65,7 @@ class HTTPProvider:
             if system_parts:
                 body["systemInstruction"] = {"parts": [{"text": "\n".join(system_parts)}]}
             return {
-                "url": f"{self.config.base_url}/models/{self.config.model}:generateContent?key={self.config.api_key}",
+                "url": f"{self.config.base_url}/models/{self.config.model}:generateContent?key={quote(self.config.api_key or '', safe='')}",
                 "headers": {},
                 "body": body,
             }
@@ -88,7 +89,7 @@ class HTTPProvider:
                     raise ProviderError(f"Provider '{self.config.name}' response exceeded the size limit")
                 data = json.loads(raw_response)
         except urllib.error.HTTPError as exc:
-            retryable = exc.code == 429 or 500 <= exc.code <= 599
+            retryable = exc.code in {408, 425, 429} or 500 <= exc.code <= 599
             raise ProviderError(f"Provider '{self.config.name}' returned HTTP {exc.code}", retryable=retryable, status_code=exc.code) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise ProviderError(f"Provider '{self.config.name}' request failed", retryable=True) from None
