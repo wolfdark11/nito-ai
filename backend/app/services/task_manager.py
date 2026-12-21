@@ -87,8 +87,9 @@ class TaskManager:
         return self._row_to_task(row)
 
     def assign_agent(self, task_id: str, agent_id: str) -> Task | None:
-        """Assign an agent only while a task is still pending."""
+        """Atomically assign an agent only to an unassigned pending task."""
         with database.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 "SELECT status, agent_id FROM tasks WHERE id = ?",
                 (task_id,),
@@ -105,9 +106,11 @@ class TaskManager:
                 """
                 UPDATE tasks
                 SET agent_id = ?
-                WHERE id = ? AND status = 'pending'
+                WHERE id = ?
+                  AND status = 'pending'
+                  AND (agent_id IS NULL OR agent_id = ?)
                 """,
-                (agent_id, task_id),
+                (agent_id, task_id, agent_id),
             )
             if cursor.rowcount != 1:
                 raise ValueError("Task changed before agent assignment")
@@ -156,7 +159,8 @@ class TaskManager:
         now = datetime.now(timezone.utc).isoformat()
 
         with database.connect() as conn:
-
+            # Serialize competing writers before reading the current state.
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 "SELECT * FROM tasks WHERE id = ?",
                 (task_id,)
@@ -204,7 +208,7 @@ class TaskManager:
                 else row["error"]
             )
 
-            conn.execute(
+            cursor = conn.execute(
                 """
                 UPDATE tasks
                 SET status = ?,
@@ -212,7 +216,7 @@ class TaskManager:
                     error = ?,
                     started_at = ?,
                     completed_at = ?
-                WHERE id = ?
+                WHERE id = ? AND status = ?
                 """,
                 (
                     status,
@@ -220,9 +224,12 @@ class TaskManager:
                     updated_error,
                     started_at,
                     completed_at,
-                    task_id
+                    task_id,
+                    current_status,
                 )
             )
+            if cursor.rowcount != 1:
+                raise ValueError("Task state changed during transition")
 
             updated_row = conn.execute(
                 "SELECT * FROM tasks WHERE id = ?",
