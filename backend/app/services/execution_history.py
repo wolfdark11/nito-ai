@@ -157,6 +157,12 @@ class ExecutionHistory:
         records = []
         for row in rows:
             record = dict(row)
+            record["started_at"] = datetime.fromisoformat(record["started_at"])
+            record["completed_at"] = (
+                datetime.fromisoformat(record["completed_at"])
+                if record["completed_at"] is not None
+                else None
+            )
             record["result"] = (
                 json.loads(record["result"])
                 if record["result"] is not None
