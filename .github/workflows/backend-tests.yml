@@ -2,10 +2,10 @@ name: Backend Tests
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches:
       - feature/execution-engine-reliability
+      - feature/asset-inventory-agent-v1
 
 jobs:
   test:
