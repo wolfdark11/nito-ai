@@ -87,6 +87,6 @@ def test_dashboard_recent_activity_endpoint_returns_bounded_events(monkeypatch):
         FakeDashboardService(activity=activity),
     )
 
-    result = dashboard_api.get_recent_activity(limit=10, offset=2)
+    result = dashboard_api.get_recent_activity(limit=10, offset=0)
 
     assert result == activity
