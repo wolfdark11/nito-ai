@@ -173,3 +173,18 @@ Plan approval uses a serialized SQLite write transaction. If two authenticated
 approval requests race for the same plan, exactly one immutable approval audit
 record is created and the competing request receives an already-approved
 conflict.
+
+
+Materialized task dispatch is idempotent for concurrent dispatch
+requests: if another dispatcher has already moved the task to `queued` or
+`running`, a repeated request returns the current task state rather than
+trying to enqueue the same task again.
+
+**Runtime limitation:** the current Execution Engine uses an in-memory
+`asyncio.Queue` and process-local locks. Startup recovery also treats every
+persisted `running` task as interrupted. Therefore, the backend currently
+supports one application process/worker per SQLite database. Running multiple
+Uvicorn workers against the same database can cause one process to recover
+another process's live task and reset its agent status. Use a single Uvicorn
+worker until a durable shared queue and process-safe execution leases are
+implemented.
