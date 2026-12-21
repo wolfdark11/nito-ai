@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 
@@ -28,7 +29,7 @@ class DashboardSummary(BaseModel):
 class RecentActivityItem(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    activity_type: str
+    activity_type: Literal["task", "orchestration_run"]
     activity_id: str
     label: str
     status: str
