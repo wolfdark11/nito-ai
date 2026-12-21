@@ -150,3 +150,8 @@ It is not queued or executed automatically; the operator must explicitly queue
 it after reviewing the copied scope. Completed, pending, queued, and running
 tasks cannot be retried through this endpoint. The original task and its
 execution history remain unchanged.
+
+
+Orchestration step failure messages are sanitized and limited to 2,000
+characters before persistence and when read back, matching task and execution
+history error handling.
