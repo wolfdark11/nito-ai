@@ -1,10 +1,12 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.agents.registry import Agent, AgentAlreadyExistsError, registry
 from app.core.approval_auth import require_approval_principal
+from app.models.execution import ExecutionHistoryRecord
+from app.services.execution_history import execution_history
 
 
 router = APIRouter(
@@ -69,6 +71,34 @@ async def get_agent(
         )
 
     return agent
+
+
+@router.get(
+    "/{agent_id}/history",
+    response_model=list[ExecutionHistoryRecord],
+)
+async def get_agent_execution_history(
+    agent_id: str,
+    limit: int = Query(default=50, ge=1, le=100),
+    before_id: int | None = Query(default=None, gt=0),
+    principal: str = Depends(require_approval_principal),
+):
+    """Return recent execution attempts for an authenticated agent lookup."""
+    agent = registry.get(agent_id)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    try:
+        return execution_history.get_by_agent(
+            agent_id,
+            limit=limit,
+            before_id=before_id,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Agent execution history could not be retrieved",
+        ) from exc
 
 
 @router.patch("/{agent_id}/capabilities")
