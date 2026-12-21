@@ -49,6 +49,7 @@ on:
       - fix/readiness-check-operator-auth-config
       - fix/paginate-task-list-api
       - fix/paginate-agent-list-api
+      - fix/paginate-orchestration-plan-list
   push:
     branches:
       - feature/execution-engine-reliability
@@ -98,6 +99,7 @@ on:
       - fix/paginate-task-list-api
       - fix/paginate-agent-list-api
       - fix/paginate-orchestration-plan-list
+      - fix/paginate-session-run-list
 
 jobs:
   test:
