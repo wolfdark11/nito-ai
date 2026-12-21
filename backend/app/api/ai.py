@@ -3,6 +3,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai.planner import ai_planner
 from app.ai.providers import ProviderError
+from app.ai.router import gateway
 from app.core.approval_auth import require_approval_principal
 from app.core.error_sanitizer import sanitize_error_message
 from app.models.plan import ExecutionPlan
@@ -19,12 +20,27 @@ class PlanProposalRequest(BaseModel):
     allow_cloud: bool = False
 
 
+@router.get("/providers")
+def list_ai_providers(principal: str = Depends(require_approval_principal)):
+    """List provider availability without exposing credentials or secret values."""
+    return [
+        {"name": name, "kind": config.kind, "model": config.model, "enabled": config.enabled}
+        for name, config in gateway.configs.items()
+    ]
+
+
+@router.get("/usage")
+def get_ai_usage(principal: str = Depends(require_approval_principal)):
+    """Return process-local token and configured-price usage aggregates."""
+    return gateway.usage.snapshot()
+
+
 @router.post("/plans/propose", response_model=ExecutionPlan)
 async def propose_plan(
     data: PlanProposalRequest,
     principal: str = Depends(require_approval_principal),
 ):
-    """Ask a configured AI provider for a plan proposal; never executes or approves it."""
+    """Ask a configured AI provider for a proposal; never executes or approves it."""
     try:
         return await ai_planner.propose(
             goal=data.goal,
