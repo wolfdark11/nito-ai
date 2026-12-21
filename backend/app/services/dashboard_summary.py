@@ -154,8 +154,8 @@ class DashboardSummaryService:
                   AND (? IS NULL OR created_at <= ?)
                   AND (
                     ? IS NULL
-                    OR CASEFOLD(label) LIKE CASEFOLD(?) ESCAPE '\\'
-                    OR CASEFOLD(activity_id) LIKE CASEFOLD(?) ESCAPE '\\'
+                    OR CASEFOLD(label) LIKE CASEFOLD(?) ESCAPE '\'
+                    OR CASEFOLD(activity_id) LIKE CASEFOLD(?) ESCAPE '\'
                   )
                 ORDER BY created_at DESC, activity_id DESC
                 LIMIT ? OFFSET ?
