@@ -1,33 +1,37 @@
-
 import pytest
 
+from app.agents.registry import Agent, registry
 from app.services.task_manager import task_manager
 from app.models.task import TaskCreate
 
 
 def test_invalid_transition_does_not_change_task():
+    agent_id = "nito-transition-test-agent"
+    registry.register(Agent(id=agent_id, name="NITO Transition Test Agent"))
+    task = None
 
-    task = task_manager.create_task(
-        TaskCreate(
-            title="Transition Security Test",
-            description="Testing invalid transitions",
-          agent_id="nito-persistence-001",
-            input={}
-        )
-    )
-
-    original_task = task_manager.get_task(task.id)
-
-    with pytest.raises(ValueError, match="Invalid transition"):
-        task_manager.update_status(
-            task.id,
-            "completed"
+    try:
+        task = task_manager.create_task(
+            TaskCreate(
+                title="Transition Security Test",
+                description="Testing invalid transitions",
+                agent_id=agent_id,
+                input={}
+            )
         )
 
-    updated_task = task_manager.get_task(task.id)
+        original_task = task_manager.get_task(task.id)
 
-    assert updated_task.status == "pending"
-    assert updated_task.started_at == original_task.started_at
-    assert updated_task.completed_at == original_task.completed_at
+        with pytest.raises(ValueError, match="Invalid transition"):
+            task_manager.update_status(task.id, "completed")
 
-    task_manager.delete_task(task.id)
+        updated_task = task_manager.get_task(task.id)
+
+        assert updated_task.status == "pending"
+        assert updated_task.started_at == original_task.started_at
+        assert updated_task.completed_at == original_task.completed_at
+    finally:
+        if task is not None:
+            task_manager.delete_task(task.id)
+        with registry._connect() as conn:
+            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
