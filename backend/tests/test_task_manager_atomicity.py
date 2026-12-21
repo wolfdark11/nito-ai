@@ -14,6 +14,15 @@ def _attempt(operation):
         return "conflict"
 
 
+def _cleanup_task(task):
+    if task is None:
+        return
+    current = task_manager.get_task(task.id)
+    if current is not None and current.status == "running":
+        task_manager.update_status(task.id, "cancelled")
+    task_manager.delete_task(task.id)
+
+
 def test_concurrent_task_transitions_allow_only_one_winner():
     suffix = uuid4().hex
     agent_id = f"nito-atomic-transition-{suffix}"
@@ -41,8 +50,7 @@ def test_concurrent_task_transitions_allow_only_one_winner():
         final_task = task_manager.get_task(task.id)
         assert final_task.status in {"running", "failed"}
     finally:
-        if task is not None:
-            task_manager.delete_task(task.id)
+        _cleanup_task(task)
         with registry._connect() as conn:
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
 
@@ -75,8 +83,7 @@ def test_concurrent_assignment_cannot_overwrite_agent():
             second_agent_id,
         }
     finally:
-        if task is not None:
-            task_manager.delete_task(task.id)
+        _cleanup_task(task)
         with registry._connect() as conn:
             conn.execute(
                 "DELETE FROM agents WHERE id IN (?, ?)",
