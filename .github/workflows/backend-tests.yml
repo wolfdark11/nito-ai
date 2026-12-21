@@ -54,6 +54,7 @@ on:
       - feat/dashboard-execution-engine-runtime-metrics
       - fix-sanitize-legacy-history-errors
       - fix-preserve-unbounded-internal-task-reads
+      - fix/serialize-run-terminal-transitions
   push:
     branches:
       - feature/execution-engine-reliability
@@ -109,6 +110,7 @@ on:
       - fix-preserve-unbounded-internal-task-reads
       - feat-link-task-ids-in-orchestration-run-progress
       - fix-sanitize-orchestration-step-errors
+      - fix/serialize-run-terminal-transitions
 
 jobs:
   test:
