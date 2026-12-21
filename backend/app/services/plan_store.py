@@ -81,10 +81,13 @@ class PlanStore:
         self,
         *,
         limit: int = 50,
+        offset: int = 0,
     ) -> list[StoredExecutionPlan]:
-        """Return recent persisted plans, including their approval state."""
+        """Return a bounded page of persisted plans and their approval state."""
         if isinstance(limit, bool) or not 1 <= limit <= 100:
             raise ValueError("Plan list limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Plan list offset must be between 0 and 10000")
 
         with database.connect() as conn:
             rows = conn.execute(
@@ -92,9 +95,9 @@ class PlanStore:
                 SELECT plan_id
                 FROM orchestration_plans
                 ORDER BY created_at DESC, plan_id DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (limit,),
+                (limit, offset),
             ).fetchall()
 
         plans = []
