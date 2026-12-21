@@ -255,6 +255,15 @@ class TaskManager:
                     "Cannot delete a running task"
                 )
 
+            history_count = conn.execute(
+                "SELECT COUNT(*) AS count FROM execution_history WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()["count"]
+            if history_count:
+                raise ValueError(
+                    "Cannot delete a task with execution history"
+                )
+
             conn.execute(
                 "DELETE FROM tasks WHERE id = ?",
                 (task_id,)
