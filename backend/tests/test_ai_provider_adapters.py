@@ -87,3 +87,34 @@ def test_openai_adapter_sends_expected_model_and_messages(monkeypatch):
     assert captured["body"]["max_tokens"] == 64
     assert captured["timeout"] == 12
     assert captured["headers"]["Authorization"] == "Bearer secret-key"
+
+
+def test_gemini_api_key_is_sent_in_header_not_url(monkeypatch):
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["headers"] = dict(request.header_items())
+        return FakeResponse({
+            "candidates": [{"content": {"parts": [{"text": "ok"}]}}],
+            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
+        })
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    config = ProviderConfig(
+        name="gemini",
+        kind="gemini",
+        base_url="https://generativelanguage.googleapis.com/v1beta",
+        model="test-model",
+        api_key="gemini-secret",
+        enabled=True,
+    )
+    from app.ai.schemas import AIRequest, ChatMessage
+    HTTPProvider(config)._send(AIRequest(
+        task_type="planning",
+        messages=[ChatMessage(role="user", content="hello")],
+    ))
+
+    assert "key=" not in captured["url"]
+    assert "gemini-secret" not in captured["url"]
+    assert captured["headers"]["X-goog-api-key"] == "gemini-secret"
