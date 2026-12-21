@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from app.core.database import database
 from app.core.execution_engine import execution_engine
 from app.models.dashboard import (
+    AgentPerformanceItem,
     DashboardSummary,
     ExecutionEngineRuntime,
     RecentActivityItem,
@@ -58,6 +59,63 @@ class DashboardSummaryService:
                 max_workers=execution_engine.max_workers,
             ),
         )
+
+    def get_agent_performance(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[AgentPerformanceItem]:
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Agent performance limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Agent performance offset must be between 0 and 10000")
+
+        with database.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    a.id AS agent_id,
+                    a.name,
+                    a.status,
+                    COUNT(e.id) AS total_executions,
+                    SUM(CASE WHEN e.status = 'completed' THEN 1 ELSE 0 END) AS completed,
+                    SUM(CASE WHEN e.status = 'failed' THEN 1 ELSE 0 END) AS failed,
+                    SUM(CASE WHEN e.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
+                    AVG(
+                        CASE
+                            WHEN e.completed_at IS NOT NULL
+                            THEN (julianday(e.completed_at) - julianday(e.started_at)) * 86400
+                            ELSE NULL
+                        END
+                    ) AS average_duration_seconds
+                FROM agents AS a
+                LEFT JOIN execution_history AS e ON e.agent_id = a.id
+                GROUP BY a.id, a.name, a.status
+                ORDER BY total_executions DESC, a.id ASC
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+
+        items = []
+        for row in rows:
+            total = row["total_executions"]
+            completed = row["completed"] or 0
+            items.append(
+                AgentPerformanceItem(
+                    agent_id=row["agent_id"],
+                    name=row["name"],
+                    status=row["status"],
+                    total_executions=total,
+                    completed=completed,
+                    failed=row["failed"] or 0,
+                    cancelled=row["cancelled"] or 0,
+                    success_rate=(completed / total) if total else 0.0,
+                    average_duration_seconds=row["average_duration_seconds"],
+                )
+            )
+        return items
 
     def get_recent_activity(self, *, limit: int = 20) -> list[RecentActivityItem]:
         if isinstance(limit, bool) or not 1 <= limit <= 100:
