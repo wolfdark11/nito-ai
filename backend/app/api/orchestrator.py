@@ -23,7 +23,11 @@ router = APIRouter(prefix="/orchestrator", tags=["Orchestrator"])
 
 
 @router.post("/dispatch")
-async def dispatch_task(data: TaskCreate):
+async def dispatch_task(
+    data: TaskCreate,
+    principal: str = Depends(require_approval_principal),
+):
+    """Dispatch a task only for an authenticated operator."""
     try:
         return await orchestrator.dispatch(data)
     except OrchestrationError as exc:
