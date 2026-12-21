@@ -210,5 +210,44 @@ class Database:
                 )
             """)
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS orchestration_session_runs (
+                    run_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    status TEXT NOT NULL
+                        CHECK(status IN ('ready', 'running', 'completed', 'failed')),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id)
+                        REFERENCES orchestration_sessions(session_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_orchestration_session_runs_session_id
+                ON orchestration_session_runs(session_id)
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS orchestration_session_run_steps (
+                    run_id TEXT NOT NULL,
+                    step_id TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    depends_on_json TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN (
+                        'ready', 'blocked', 'running',
+                        'completed', 'failed', 'skipped'
+                    )),
+                    error TEXT,
+                    PRIMARY KEY (run_id, step_id),
+                    UNIQUE (run_id, position),
+                    FOREIGN KEY (run_id)
+                        REFERENCES orchestration_session_runs(run_id)
+                        ON DELETE CASCADE
+                )
+            """)
+
 
 database = Database()
