@@ -3,7 +3,7 @@ import re
 _SECRET_PATTERNS = (
     # Handles plain text, JSON, and YAML-style key/value pairs, including quoted keys.
     re.compile(
-        r"""(?i)(["']?(?:api[_-]?key|x-api-key|access[_-]?token|refresh[_-]?token|token|password|client[_-]?secret|secret|authorization|credential|private[_-]?key|aws_secret_access_key)["']?\s*[:=]\s*["']?)(?:bearer\s+)?([^"'\s,;}]+)"""
+        r"""(?i)(["']?(?:api[_-]?key|x-api-key|x-auth-token|access[_-]?token|refresh[_-]?token|session[_-]?token|id[_-]?token|token|password|client[_-]?secret|secret[_-]?key|secret|authorization|credential|private[_-]?key|aws_access_key_id|aws_secret_access_key)["']?\s*[:=]\s*["']?)(?:bearer\s+)?([^"'\s,;}]+)"""
     ),
     re.compile(r"(?i)bearer\s+[a-z0-9._~+/-]+=*"),
     re.compile(r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
