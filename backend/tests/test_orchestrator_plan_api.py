@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from fastapi import HTTPException
 
@@ -47,7 +49,7 @@ async def test_plan_creation_persists_pending_approval(monkeypatch):
         return StoredExecutionPlan(
             plan=value,
             status="pending_approval",
-            created_at="2026-01-01T00:00:00+00:00",
+            created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
         )
 
     monkeypatch.setattr(plan_store, "create", fake_create)
