@@ -90,6 +90,7 @@ class TaskManager:
     def assign_agent(self, task_id: str, agent_id: str) -> Task | None:
         """Assign an agent only while a task is still pending."""
         with database.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 "SELECT status, agent_id FROM tasks WHERE id = ?",
                 (task_id,),
@@ -106,9 +107,11 @@ class TaskManager:
                 """
                 UPDATE tasks
                 SET agent_id = ?
-                WHERE id = ? AND status = 'pending'
+                WHERE id = ?
+                  AND status = 'pending'
+                  AND (agent_id IS NULL OR agent_id = ?)
                 """,
-                (agent_id, task_id),
+                (agent_id, task_id, agent_id),
             )
             if cursor.rowcount != 1:
                 raise ValueError("Task changed before agent assignment")
