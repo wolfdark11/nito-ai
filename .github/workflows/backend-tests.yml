@@ -2,6 +2,9 @@ name: Backend Tests
 
 on:
   pull_request:
+  push:
+    branches:
+      - test/provider-gateway-gateway-2026-12-22
 
 concurrency:
   group: backend-tests-${{ github.event.pull_request.number || github.ref }}
