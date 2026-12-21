@@ -9,7 +9,7 @@ from app.models.task import TaskCreate
 def test_payload_validator_rejects_oversized_serialized_value():
     with pytest.raises(ValueError, match="cannot exceed"):
         validate_json_payload(
-            {"data": "x" * (64 * 1024)},
+            {"chunks": ["x" * 8000 for _ in range(10)]},
             label="Test payload",
         )
 
@@ -32,7 +32,7 @@ def test_task_create_rejects_oversized_input():
     with pytest.raises(ValidationError, match="Task input cannot exceed"):
         TaskCreate(
             title="Oversized task input",
-            input={"data": "x" * (64 * 1024)},
+            input={"chunks": ["x" * 8000 for _ in range(10)]},
         )
 
 
