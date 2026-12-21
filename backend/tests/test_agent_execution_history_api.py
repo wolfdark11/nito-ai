@@ -31,7 +31,8 @@ class FakeExecutionHistory:
         return self.records
 
 
-def test_agent_history_endpoint_returns_typed_records_and_cursor(monkeypatch):
+@pytest.mark.anyio
+async def test_agent_history_endpoint_returns_typed_records_and_cursor(monkeypatch):
     agent = Agent(id="history-agent", name="History Agent")
     now = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
     records = [{
@@ -48,7 +49,7 @@ def test_agent_history_endpoint_returns_typed_records_and_cursor(monkeypatch):
     monkeypatch.setattr(agents_api, "registry", FakeAgentRegistry(agent))
     monkeypatch.setattr(agents_api, "execution_history", history)
 
-    result = agents_api.get_agent_execution_history(
+    result = await agents_api.get_agent_execution_history(
         agent.id,
         limit=10,
         before_id=100,
@@ -60,19 +61,21 @@ def test_agent_history_endpoint_returns_typed_records_and_cursor(monkeypatch):
     assert history.calls == [(agent.id, 10, 100)]
 
 
-def test_agent_history_endpoint_returns_404_for_unknown_agent(monkeypatch):
+@pytest.mark.anyio
+async def test_agent_history_endpoint_returns_404_for_unknown_agent(monkeypatch):
     monkeypatch.setattr(agents_api, "registry", FakeAgentRegistry())
     history = FakeExecutionHistory([{"id": 1}])
     monkeypatch.setattr(agents_api, "execution_history", history)
 
     with pytest.raises(HTTPException) as exc:
-        agents_api.get_agent_execution_history("missing-agent")
+        await agents_api.get_agent_execution_history("missing-agent")
 
     assert exc.value.status_code == 404
     assert history.calls == []
 
 
-def test_agent_history_endpoint_hides_storage_errors(monkeypatch):
+@pytest.mark.anyio
+async def test_agent_history_endpoint_hides_storage_errors(monkeypatch):
     agent = Agent(id="history-agent", name="History Agent")
     monkeypatch.setattr(agents_api, "registry", FakeAgentRegistry(agent))
     monkeypatch.setattr(
@@ -82,7 +85,7 @@ def test_agent_history_endpoint_hides_storage_errors(monkeypatch):
     )
 
     with pytest.raises(HTTPException) as exc:
-        agents_api.get_agent_execution_history(agent.id)
+        await agents_api.get_agent_execution_history(agent.id)
 
     assert exc.value.status_code == 500
     assert exc.value.detail == "Agent execution history could not be retrieved"
