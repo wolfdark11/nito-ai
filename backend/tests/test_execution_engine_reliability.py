@@ -42,13 +42,6 @@ async def test_start_recovers_interrupted_task_and_history():
         assert recovered_agent.status == "idle"
     finally:
         await engine.stop()
-        if task_id is not None:
-            with registry._connect() as conn:
-                conn.execute("DELETE FROM execution_history WHERE task_id = ?", (task_id,))
-            task_manager.delete_task(task_id)
-        with registry._connect() as conn:
-            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
-
 
 @pytest.mark.anyio
 async def test_stop_rejects_new_tasks_while_draining():
@@ -93,14 +86,6 @@ async def test_stop_rejects_new_tasks_while_draining():
     finally:
         release_executor.set()
         await engine.stop()
-        with registry._connect() as conn:
-            for task_id in task_ids:
-                conn.execute("DELETE FROM execution_history WHERE task_id = ?", (task_id,))
-        for task_id in task_ids:
-            task_manager.delete_task(task_id)
-        with registry._connect() as conn:
-            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
-
 
 @pytest.mark.anyio
 async def test_executor_cancellation_marks_task_and_history_cancelled():
@@ -146,9 +131,3 @@ async def test_executor_cancellation_marks_task_and_history_cancelled():
         assert updated_agent.status == "idle"
     finally:
         await engine.stop()
-        if task_id is not None:
-            with registry._connect() as conn:
-                conn.execute("DELETE FROM execution_history WHERE task_id = ?", (task_id,))
-            task_manager.delete_task(task_id)
-        with registry._connect() as conn:
-            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
