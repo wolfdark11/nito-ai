@@ -32,6 +32,14 @@ class FakeAgentRegistry:
         self.agents[agent_id] = updated
         return updated
 
+    def update_status(self, agent_id, status):
+        agent = self.agents.get(agent_id)
+        if agent is None:
+            return None
+        updated = agent.model_copy(update={"status": status})
+        self.agents[agent_id] = updated
+        return updated
+
 
 @pytest.fixture
 def fake_registry(monkeypatch):
@@ -94,3 +102,34 @@ async def test_agent_api_rejects_blank_capabilities_with_422(fake_registry):
 
     assert error.value.status_code == 422
     assert fake_registry.get("invalid-agent").capabilities == []
+
+
+@pytest.mark.anyio
+async def test_agent_api_rejects_manual_running_status(fake_registry):
+    await agents_api.create_agent(
+        agents_api.AgentCreate(id="runtime-agent", name="Runtime Agent")
+    )
+    fake_registry.update_status("runtime-agent", "running")
+
+    with pytest.raises(HTTPException) as error:
+        await agents_api.update_agent_status(
+            "runtime-agent",
+            agents_api.AgentStatusUpdate(status="disabled"),
+        )
+
+    assert error.value.status_code == 409
+    assert fake_registry.get("runtime-agent").status == "running"
+
+
+@pytest.mark.anyio
+async def test_agent_api_allows_disabling_idle_agent(fake_registry):
+    await agents_api.create_agent(
+        agents_api.AgentCreate(id="idle-agent", name="Idle Agent")
+    )
+
+    response = await agents_api.update_agent_status(
+        "idle-agent",
+        agents_api.AgentStatusUpdate(status="disabled"),
+    )
+
+    assert response.status == "disabled"
