@@ -1,12 +1,7 @@
 import asyncio
 
-from app.agents.registry import (
-    MAX_CAPABILITIES,
-    MAX_CAPABILITY_LENGTH,
-    Agent,
-    AgentRegistry,
-    registry,
-)
+from app.agents.registry import Agent, AgentRegistry, registry
+from app.core.capabilities import required_capabilities_from_input
 from app.executors.registry import ExecutorRegistry, executor_registry
 from app.models.task import Task, TaskCreate
 from app.core.execution_engine import ExecutionEngine, execution_engine
@@ -15,16 +10,6 @@ from app.services.task_manager import TaskManager, task_manager
 
 class OrchestrationError(Exception):
     """Raised when a task cannot be assigned to an eligible agent."""
-
-
-ACTION_REQUIRED_CAPABILITIES = {
-    "asset_inventory": "asset_inventory",
-    "configuration_audit": "configuration_audit",
-    "network_audit": "network_audit",
-    "web_application_audit": "web_application_audit",
-    "web_security_headers": "web_security_headers",
-    "report_generation": "report_generation",
-}
 
 
 class AgentOrchestrator:
@@ -48,36 +33,10 @@ class AgentOrchestrator:
 
     @staticmethod
     def _required_capabilities(data: TaskCreate) -> set[str]:
-        raw = data.input.get("required_capabilities", [])
-        if (
-            not isinstance(raw, list)
-            or any(not isinstance(item, str) or not item.strip() for item in raw)
-        ):
-            raise OrchestrationError(
-                "required_capabilities must be a list of non-empty strings"
-            )
-        if len(raw) > MAX_CAPABILITIES:
-            raise OrchestrationError(
-                f"required_capabilities cannot exceed {MAX_CAPABILITIES} entries"
-            )
-        if any(len(item.strip()) > MAX_CAPABILITY_LENGTH for item in raw):
-            raise OrchestrationError(
-                f"required capability names cannot exceed {MAX_CAPABILITY_LENGTH} characters"
-            )
-        required = {item.strip().casefold() for item in raw}
-
-        if "action" in data.input:
-            action = data.input["action"]
-            if not isinstance(action, str) or not action.strip():
-                raise OrchestrationError("action must be a non-empty string")
-            action_capability = ACTION_REQUIRED_CAPABILITIES.get(
-                action.strip().casefold()
-            )
-            if action_capability is None:
-                raise OrchestrationError("Unsupported task action")
-            required.add(action_capability)
-
-        return required
+        try:
+            return required_capabilities_from_input(data.input)
+        except ValueError as exc:
+            raise OrchestrationError(str(exc)) from exc
 
     @staticmethod
     def _supports(agent: Agent, required: set[str]) -> bool:

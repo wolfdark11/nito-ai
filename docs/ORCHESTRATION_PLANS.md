@@ -206,3 +206,11 @@ process-local locks. Startup recovery treats persisted running tasks as
 interrupted. Run one backend application process/worker per SQLite database.
 Multiple Uvicorn workers sharing the same database are not supported until a
 durable shared queue and process-safe execution leases are implemented.
+
+
+Execution-time capability enforcement applies the same action-to-capability
+mapping used during agent selection. Before an executor starts, the Execution
+Engine revalidates both the plan action and any additional explicit capability
+requirements against the agent's current registry metadata. A capability change
+between dispatch and execution therefore fails the task before invoking the
+executor.
