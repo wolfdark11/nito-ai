@@ -71,7 +71,7 @@ class ExecutionEngine:
             await self.queue.join()
             for _ in self.workers:
                 await self.queue.put(None)
-            await asyncio.gather(*self.workers)
+            await asyncio.gather(*self.workers, return_exceptions=True)
             self.workers.clear()
 
     async def _enqueue_task(self, task_id: str):
