@@ -65,6 +65,7 @@ class DashboardSummaryService:
         limit: int = 20,
         offset: int = 0,
         activity_type: str | None = None,
+        status: str | None = None,
     ) -> list[RecentActivityItem]:
         if isinstance(limit, bool) or not 1 <= limit <= 100:
             raise ValueError("Recent activity limit must be between 1 and 100")
@@ -72,6 +73,12 @@ class DashboardSummaryService:
             raise ValueError("Recent activity offset must be between 0 and 10000")
         if activity_type not in {None, "task", "orchestration_run"}:
             raise ValueError("Unsupported recent activity type")
+        allowed_statuses = {
+            "pending", "queued", "ready", "running",
+            "completed", "failed", "cancelled",
+        }
+        if status is not None and status not in allowed_statuses:
+            raise ValueError("Unsupported recent activity status")
 
         with database.connect() as conn:
             rows = conn.execute(
@@ -95,10 +102,18 @@ class DashboardSummaryService:
                     FROM orchestration_session_runs
                 )
                 WHERE (? IS NULL OR activity_type = ?)
+                  AND (? IS NULL OR status = ?)
                 ORDER BY created_at DESC, activity_id DESC
                 LIMIT ? OFFSET ?
                 """,
-                (activity_type, activity_type, limit, offset),
+                (
+                    activity_type,
+                    activity_type,
+                    status,
+                    status,
+                    limit,
+                    offset,
+                ),
             ).fetchall()
 
         return [
