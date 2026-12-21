@@ -68,7 +68,7 @@ class AgentOrchestrator:
     ) -> Agent:
         agents, queued_tasks = await asyncio.gather(
             self._db(self.agent_registry.list_all),
-            self._db(self.tasks.list_tasks, "queued"),
+            self._db(self.tasks.list_all_tasks, "queued"),
         )
         reserved_agent_ids = {
             task.agent_id for task in queued_tasks if task.agent_id
