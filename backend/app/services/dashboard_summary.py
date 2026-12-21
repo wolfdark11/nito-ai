@@ -2,7 +2,11 @@ from datetime import datetime, timezone
 
 from app.core.database import database
 from app.core.execution_engine import execution_engine
-from app.models.dashboard import DashboardSummary, ExecutionEngineRuntime
+from app.models.dashboard import (
+    DashboardSummary,
+    ExecutionEngineRuntime,
+    RecentActivityItem,
+)
 
 
 def _status_counts(conn, table: str) -> dict[str, int]:
@@ -54,6 +58,48 @@ class DashboardSummaryService:
                 max_workers=execution_engine.max_workers,
             ),
         )
+
+    def get_recent_activity(self, *, limit: int = 20) -> list[RecentActivityItem]:
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Recent activity limit must be between 1 and 100")
+
+        with database.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT activity_type, activity_id, label, status, created_at
+                FROM (
+                    SELECT
+                        'task' AS activity_type,
+                        id AS activity_id,
+                        title AS label,
+                        status,
+                        created_at
+                    FROM tasks
+                    UNION ALL
+                    SELECT
+                        'orchestration_run' AS activity_type,
+                        run_id AS activity_id,
+                        'Orchestration run' AS label,
+                        status,
+                        created_at
+                    FROM orchestration_session_runs
+                )
+                ORDER BY created_at DESC, activity_id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+
+        return [
+            RecentActivityItem(
+                activity_type=row["activity_type"],
+                activity_id=row["activity_id"],
+                label=row["label"],
+                status=row["status"],
+                created_at=datetime.fromisoformat(row["created_at"]),
+            )
+            for row in rows
+        ]
 
 
 dashboard_summary_service = DashboardSummaryService()
