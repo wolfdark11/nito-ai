@@ -171,14 +171,7 @@ class DashboardSummaryService:
             search = search.strip()
             if len(search) > 100:
                 raise ValueError("Recent activity search must not exceed 100 characters")
-        search_pattern = None
-        if search:
-            escaped_search = (
-                search.replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_")
-            )
-            search_pattern = f"%{escaped_search}%"
+        search_term = search or None
 
         with database.connect() as conn:
             # SQLite's built-in LOWER() only handles ASCII. CASEFOLD keeps
@@ -215,8 +208,8 @@ class DashboardSummaryService:
                   AND (? IS NULL OR created_at <= ?)
                   AND (
                     ? IS NULL
-                    OR CASEFOLD(label) LIKE CASEFOLD(?) ESCAPE '\'
-                    OR CASEFOLD(activity_id) LIKE CASEFOLD(?) ESCAPE '\'
+                    OR instr(CASEFOLD(label), CASEFOLD(?)) > 0
+                    OR instr(CASEFOLD(activity_id), CASEFOLD(?)) > 0
                   )
                 ORDER BY created_at DESC, activity_id DESC
                 LIMIT ? OFFSET ?
@@ -230,9 +223,9 @@ class DashboardSummaryService:
                     after_value,
                     before_value,
                     before_value,
-                    search_pattern,
-                    search_pattern,
-                    search_pattern,
+                    search_term,
+                    search_term,
+                    search_term,
                     limit,
                     offset,
                 ),
