@@ -226,9 +226,23 @@ class OrchestrationScheduler:
             status="running",
         )
 
+    @staticmethod
+    def _begin_active_run_transition(conn, run_id: str) -> None:
+        """Serialize a run transition and reject changes after a terminal state."""
+        conn.execute("BEGIN IMMEDIATE")
+        run = conn.execute(
+            "SELECT status FROM orchestration_session_runs WHERE run_id = ?",
+            (run_id,),
+        ).fetchone()
+        if run is None:
+            raise LookupError("Orchestration run not found")
+        if run["status"] not in {"ready", "running"}:
+            raise ValueError("Orchestration run is not active")
+
     def complete_step(self, run_id: str, step_id: str) -> OrchestrationRun:
         now = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
+            self._begin_active_run_transition(conn, run_id)
             cursor = conn.execute(
                 """
                 UPDATE orchestration_session_run_steps
@@ -290,6 +304,7 @@ class OrchestrationScheduler:
     def fail_step(self, run_id: str, step_id: str, error: str) -> OrchestrationRun:
         now = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
+            self._begin_active_run_transition(conn, run_id)
             cursor = conn.execute(
                 """
                 UPDATE orchestration_session_run_steps
