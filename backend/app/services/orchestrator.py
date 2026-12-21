@@ -136,5 +136,44 @@ class AgentOrchestrator:
 
             return await self._db(self.tasks.get_task, task.id)
 
+    async def dispatch_existing_task(self, task_id: str) -> Task:
+        """Assign and enqueue a previously materialized pending task."""
+        async with self._dispatch_lock:
+            task = await self._db(self.tasks.get_task, task_id)
+            if task is None:
+                raise OrchestrationError("Materialized task was not found")
+            if task.status != "pending":
+                raise OrchestrationError("Only pending materialized tasks can be dispatched")
+
+            task_data = TaskCreate(
+                title=task.title,
+                description=task.description,
+                agent_id=task.agent_id,
+                input=task.input,
+            )
+            required_capabilities = self._required_capabilities(task_data)
+            agent = await self._select_agent(task.agent_id, required_capabilities)
+
+            assigned = await self._db(self.tasks.assign_agent, task_id, agent.id)
+            if assigned is None:
+                raise OrchestrationError("Materialized task disappeared during assignment")
+
+            queued = False
+            try:
+                updated = await self._db(self.tasks.update_status, task_id, "queued")
+                if updated is None:
+                    raise OrchestrationError("Materialized task disappeared before queueing")
+                queued = True
+                await self.engine.enqueue_task(task_id)
+            except BaseException:
+                if queued:
+                    try:
+                        await self._db(self.tasks.update_status, task_id, "cancelled")
+                    except Exception:
+                        pass
+                raise
+
+            return await self._db(self.tasks.get_task, task_id)
+
 
 orchestrator = AgentOrchestrator()

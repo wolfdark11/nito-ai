@@ -21,7 +21,7 @@ on:
       - feature/orchestration-session-preparation
       - feature/orchestration-step-scheduler
       - feature/plan-task-materialization
-      - feature/plan-task-materialization
+      - feature/plan-execution-coordinator
   push:
     branches:
       - feature/execution-engine-reliability
@@ -42,6 +42,7 @@ on:
       - feature/orchestration-session-preparation
       - feature/orchestration-step-scheduler
       - feature/plan-task-materialization
+      - feature/plan-execution-coordinator
 
 jobs:
   test:

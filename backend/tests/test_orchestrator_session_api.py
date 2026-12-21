@@ -3,7 +3,12 @@ from datetime import datetime, timezone
 import pytest
 from fastapi import HTTPException
 
-from app.api.orchestrator import create_plan_session, get_plan_session
+from app.api.orchestrator import (
+    advance_orchestration_run,
+    create_orchestration_run,
+    create_plan_session,
+    get_plan_session,
+)
 from app.models.session import PreparedPlanSession, PreparedSessionStep
 from app.services.plan_session_store import plan_session_store
 
@@ -105,3 +110,46 @@ async def test_task_materialization_endpoint_rejects_unapproved_run(monkeypatch)
         await materialize_plan_tasks("run-1", principal="operator")
 
     assert exc.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_create_run_endpoint_requires_approved_session(monkeypatch):
+    from app.services.orchestration_scheduler import orchestration_scheduler
+
+    def reject(_session_id):
+        raise PermissionError("The session's plan is not approved")
+
+    monkeypatch.setattr(orchestration_scheduler, "create_run", reject)
+
+    with pytest.raises(HTTPException) as exc:
+        await create_orchestration_run("session-id", principal="operator")
+
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_advance_endpoint_returns_coordinator_progress(monkeypatch):
+    from datetime import datetime, timezone
+
+    from app.models.run import OrchestrationRun, PlanExecutionProgress
+    from app.services.plan_execution_coordinator import plan_execution_coordinator
+
+    run = OrchestrationRun(
+        run_id="run-api",
+        session_id="session-api",
+        status="running",
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        steps=[],
+        ready_step_ids=[],
+    )
+    expected = PlanExecutionProgress(action="waiting", run=run)
+
+    async def fake_advance(run_id):
+        assert run_id == "run-api"
+        return expected
+
+    monkeypatch.setattr(plan_execution_coordinator, "advance", fake_advance)
+    result = await advance_orchestration_run("run-api", principal="operator")
+
+    assert result == expected

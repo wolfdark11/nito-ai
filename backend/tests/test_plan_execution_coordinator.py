@@ -1,0 +1,156 @@
+import pytest
+
+from app.core.database import database
+from app.models.plan import ExecutionPlan
+from app.services.orchestration_scheduler import OrchestrationScheduler
+from app.services.plan_execution_coordinator import PlanExecutionCoordinator
+from app.services.plan_session_store import PlanSessionStore
+from app.services.plan_store import PlanStore
+from app.services.plan_task_materializer import PlanTaskMaterializer
+from app.services.task_manager import TaskManager
+
+
+def make_plan():
+    return ExecutionPlan.model_validate({
+        "plan_id": "coordinator-plan",
+        "goal": "Audit the approved staging environment",
+        "authorized_scope": "Company-owned staging assets only",
+        "authorization_confirmed": True,
+        "steps": [
+            {
+                "id": "inventory",
+                "title": "Inventory approved assets",
+                "action": "asset_inventory",
+            },
+            {
+                "id": "configuration",
+                "title": "Review configuration",
+                "action": "configuration_audit",
+                "depends_on": ["inventory"],
+            },
+        ],
+    })
+
+
+class CompletingOrchestrator:
+    def __init__(self, tasks):
+        self.tasks = tasks
+        self.dispatched = []
+
+    async def dispatch_existing_task(self, task_id):
+        self.dispatched.append(task_id)
+        self.tasks.update_status(task_id, "queued")
+        self.tasks.update_status(task_id, "running")
+        return self.tasks.update_status(
+            task_id,
+            "completed",
+            result={"success": True, "summary": "Completed by test executor"},
+        )
+
+
+class FailingOrchestrator:
+    async def dispatch_existing_task(self, task_id):
+        raise RuntimeError("No eligible test agent")
+
+
+@pytest.fixture
+def coordinator_context(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "db_path", tmp_path / "coordinator.sqlite3")
+    database.initialize()
+    with database.connect() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS agents (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                capabilities TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'idle',
+                created_at TEXT NOT NULL
+            )
+        """)
+
+    plans = PlanStore()
+    sessions = PlanSessionStore()
+    scheduler = OrchestrationScheduler()
+    materializer = PlanTaskMaterializer()
+    tasks = TaskManager()
+    plan = make_plan()
+    plans.create(plan)
+    plans.approve(
+        plan.plan_id,
+        approved_by="test-operator",
+        approval_note="Reviewed ownership and authorized scope",
+    )
+    session = sessions.create(plan.plan_id)
+    run = scheduler.create_run(session.session_id)
+    materializer.materialize(run.run_id)
+    return scheduler, materializer, tasks, run
+
+
+@pytest.mark.anyio
+async def test_coordinator_dispatches_steps_in_dependency_order(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    fake_orchestrator = CompletingOrchestrator(tasks)
+    coordinator = PlanExecutionCoordinator(
+        scheduler=scheduler,
+        materializer=materializer,
+        tasks=tasks,
+        agent_orchestrator=fake_orchestrator,
+    )
+
+    first = await coordinator.advance(run.run_id)
+    second = await coordinator.advance(run.run_id)
+    final = await coordinator.advance(run.run_id)
+
+    assert first.action == "dispatched"
+    assert first.active_step_id == "inventory"
+    assert second.action == "dispatched"
+    assert second.active_step_id == "configuration"
+    assert final.action == "completed"
+    assert final.run.status == "completed"
+    assert len(fake_orchestrator.dispatched) == 2
+
+
+@pytest.mark.anyio
+async def test_coordinator_fails_run_and_cancels_unqueued_task(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    coordinator = PlanExecutionCoordinator(
+        scheduler=scheduler,
+        materializer=materializer,
+        tasks=tasks,
+        agent_orchestrator=FailingOrchestrator(),
+    )
+
+    result = await coordinator.advance(run.run_id)
+
+    assert result.action == "failed"
+    assert result.run.status == "failed"
+    with database.connect() as conn:
+        statuses = conn.execute(
+            "SELECT status FROM tasks ORDER BY created_at, rowid"
+        ).fetchall()
+    assert [row["status"] for row in statuses] == ["cancelled", "cancelled"]
+
+
+@pytest.mark.anyio
+async def test_coordinator_requires_task_materialization_before_advancing(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    with database.connect() as conn:
+        conn.execute(
+            "DELETE FROM orchestration_step_tasks WHERE run_id = ?",
+            (run.run_id,),
+        )
+
+    coordinator = PlanExecutionCoordinator(
+        scheduler=scheduler,
+        materializer=materializer,
+        tasks=tasks,
+        agent_orchestrator=CompletingOrchestrator(tasks),
+    )
+
+    with pytest.raises(ValueError, match="Materialize"):
+        await coordinator.advance(run.run_id)
+
+    unchanged = scheduler.get_run(run.run_id)
+    assert unchanged.status == "ready"
+    assert unchanged.ready_step_ids == ["inventory"]
