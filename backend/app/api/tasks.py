@@ -4,7 +4,7 @@ from app.core.approval_auth import require_approval_principal
 from app.core.error_sanitizer import sanitize_error_message
 from app.core.execution_engine import execution_engine
 from app.models.execution import ExecutionHistoryRecord
-from app.models.task import TaskCreate, TaskStatus
+from app.models.task import Task, TaskCreate, TaskStatus
 from app.services.execution_history import execution_history
 from app.services.task_manager import task_manager
 
@@ -113,6 +113,41 @@ def cancel_task(
         ) from exc
 
     return cancelled
+
+
+@router.post("/{task_id}/retry", response_model=Task, status_code=201)
+def retry_task(
+    task_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Create a fresh pending task from a failed or cancelled task."""
+    source = task_manager.get_task(task_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if source.status not in {"failed", "cancelled"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Only failed or cancelled tasks can be retried",
+        )
+
+    retry_data = TaskCreate(
+        title=source.title,
+        description=source.description,
+        agent_id=source.agent_id,
+        input=source.input,
+    )
+    try:
+        return task_manager.create_task(retry_data)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=sanitize_error_message(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Retry task could not be created",
+        ) from exc
 
 
 @router.post("/{task_id}/queue")
