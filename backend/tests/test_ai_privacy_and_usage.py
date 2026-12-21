@@ -78,7 +78,7 @@ def test_redaction_covers_additional_secret_fields_and_provider_tokens():
         'secret=generic-secret '
         'private_key=private-value '
         'AKIA1234567890ABCDEF '
-        'AIza1234567890abcdefghijklmnopqrstuvwxyz '
+        'AIza123456789abcdefghijklmnopqrstuvwxyz '
         'ghp_abcdefghijklmnopqrstuvwxyz1234567890'
     )
     result = redact_sensitive_text(value)
@@ -89,7 +89,7 @@ def test_redaction_covers_additional_secret_fields_and_provider_tokens():
         "generic-secret",
         "private-value",
         "AKIA1234567890ABCDEF",
-        "AIza1234567890abcdefghijklmnopqrstuvwxyz",
+        "AIza123456789abcdefghijklmnopqrstuvwxyz",
         "ghp_abcdefghijklmnopqrstuvwxyz1234567890",
     ):
         assert secret not in result
