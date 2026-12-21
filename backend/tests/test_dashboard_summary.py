@@ -116,3 +116,13 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     assert performance[0].completed == 1
     assert performance[0].success_rate == 1.0
     assert performance[0].average_duration_seconds is not None
+
+
+
+def test_dashboard_recent_activity_rejects_invalid_offset():
+    import pytest
+
+    from app.services.dashboard_summary import DashboardSummaryService
+
+    with pytest.raises(ValueError, match="between 0 and 10000"):
+        DashboardSummaryService().get_recent_activity(offset=10001)
