@@ -12,7 +12,7 @@ class TaskManager:
 
     TRANSITIONS = {
         "pending": {"queued", "cancelled"},
-        "queued": {"running", "cancelled"},
+        "queued": {"running", "failed", "cancelled"},
         "running": {"completed", "failed", "cancelled"},
         "completed": set(),
         "failed": set(),

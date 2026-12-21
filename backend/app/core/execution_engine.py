@@ -2,7 +2,12 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
-from app.agents.registry import Agent, registry
+from app.agents.registry import (
+    MAX_CAPABILITIES,
+    MAX_CAPABILITY_LENGTH,
+    Agent,
+    registry,
+)
 from app.models.task import Task
 from app.services.task_manager import task_manager
 from app.executors.registry import executor_registry
@@ -98,6 +103,34 @@ class ExecutionEngine:
         if task is not None and task.status == "queued":
             await self._db(task_manager.update_status, task_id, "failed", error=error)
 
+    @staticmethod
+    def _validate_required_capabilities(agent: Agent, task: Task) -> None:
+        required = task.input.get("required_capabilities", [])
+        if (
+            not isinstance(required, list)
+            or any(not isinstance(item, str) or not item.strip() for item in required)
+        ):
+            raise ValueError(
+                "required_capabilities must be a list of non-empty strings"
+            )
+        if len(required) > MAX_CAPABILITIES:
+            raise ValueError(
+                f"required_capabilities cannot exceed {MAX_CAPABILITIES} entries"
+            )
+        if any(len(item.strip()) > MAX_CAPABILITY_LENGTH for item in required):
+            raise ValueError(
+                f"required capability names cannot exceed {MAX_CAPABILITY_LENGTH} characters"
+            )
+
+        available = {item.strip().casefold() for item in agent.capabilities}
+        missing = {
+            item.strip().casefold() for item in required
+        } - available
+        if missing:
+            raise ValueError(
+                "Assigned agent no longer supports required capabilities"
+            )
+
     async def _worker(self, worker_id: int):
         while True:
             task_id = await self.queue.get()
@@ -139,6 +172,11 @@ class ExecutionEngine:
                 return
             if agent.status != "idle":
                 await self._fail_queued_task(task_id, "Assigned agent is not available")
+                return
+            try:
+                self._validate_required_capabilities(agent, task)
+            except ValueError as exc:
+                await self._fail_queued_task(task_id, str(exc))
                 return
             executor = executor_registry.get(agent_id)
             if executor is None:
