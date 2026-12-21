@@ -158,3 +158,19 @@ def test_dashboard_agent_performance_endpoint_returns_aggregates(monkeypatch):
     result = dashboard_api.get_agent_performance(limit=10, offset=20)
 
     assert result == [item]
+
+
+def test_dashboard_recent_activity_returns_422_for_invalid_time_filter(monkeypatch):
+    monkeypatch.setattr(
+        dashboard_api,
+        "dashboard_summary_service",
+        FakeDashboardService(
+            error=ValueError("created_after must include a timezone")
+        ),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        dashboard_api.get_recent_activity()
+
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "created_after must include a timezone"
