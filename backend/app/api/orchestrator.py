@@ -121,6 +121,25 @@ async def get_plan_session(
     return session
 
 
+@router.get(
+    "/sessions/{session_id}/runs",
+    response_model=list[OrchestrationRun],
+)
+def list_session_runs(
+    session_id: str,
+    limit: int = Query(default=50, ge=1, le=100),
+    principal: str = Depends(require_approval_principal),
+):
+    """List recent persisted runs for an authenticated session."""
+    session = plan_session_store.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return orchestration_scheduler.list_runs_for_session(
+        session_id,
+        limit=limit,
+    )
+
+
 @router.post(
     "/sessions/{session_id}/runs",
     response_model=OrchestrationRun,
