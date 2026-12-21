@@ -13,6 +13,7 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         # Never forward provider credentials to a redirect destination.
         return None
 
+
 class ProviderError(RuntimeError):
     def __init__(self, message: str, *, retryable: bool = False, status_code: int | None = None):
         super().__init__(message)
