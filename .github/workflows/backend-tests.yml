@@ -110,6 +110,7 @@ on:
       - feat-link-task-ids-in-orchestration-run-progress
       - fix-sanitize-orchestration-step-errors
       - feat/dashboard-recent-activity-api
+      - feat/dashboard-agent-performance-metrics
 
 jobs:
   test:
