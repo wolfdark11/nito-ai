@@ -86,6 +86,33 @@ class Database:
                 ON tasks(agent_id)
             """)
 
+            duplicate_active_agents = conn.execute(
+                """
+                SELECT agent_id, COUNT(*) AS active_count
+                FROM tasks
+                WHERE agent_id IS NOT NULL
+                  AND status IN ('queued', 'running')
+                GROUP BY agent_id
+                HAVING COUNT(*) > 1
+                """
+            ).fetchall()
+            if duplicate_active_agents:
+                duplicate_ids = ", ".join(
+                    row["agent_id"] for row in duplicate_active_agents
+                )
+                raise RuntimeError(
+                    "Cannot enforce one active task per agent; resolve existing "
+                    f"queued/running task conflicts for: {duplicate_ids}"
+                )
+
+            conn.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                idx_tasks_one_active_per_agent
+                ON tasks(agent_id)
+                WHERE agent_id IS NOT NULL
+                  AND status IN ('queued', 'running')
+            """)
+
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS execution_history (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
