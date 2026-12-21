@@ -31,15 +31,18 @@ class DashboardSummaryService:
 
             plan_rows = conn.execute(
                 """
-                SELECT
-                    CASE
-                        WHEN a.plan_id IS NULL THEN 'pending_approval'
-                        ELSE 'approved'
-                    END AS status,
-                    COUNT(*) AS count
-                FROM orchestration_plans AS p
-                LEFT JOIN plan_approvals AS a ON a.plan_id = p.plan_id
-                GROUP BY 1
+                WITH plan_statuses AS (
+                    SELECT
+                        CASE
+                            WHEN a.plan_id IS NULL THEN 'pending_approval'
+                            ELSE 'approved'
+                        END AS status
+                    FROM orchestration_plans AS p
+                    LEFT JOIN plan_approvals AS a ON a.plan_id = p.plan_id
+                )
+                SELECT status, COUNT(*) AS count
+                FROM plan_statuses
+                GROUP BY status
                 """
             ).fetchall()
             plans = {row["status"]: row["count"] for row in plan_rows}
