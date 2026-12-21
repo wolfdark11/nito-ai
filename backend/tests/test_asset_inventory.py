@@ -179,3 +179,47 @@ async def test_asset_inventory_rejects_empty_server_scope_entries(monkeypatch):
     task = Task(title="Malformed server scope", input={"target": "example.com"})
     with pytest.raises(ValueError, match="empty domain"):
         await execute_asset_inventory(Agent(id="test", name="Test"), task)
+
+
+
+@pytest.mark.anyio
+async def test_asset_inventory_reads_target_from_materialized_plan_parameters(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+
+    def fake_getaddrinfo(host, port, family, socktype):
+        assert host == "example.com"
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("203.0.113.30", 0)),
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    task = Task(
+        title="Plan materialized asset inventory",
+        input={
+            "action": "asset_inventory",
+            "required_capabilities": ["asset_inventory"],
+            "parameters": {"target": "example.com"},
+        },
+    )
+
+    result = await execute_asset_inventory(Agent(id="test", name="Test"), task)
+
+    assert result["output"]["target"] == "example.com"
+    assert result["output"]["addresses"] == ["203.0.113.30"]
+
+
+@pytest.mark.anyio
+async def test_asset_inventory_rejects_scope_expansion_inside_plan_parameters(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+    task = Task(
+        title="Plan supplied scope",
+        input={
+            "parameters": {
+                "target": "example.com",
+                "authorized_domains": ["example.com", "outside.example"],
+            }
+        },
+    )
+
+    with pytest.raises(ValueError, match="not accepted"):
+        await execute_asset_inventory(Agent(id="test", name="Test"), task)
