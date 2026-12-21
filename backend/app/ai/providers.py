@@ -83,7 +83,10 @@ class HTTPProvider:
         http_request = urllib.request.Request(details["url"], data=payload, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(http_request, timeout=self.config.timeout_seconds) as response:
-                data = json.loads(response.read(2_000_001))
+                raw_response = response.read(2_000_001)
+                if len(raw_response) > 2_000_000:
+                    raise ProviderError(f"Provider '{self.config.name}' response exceeded the size limit")
+                data = json.loads(raw_response)
         except urllib.error.HTTPError as exc:
             retryable = exc.code == 429 or 500 <= exc.code <= 599
             raise ProviderError(f"Provider '{self.config.name}' returned HTTP {exc.code}", retryable=retryable, status_code=exc.code) from None
