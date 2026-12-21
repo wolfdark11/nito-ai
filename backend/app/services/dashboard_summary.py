@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 
 from app.core.database import database
-from app.models.dashboard import DashboardSummary
+from app.core.execution_engine import execution_engine
+from app.models.dashboard import DashboardSummary, ExecutionEngineRuntime
 
 
 def _status_counts(conn, table: str) -> dict[str, int]:
@@ -46,6 +47,12 @@ class DashboardSummaryService:
             plans=plans,
             runs=runs,
             executions=executions,
+            execution_engine=ExecutionEngineRuntime(
+                is_running=execution_engine.is_running,
+                queue_size=execution_engine.queue.qsize(),
+                worker_count=len(execution_engine.workers),
+                max_workers=execution_engine.max_workers,
+            ),
         )
 
 
