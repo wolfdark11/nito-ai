@@ -1,4 +1,3 @@
-
 import asyncio
 
 from uuid import uuid4
@@ -128,7 +127,7 @@ async def test_execution_revalidates_action_capability_before_running_executor()
 
         updated = task_manager.get_task(task.id)
         assert updated.status == "failed"
-        assert "does not support required capabilities" in updated.error
+        assert "no longer supports required capabilities" in updated.error
         assert executor_called is False
     finally:
         await engine.stop()
