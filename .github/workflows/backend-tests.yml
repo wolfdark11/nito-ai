@@ -29,6 +29,7 @@ on:
       - feature/structured-execution-results-v2
       - feature/executor-timeout-controls
       - feature/execution-retry-policies
+      - feature/orchestration-plan-validation
 
 jobs:
   test:
