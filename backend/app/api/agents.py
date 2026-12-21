@@ -1,9 +1,10 @@
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.agents.registry import Agent, AgentAlreadyExistsError, registry
+from app.core.approval_auth import require_approval_principal
 
 
 router = APIRouter(
@@ -28,7 +29,9 @@ class AgentStatusUpdate(BaseModel):
 
 
 @router.get("/")
-async def list_agents():
+async def list_agents(
+    principal: str = Depends(require_approval_principal),
+):
     agents = registry.list_all()
     return {
         "agents": agents,
@@ -37,7 +40,10 @@ async def list_agents():
 
 
 @router.post("/")
-async def create_agent(data: AgentCreate):
+async def create_agent(
+    data: AgentCreate,
+    principal: str = Depends(require_approval_principal),
+):
     try:
         agent = Agent(**data.model_dump())
         registry.register(agent)
@@ -50,7 +56,10 @@ async def create_agent(data: AgentCreate):
 
 
 @router.get("/{agent_id}")
-async def get_agent(agent_id: str):
+async def get_agent(
+    agent_id: str,
+    principal: str = Depends(require_approval_principal),
+):
     agent = registry.get(agent_id)
 
     if agent is None:
@@ -65,7 +74,8 @@ async def get_agent(agent_id: str):
 @router.patch("/{agent_id}/capabilities")
 async def update_agent_capabilities(
     agent_id: str,
-    data: AgentCapabilitiesUpdate
+    data: AgentCapabilitiesUpdate,
+    principal: str = Depends(require_approval_principal),
 ):
     try:
         agent = registry.update_capabilities(
@@ -87,7 +97,8 @@ async def update_agent_capabilities(
 @router.patch("/{agent_id}/status")
 async def update_agent_status(
     agent_id: str,
-    data: AgentStatusUpdate
+    data: AgentStatusUpdate,
+    principal: str = Depends(require_approval_principal),
 ):
     current_agent = registry.get(agent_id)
     if current_agent is None:
