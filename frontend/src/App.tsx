@@ -2,7 +2,7 @@ import {useMemo,useState} from"react";
 import{useQuery}from"@tanstack/react-query";
 import{Activity,Bot,Boxes,BrainCircuit,CheckCircle2,Cpu,KeyRound,LayoutDashboard,ListTodo,LockKeyhole,LogOut,RefreshCw,ShieldCheck,Workflow}from"lucide-react";
 
-const BASE=(import.meta.env.VITE_API_BASE_URL||"http://127.0.0.1:8000").replace(/\/$/,"");
+const BASE=(import.meta.env.VITE_API_BASE_URL||"").replace(/\/$/,"");
 type AnyRow=Record<string,any>;
 async function get<T>(path:string,key:string):Promise<T>{const r=await fetch(BASE+path,{headers:{"X-Nito-Approval-Key":key,Accept:"application/json"}});if(!r.ok){let msg="Request failed ("+r.status+")";try{const b=await r.json();if(typeof b.detail==="string")msg=b.detail}catch{}throw new Error(msg)}return r.json()}
 const date=(v?:string|null)=>v?new Date(v).toLocaleString():"—";
