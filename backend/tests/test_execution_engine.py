@@ -94,20 +94,3 @@ async def test_two_agents_execute_concurrently():
 
     finally:
         await engine.stop()
-
-        with registry._connect() as conn:
-            for task_id in task_ids:
-                conn.execute("DELETE FROM execution_history WHERE task_id = ?", (task_id,))
-
-        for task_id in task_ids:
-            task_manager.delete_task(task_id)
-
-        for agent_id in agent_ids:
-            registry.update_status(agent_id, "idle")
-
-            # Test agents are removed after the test.
-            with registry._connect() as conn:
-                conn.execute(
-                    "DELETE FROM agents WHERE id = ?",
-                    (agent_id,)
-                )
