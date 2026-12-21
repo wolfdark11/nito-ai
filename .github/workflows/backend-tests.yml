@@ -52,6 +52,7 @@ on:
       - fix/paginate-orchestration-plan-list
       - fix/paginate-session-run-list
       - feat/dashboard-execution-engine-runtime-metrics
+      - fix-sanitize-legacy-history-errors
   push:
     branches:
       - feature/execution-engine-reliability
@@ -104,6 +105,7 @@ on:
       - fix/paginate-session-run-list
       - feat/dashboard-execution-engine-runtime-metrics
       - fix-sanitize-legacy-history-errors
+      - fix-preserve-unbounded-internal-task-reads
 
 jobs:
   test:

@@ -154,6 +154,27 @@ class TaskManager:
 
         return [self._row_to_task(row) for row in rows]
 
+    def list_all_tasks(self, status: TaskStatus | None = None) -> list[Task]:
+        """Return all matching tasks for trusted internal engine workflows."""
+        with database.connect() as conn:
+            if status:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM tasks
+                    WHERE status = ?
+                    ORDER BY created_at DESC, id DESC
+                    """,
+                    (status,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM tasks
+                    ORDER BY created_at DESC, id DESC
+                    """
+                ).fetchall()
+        return [self._row_to_task(row) for row in rows]
+
     def update_status(
         self,
         task_id: str,

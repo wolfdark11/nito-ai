@@ -32,6 +32,9 @@ class FakeTasks:
     def list_tasks(self, status=None):
         return self.queued if status == "queued" else []
 
+    def list_all_tasks(self, status=None):
+        return self.queued if status == "queued" else []
+
     def create_task(self, data):
         task = Task(**data.model_dump())
         self.created.append(task)
