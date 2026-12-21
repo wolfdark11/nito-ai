@@ -8,6 +8,11 @@ from app.ai.config import ProviderConfig
 from app.ai.schemas import AIRequest, TokenUsage
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Never forward provider credentials to a redirect destination.
+        return None
+
 class ProviderError(RuntimeError):
     def __init__(self, message: str, *, retryable: bool = False, status_code: int | None = None):
         super().__init__(message)
@@ -82,7 +87,8 @@ class HTTPProvider:
         headers = {"Content-Type": "application/json", **details["headers"]}
         http_request = urllib.request.Request(details["url"], data=payload, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(http_request, timeout=self.config.timeout_seconds) as response:
+            opener = urllib.request.build_opener(_NoRedirectHandler())
+            with opener.open(http_request, timeout=self.config.timeout_seconds) as response:
                 raw_response = response.read(2_000_001)
                 if len(raw_response) > 2_000_000:
                     raise ProviderError(f"Provider '{self.config.name}' response exceeded the size limit")
