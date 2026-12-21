@@ -12,6 +12,7 @@ on:
       - test/orchestrator-api-contract
       - fix/agent-capability-validation
       - fix/revalidate-capabilities-at-execution
+      - feature/executor-timeout-controls
   push:
     branches:
       - feature/execution-engine-reliability
