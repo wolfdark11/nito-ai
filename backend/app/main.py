@@ -20,8 +20,10 @@ async def lifespan(app: FastAPI):
         await execution_engine.start()
         yield
     finally:
-        await execution_engine.stop()
-        unregister_configured_test_executors(test_executor_agent_ids)
+        try:
+            await execution_engine.stop()
+        finally:
+            unregister_configured_test_executors(test_executor_agent_ids)
 
 
 app = FastAPI(
