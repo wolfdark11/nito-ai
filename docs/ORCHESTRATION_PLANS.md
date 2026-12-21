@@ -25,17 +25,16 @@ stores it in SQLite with the `pending_approval` status. Retrieve it with
 
 ## Authenticated human approval
 
-`POST /orchestrator/plans/{plan_id}/approve` requires both:
-- Server configuration for `NITO_APPROVAL_KEY` and `NITO_APPROVAL_PRINCIPAL`.
-- A request body explicitly setting `authorization_confirmed=true` and
-  providing an approval note.
+`POST /orchestrator/plans/{plan_id}/approve` requires server configuration
+for `NITO_APPROVAL_KEY` and `NITO_APPROVAL_PRINCIPAL`, plus an explicit
+authorization confirmation and approval note. The API key is compared using a
+constant-time comparison. Missing configuration fails closed. Approval
+records are written once to a separate SQLite audit table, and database
+triggers prevent updates or deletion.
 
-The API key is compared using a constant-time comparison. Missing server
-configuration fails closed with HTTP 503; invalid credentials return HTTP 401.
-The plan itself must also have `authorization_confirmed=true` before it can
-be approved. Each approval is recorded once in a separate SQLite audit table;
-database triggers prevent updates or deletion of approval records.
-
-An approved plan reports `status=approved`, but it remains
-`executable=false`. Approval does not create tasks, dispatch agents, or run
-any operation. Execution requires a separate, future implementation.
+An approved plan is not executable. It may be used to prepare a persisted
+orchestration session with `POST /orchestrator/plans/{plan_id}/sessions`.
+Session preparation requires an authenticated operator and an approved plan.
+The response identifies dependency-free steps as `ready` and dependent steps
+as `blocked`; it does not create tasks, dispatch agents, or run operations.
+Session state can be retrieved with `GET /orchestrator/sessions/{session_id}`.

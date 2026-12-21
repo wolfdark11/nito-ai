@@ -9,8 +9,10 @@ from app.models.plan import (
     PlanValidationResult,
     StoredExecutionPlan,
 )
+from app.models.session import PreparedPlanSession
 from app.services.plan_validator import validate_execution_plan
 from app.services.plan_store import plan_store
+from app.services.plan_session_store import plan_session_store
 
 
 router = APIRouter(prefix="/orchestrator", tags=["Orchestrator"])
@@ -70,3 +72,35 @@ async def approve_plan(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post(
+    "/plans/{plan_id}/sessions",
+    response_model=PreparedPlanSession,
+    status_code=201,
+)
+async def create_plan_session(
+    plan_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Prepare dependency readiness for an approved plan without execution."""
+    try:
+        return plan_session_store.create(plan_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@router.get(
+    "/sessions/{session_id}",
+    response_model=PreparedPlanSession,
+)
+async def get_plan_session(
+    session_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    session = plan_session_store.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return session
