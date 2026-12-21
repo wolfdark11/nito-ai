@@ -21,7 +21,7 @@ class Agent(BaseModel):
     id: str = Field(min_length=1, max_length=128)
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=2000)
-    capabilities: list[str] = Field(default_factory=list, max_length=MAX_CAPABILITIES)
+    capabilities: list[str] = Field(default_factory=list)
     status: AgentStatus = "idle"
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
