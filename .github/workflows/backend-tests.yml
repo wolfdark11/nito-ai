@@ -22,6 +22,7 @@ on:
       - feature/orchestration-step-scheduler
       - feature/plan-task-materialization
       - feature/plan-execution-coordinator
+      - fix/development-test-executor-bootstrap
   push:
     branches:
       - feature/execution-engine-reliability
@@ -43,6 +44,7 @@ on:
       - feature/orchestration-step-scheduler
       - feature/plan-task-materialization
       - feature/plan-execution-coordinator
+      - fix/development-test-executor-bootstrap
 
 jobs:
   test:

@@ -33,6 +33,34 @@ plan step, preserving action, declared scope, capabilities, parameters, and
 dependency metadata. The operation is atomic and rejects repeat
 materialization. Tasks are not queued by this endpoint.
 
+## Executor registration
+
+The Execution Engine intentionally does not guess which executor belongs to
+a newly created agent. Production agents must be registered with an
+appropriate executor by the deployment's trusted application bootstrap.
+
+For local integration testing only, NITO provides a simulated test executor.
+It returns a successful test result and performs **no** inventory, scanning,
+configuration review, or other security operation. It is disabled unless both
+of these environment variables are explicitly configured:
+
+- `NITO_ENVIRONMENT=development`
+- `NITO_TEST_EXECUTOR_AGENT_IDS` with a comma-separated list of existing
+  agent IDs that are permitted to use the simulated executor.
+
+For example, after creating the local test agent
+`nito-persistence-001`, set:
+
+```powershell
+$env:NITO_ENVIRONMENT = "development"
+$env:NITO_TEST_EXECUTOR_AGENT_IDS = "nito-persistence-001"
+```
+
+Restart the backend after changing these variables. The test executor is
+registered only for the listed IDs during application startup and is
+unregistered during shutdown. Do not set these variables in production. A
+simulated success must never be interpreted as a completed security audit.
+
 ## Controlled execution
 
 `POST /orchestrator/runs/{run_id}/advance` requires the approval credential.
