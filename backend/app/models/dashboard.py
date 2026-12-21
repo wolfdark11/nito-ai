@@ -7,7 +7,7 @@ class ExecutionEngineRuntime(BaseModel):
 
     is_running: bool
     queue_size: int
-    active_workers: int
+    worker_count: int
     max_workers: int
 
 
