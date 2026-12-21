@@ -58,6 +58,8 @@ on:
       - feat/paginate-dashboard-activity
       - feat/paginate-dashboard-activity
       - feat/filter-dashboard-activity-type
+      - feat/filter-dashboard-activity-type
+      - feat/filter-dashboard-activity-status
   push:
     branches:
       - feature/execution-engine-reliability
@@ -116,6 +118,7 @@ on:
       - feat/dashboard-recent-activity-api
       - feat/paginate-dashboard-activity
       - feat/filter-dashboard-activity-type
+      - feat/filter-dashboard-activity-status
 
 jobs:
   test:
