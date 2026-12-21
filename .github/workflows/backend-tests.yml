@@ -19,6 +19,8 @@ on:
       - feature/persisted-orchestration-approvals
       - feature/secured-plan-approval-gate
       - feature/orchestration-session-preparation
+      - feature/orchestration-session-preparation
+      - feature/orchestration-step-scheduler
   push:
     branches:
       - feature/execution-engine-reliability
