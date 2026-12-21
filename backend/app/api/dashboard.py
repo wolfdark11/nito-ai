@@ -1,3 +1,6 @@
+from datetime import datetime
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.approval_auth import require_approval_principal
@@ -29,19 +32,33 @@ def get_dashboard_summary(
 @router.get("/recent-activity", response_model=list[RecentActivityItem])
 def get_recent_activity(
     limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    activity_type: Literal["task", "orchestration_run"] | None = Query(default=None),
+    status: Literal[
+        "pending", "queued", "ready", "running",
+        "completed", "failed", "cancelled",
+    ] | None = Query(default=None),
+    created_after: datetime | None = Query(default=None),
+    created_before: datetime | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=100),
     principal: str = Depends(require_approval_principal),
 ):
     """Return recent task and orchestration-run events for the dashboard."""
     try:
-        return dashboard_summary_service.get_recent_activity(limit=limit)
+        return dashboard_summary_service.get_recent_activity(
+            limit=limit,
+            offset=offset,
+            activity_type=activity_type,
+            status=status,
+            created_after=created_after,
+            created_before=created_before,
+            search=search,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=500,
             detail="Recent activity could not be retrieved",
-        ) from exc
-
-
-@router.get("/agent-performance", response_model=list[AgentPerformanceItem])
+        ) from exc@router.get("/agent-performance", response_model=list[AgentPerformanceItem])
 def get_agent_performance(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
