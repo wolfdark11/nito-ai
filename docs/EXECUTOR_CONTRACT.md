@@ -45,3 +45,18 @@ timeouts are retried; validation errors and ordinary executor exceptions fail
 immediately. Each attempt receives its own execution-history record. Earlier
 failed attempts remain visible if a later attempt succeeds, and exhausting the
 retry budget marks the task failed.
+
+
+## Per-agent task concurrency
+
+The SQLite database enforces at most one task in `running` state for a given
+agent. The constraint is database-backed, so it also applies when multiple
+backend processes attempt to execute work concurrently. Multiple tasks may be
+queued for an agent, but only one can enter `running` at a time. Terminal task
+states release the agent's active execution slot.
+
+On startup, NITO checks for legacy databases that already contain multiple
+running tasks for one agent. It fails initialization with the conflicting
+agent IDs rather than silently cancelling or rewriting task records. An
+operator must resolve those existing execution conflicts before restarting
+the backend.
