@@ -95,17 +95,10 @@ def cancel_task(
     principal: str = Depends(require_approval_principal),
 ):
     """Cancel a task before execution begins; running work is not interrupted."""
-    task = task_manager.get_task(task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="Task not found")
-    if task.status not in {"pending", "queued"}:
-        raise HTTPException(
-            status_code=409,
-            detail="Only pending or queued tasks can be cancelled",
-        )
-
     try:
-        cancelled = task_manager.update_status(task_id, "cancelled")
+        cancelled = task_manager.cancel_before_execution(task_id)
+        if cancelled is None:
+            raise HTTPException(status_code=404, detail="Task not found")
     except ValueError as exc:
         raise HTTPException(
             status_code=409,
