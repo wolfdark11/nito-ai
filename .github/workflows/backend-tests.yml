@@ -11,6 +11,7 @@ on:
       - fix/protect-agent-runtime-status
       - test/orchestrator-api-contract
       - fix/agent-capability-validation
+      - fix/revalidate-capabilities-at-execution
   push:
     branches:
       - feature/execution-engine-reliability
