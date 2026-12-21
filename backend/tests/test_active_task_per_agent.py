@@ -28,10 +28,10 @@ def _prepare_isolated_database(tmp_path, monkeypatch):
     return TaskManager()
 
 
-def test_database_rejects_two_active_tasks_for_one_agent(tmp_path, monkeypatch):
+def test_database_rejects_two_running_tasks_for_one_agent(tmp_path, monkeypatch):
     tasks = _prepare_isolated_database(tmp_path, monkeypatch)
-    agent_id = "single-active-agent"
-    registry.register(Agent(id=agent_id, name="Single Active Agent"))
+    agent_id = "single-running-agent"
+    registry.register(Agent(id=agent_id, name="Single Running Agent"))
 
     first = tasks.create_task(TaskCreate(
         title="First active task",
@@ -43,15 +43,17 @@ def test_database_rejects_two_active_tasks_for_one_agent(tmp_path, monkeypatch):
     ))
 
     tasks.update_status(first.id, "queued")
+    tasks.update_status(second.id, "queued")
+    tasks.update_status(first.id, "running")
 
     with pytest.raises(sqlite3.IntegrityError):
-        tasks.update_status(second.id, "queued")
+        tasks.update_status(second.id, "running")
 
-    assert tasks.get_task(first.id).status == "queued"
-    assert tasks.get_task(second.id).status == "pending"
+    assert tasks.get_task(first.id).status == "running"
+    assert tasks.get_task(second.id).status == "queued"
 
 
-def test_startup_fails_clearly_when_legacy_active_task_conflicts_exist(
+def test_startup_fails_clearly_when_legacy_running_task_conflicts_exist(
     tmp_path,
     monkeypatch,
 ):
@@ -69,9 +71,11 @@ def test_startup_fails_clearly_when_legacy_active_task_conflicts_exist(
     ))
 
     tasks.update_status(first.id, "queued")
-    with database.connect() as conn:
-        conn.execute("DROP INDEX idx_tasks_one_active_per_agent")
     tasks.update_status(second.id, "queued")
+    tasks.update_status(first.id, "running")
+    with database.connect() as conn:
+        conn.execute("DROP INDEX idx_tasks_one_running_task_per_agent")
+    tasks.update_status(second.id, "running")
 
-    with pytest.raises(RuntimeError, match="resolve existing queued/running task conflicts"):
+    with pytest.raises(RuntimeError, match="resolve existing running task conflicts"):
         database.initialize()
