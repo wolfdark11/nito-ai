@@ -156,7 +156,8 @@ class TaskManager:
         now = datetime.now(timezone.utc).isoformat()
 
         with database.connect() as conn:
-
+            # Serialize competing transitions before reading the current state.
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 "SELECT * FROM tasks WHERE id = ?",
                 (task_id,)
