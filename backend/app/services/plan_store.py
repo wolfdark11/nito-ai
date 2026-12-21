@@ -77,6 +77,33 @@ class PlanStore:
             executable=False,
         )
 
+    def list(
+        self,
+        *,
+        limit: int = 50,
+    ) -> list[StoredExecutionPlan]:
+        """Return recent persisted plans, including their approval state."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Plan list limit must be between 1 and 100")
+
+        with database.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT plan_id
+                FROM orchestration_plans
+                ORDER BY created_at DESC, plan_id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+
+        plans = []
+        for row in rows:
+            plan = self.get(row["plan_id"])
+            if plan is not None:
+                plans.append(plan)
+        return plans
+
     def approve(
         self,
         plan_id: str,
