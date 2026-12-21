@@ -56,6 +56,8 @@ on:
       - fix-preserve-unbounded-internal-task-reads
       - feat/dashboard-recent-activity-api
       - feat/paginate-dashboard-activity
+      - feat/paginate-dashboard-activity
+      - feat/filter-dashboard-activity-type
   push:
     branches:
       - feature/execution-engine-reliability
@@ -113,6 +115,7 @@ on:
       - fix-sanitize-orchestration-step-errors
       - feat/dashboard-recent-activity-api
       - feat/paginate-dashboard-activity
+      - feat/filter-dashboard-activity-type
 
 jobs:
   test:
