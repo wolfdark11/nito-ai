@@ -67,7 +67,7 @@ Example proposal request:
 
 The gateway only generates model output. It does not execute tools, create tasks, approve plans, or access target systems. The planner forces `authorization_confirmed=false` regardless of what a model returns. A human must review, persist and approve a proposal through the existing plan workflow before execution can be considered.
 
-The supplied scope and requested goal are restored from the authenticated request rather than trusted from model output. Model-generated step inputs are still not proof of scope compliance. Human review and the existing execution-time capability checks remain mandatory. Do not send secrets or sensitive target data to cloud providers.
+The supplied scope and requested goal are restored from the authenticated request rather than trusted from model output. Report steps in model-generated plans are forced to `ai_assist: false` and `allow_cloud: false`; a model cannot grant consent for later report processing or cloud data sharing. An operator must explicitly edit those fields in a reviewed plan. Model-generated step inputs are still not proof of scope compliance. Human review and the existing execution-time capability checks remain mandatory. Do not send secrets or sensitive target data to cloud providers.
 
 After reviewing the proposal, an operator can submit it to `POST /orchestrator/plans`, explicitly approve it through `POST /orchestrator/plans/{plan_id}/approve`, then use the existing session/run/materialize/advance endpoints. The proposal endpoint itself never starts that workflow.
 
