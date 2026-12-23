@@ -727,3 +727,52 @@ async def test_ai_provider_failure_keeps_deterministic_report(monkeypatch):
     assert result["output"]["finding_count"] == 1
     assert result["output"]["ai_synthesis_status"] == "unavailable"
     assert "Missing HSTS" in result["output"]["report_markdown"]
+
+
+
+@pytest.mark.anyio
+async def test_report_deduplicates_identical_findings_across_sources():
+    missing_header = {
+        "title": "Missing security header: x-frame-options",
+        "severity": "medium",
+        "description": "The HTTPS response did not include the x-frame-options header.",
+        "evidence": "missing_security_headers contains x-frame-options",
+        "recommendation": "Review and configure the x-frame-options response header.",
+    }
+    dependency = {
+        "task_id": "headers-task",
+        "agent_id": "headers-agent",
+        "result": {
+            "success": True,
+            "summary": "Header review completed",
+            "output": {
+                "target": "example.test",
+                "missing_security_headers": ["x-frame-options"],
+            },
+        },
+    }
+    task = Task(
+        title="Deduplicate report findings",
+        input={
+            "parameters": {
+                "target": "example.test",
+                "findings": [missing_header],
+            },
+            "dependency_results": {
+                "headers-a": dependency,
+                "headers-b": {
+                    **dependency,
+                    "task_id": "headers-task-b",
+                },
+            },
+        },
+    )
+
+    result = await execute_report_generation(
+        Agent(id=AGENT_ID, name="Report Generator"), task
+    )
+    report = result["output"]["report_markdown"]
+
+    assert result["output"]["finding_count"] == 1
+    assert result["output"]["duplicate_findings_omitted"] == 2
+    assert report.count("### 1. Missing security header: x-frame-options") == 1
