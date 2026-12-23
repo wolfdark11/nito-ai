@@ -394,8 +394,8 @@ def register_report_generation(registry, execution_engine) -> None:
                 id=AGENT_ID,
                 name=AGENT_NAME,
                 description=(
-                    "Creates a deterministic security assessment report from "
-                    "structured findings supplied in a task. Performs no network activity."
+                    "Creates deterministic security assessment reports with optional "
+                    "AI-assisted draft synthesis from structured findings. Performs no target network activity."
                 ),
                 capabilities=AGENT_CAPABILITIES,
             )
