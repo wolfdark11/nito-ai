@@ -324,3 +324,15 @@ def test_short_csp_nonce_does_not_suppress_unsafe_inline_warning():
     assert [item["title"] for item in findings] == [
         "Content Security Policy permits inline scripts"
     ]
+
+
+
+def test_valid_csp_hash_source_suppresses_unsafe_inline_warning():
+    import base64
+
+    digest = base64.b64encode(b"x" * 32).decode()
+    findings = audit._analyze_csp(
+        f"script-src 'unsafe-inline' 'sha256-{digest}'"
+    )
+
+    assert findings == []
