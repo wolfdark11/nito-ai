@@ -29,6 +29,13 @@ class ConfigurationAuditInput(BaseModel):
     target: str = Field(min_length=1, max_length=253)
     settings: dict[str, bool | int | str] = Field(max_length=100)
 
+    @field_validator("target")
+    @classmethod
+    def validate_target(cls, value):
+        if not value.strip():
+            raise ValueError("Target must not be blank")
+        return value.strip()
+
     @field_validator("settings")
     @classmethod
     def validate_setting_names(cls, value):
