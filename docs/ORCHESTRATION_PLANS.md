@@ -157,7 +157,7 @@ it after reviewing the copied scope. Completed, pending, queued, and running
 tasks cannot be retried through this endpoint. The original task and its
 execution history remain unchanged.
 
-Tasks materialized from an orchestration run are not eligible for the generic retry endpoint. Create a new run from the prepared session so dependencies, result handoff, and step mappings are rebuilt consistently.
+Tasks materialized from an orchestration run are identified by the persisted run-to-task mapping and are not eligible for the generic retry endpoint. This check does not trust caller-controlled task input metadata. Create a new run from the prepared session so dependencies, result handoff, and step mappings are rebuilt consistently.
 
 
 Orchestration step failure messages are sanitized and limited to 2,000
