@@ -78,18 +78,27 @@ def _normalized_target(value: str) -> str:
     target = value.strip()
     candidate = target if "://" in target else f"//{target}"
     parsed = urlsplit(candidate)
+    if parsed.scheme and parsed.scheme.casefold() != "https":
+        raise ValueError("Target URLs must use HTTPS")
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("Target must not contain URL credentials")
     if parsed.query or parsed.fragment:
         raise ValueError("Target must not contain a query or fragment")
-    parsed.port
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Target contains an invalid port") from exc
+    if port not in (None, 443):
+        raise ValueError("Target URLs must use the standard HTTPS port")
+    if parsed.path not in ("", "/"):
+        raise ValueError("Target must be a domain or HTTPS origin without a path")
     host = parsed.hostname
-    if host:
-        try:
-            return normalize_domain(host)
-        except ValueError:
-            return host.casefold().rstrip(".")
-    return target.casefold().rstrip(".")
+    if not host:
+        raise ValueError("Target must contain a valid host")
+    try:
+        return normalize_domain(host)
+    except ValueError:
+        return host.casefold().rstrip(".")
 
 
 def _dependency_findings(
