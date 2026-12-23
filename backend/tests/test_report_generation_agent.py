@@ -214,3 +214,37 @@ async def test_report_action_is_routable_to_registered_agent():
     assert dispatched.agent_id == AGENT_ID
     assert dispatched.status == "queued"
     assert engine.enqueued == [dispatched.id]
+
+
+
+@pytest.mark.anyio
+async def test_report_includes_completed_dependency_outputs():
+    task = Task(
+        title="Generate report from orchestration results",
+        input={
+            "parameters": {
+                "target": "example.test",
+                "findings": [],
+            },
+            "dependency_results": {
+                "inventory": {
+                    "task_id": "inventory-task",
+                    "agent_id": "inventory-agent",
+                    "result": {
+                        "success": True,
+                        "summary": "Inventory completed",
+                        "output": {"asset_count": 3},
+                    },
+                }
+            },
+        },
+    )
+
+    result = await execute_report_generation(
+        Agent(id=AGENT_ID, name="Report Generator"), task
+    )
+    report = result["output"]["report_markdown"]
+
+    assert "## Dependency Results" in report
+    assert "Inventory completed" in report
+    assert '"asset_count": 3' in report
