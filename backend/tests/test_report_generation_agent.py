@@ -642,3 +642,56 @@ def test_cloud_consent_requires_ai_assisted_reporting():
                 "allow_cloud": True,
             }
         )
+
+
+
+@pytest.mark.anyio
+async def test_ai_report_prompt_is_bounded_to_thirty_findings(monkeypatch):
+    monkeypatch.setenv("NITO_AI_REPORTING_ENABLED", "true")
+    captured = {}
+
+    async def fake_generate(request):
+        captured["request"] = request
+        return SimpleNamespace(
+            content=json.dumps(
+                {
+                    "executive_summary": (
+                        "The findings require prioritized operator review."
+                    ),
+                    "priority_order": [30],
+                }
+            ),
+            provider="ollama",
+            model="local-test-model",
+        )
+
+    monkeypatch.setattr(report_agent.gateway, "generate", fake_generate)
+    findings = [
+        {
+            "title": f"Finding number {index}",
+            "severity": "low",
+            "description": "d" * 2000,
+            "recommendation": "r" * 2000,
+        }
+        for index in range(31)
+    ]
+    task = Task(
+        title="Generate bounded AI report",
+        input={
+            "parameters": {
+                "target": "example.test",
+                "findings": findings,
+                "ai_assist": True,
+            }
+        },
+    )
+
+    result = await execute_report_generation(
+        Agent(id=AGENT_ID, name="Report Generator"), task
+    )
+
+    user_content = captured["request"].messages[1].content
+    prompt_data = json.loads(user_content)
+    assert len(prompt_data["findings"]) == 30
+    assert len(user_content) < 50000
+    assert result["output"]["ai_synthesis_status"] == "generated_with_truncation"
