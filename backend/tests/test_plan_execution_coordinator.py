@@ -36,9 +36,11 @@ class CompletingOrchestrator:
     def __init__(self, tasks):
         self.tasks = tasks
         self.dispatched = []
+        self.dispatched_tasks = []
 
     async def dispatch_existing_task(self, task_id):
         self.dispatched.append(task_id)
+        self.dispatched_tasks.append(self.tasks.get_task(task_id))
         self.tasks.update_status(task_id, "queued")
         self.tasks.update_status(task_id, "running")
         return self.tasks.update_status(
@@ -109,6 +111,11 @@ async def test_coordinator_dispatches_steps_in_dependency_order(coordinator_cont
     assert final.action == "completed"
     assert final.run.status == "completed"
     assert len(fake_orchestrator.dispatched) == 2
+    second_task = fake_orchestrator.dispatched_tasks[1]
+    assert second_task.input["dependency_results"]["inventory"]["result"] == {
+        "success": True,
+        "summary": "Completed by test executor",
+    }
 
 
 @pytest.mark.anyio
@@ -154,3 +161,83 @@ async def test_coordinator_requires_task_materialization_before_advancing(coordi
     unchanged = scheduler.get_run(run.run_id)
     assert unchanged.status == "ready"
     assert unchanged.ready_step_ids == ["inventory"]
+
+
+
+def test_pending_task_dependency_enrichment_is_idempotent(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    task_id = materializer.get_task_id(run.run_id, "configuration")
+    dependency_results = {
+        "inventory": {
+            "task_id": "inventory-task",
+            "agent_id": "inventory-agent",
+            "result": {"success": True, "summary": "Inventory complete"},
+        }
+    }
+
+    first = tasks.update_pending_input(
+        task_id,
+        {"dependency_results": dependency_results},
+    )
+    second = tasks.update_pending_input(
+        task_id,
+        {"dependency_results": dependency_results},
+    )
+
+    assert first.input["dependency_results"] == dependency_results
+    assert second.input["dependency_results"] == dependency_results
+
+    with pytest.raises(ValueError, match="cannot replace existing fields"):
+        tasks.update_pending_input(
+            task_id,
+            {"dependency_results": {"inventory": {"result": {"success": False}}}},
+        )
+
+
+
+def test_pending_task_enrichment_rejects_queued_tasks(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    task_id = materializer.get_task_id(run.run_id, "configuration")
+    tasks.update_status(task_id, "queued")
+
+    with pytest.raises(ValueError, match="Only pending tasks"):
+        tasks.update_pending_input(
+            task_id,
+            {"dependency_results": {"inventory": {"result": {}}}},
+        )
+
+
+def test_pending_task_enrichment_enforces_payload_limits(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    task_id = materializer.get_task_id(run.run_id, "configuration")
+
+    with pytest.raises(ValueError, match="cannot exceed"):
+        tasks.update_pending_input(
+            task_id,
+            {"dependency_results": {"inventory": {"output": "x" * 70000}}},
+        )
+
+
+
+@pytest.mark.anyio
+async def test_coordinator_fails_closed_when_dependency_result_is_missing(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    first_step = scheduler.claim_next_ready_step(run.run_id)
+    first_task_id = materializer.get_task_id(run.run_id, first_step.step_id)
+
+    tasks.update_status(first_task_id, "queued")
+    tasks.update_status(first_task_id, "running")
+    tasks.update_status(first_task_id, "completed")
+    scheduler.complete_step(run.run_id, first_step.step_id)
+
+    coordinator = PlanExecutionCoordinator(
+        scheduler=scheduler,
+        materializer=materializer,
+        tasks=tasks,
+        agent_orchestrator=CompletingOrchestrator(tasks),
+    )
+    result = await coordinator.advance(run.run_id)
+
+    assert result.action == "failed"
+    assert result.run.status == "failed"
+    assert result.run.steps[1].status == "failed"
