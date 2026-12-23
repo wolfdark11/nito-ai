@@ -207,6 +207,7 @@ def test_response_analysis_reports_bounded_cookie_inspection():
     assert len(findings) == 1
     assert findings[0]["severity"] == "info"
     assert "inspection limit" in findings[0]["title"]
+    assert "individual values were capped at 2048 characters" in findings[0]["description"]
 
 
 
