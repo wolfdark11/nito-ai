@@ -82,7 +82,7 @@ def _normalized_target(value: str) -> str:
         raise ValueError("Target URLs must use HTTPS")
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("Target must not contain URL credentials")
-    if parsed.query or parsed.fragment:
+    if "?" in target or "#" in target:
         raise ValueError("Target must not contain a query or fragment")
     try:
         port = parsed.port
@@ -95,10 +95,7 @@ def _normalized_target(value: str) -> str:
     host = parsed.hostname
     if not host:
         raise ValueError("Target must contain a valid host")
-    try:
-        return normalize_domain(host)
-    except ValueError:
-        return host.casefold().rstrip(".")
+    return normalize_domain(host)
 
 
 def _dependency_findings(
