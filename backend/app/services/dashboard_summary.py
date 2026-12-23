@@ -4,6 +4,7 @@ from app.core.database import database
 from app.core.execution_engine import execution_engine
 from app.models.dashboard import (
     AgentPerformanceItem,
+    DashboardTaskItem,
     DashboardSummary,
     ExecutionEngineRuntime,
     RecentActivityItem,
@@ -62,6 +63,68 @@ class DashboardSummaryService:
                 max_workers=execution_engine.max_workers,
             ),
         )
+
+    def get_tasks(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        status: str | None = None,
+    ) -> list[DashboardTaskItem]:
+        """Return task metadata only; payloads, results and errors stay private."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Dashboard task limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Dashboard task offset must be between 0 and 10000")
+        allowed_statuses = {
+            "pending", "queued", "running", "completed", "failed", "cancelled"
+        }
+        if status is not None and status not in allowed_statuses:
+            raise ValueError("Unsupported dashboard task status")
+
+        with database.connect() as conn:
+            if status is None:
+                rows = conn.execute(
+                    """
+                    SELECT id, title, agent_id, status, created_at,
+                           started_at, completed_at
+                    FROM tasks
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT ? OFFSET ?
+                    """,
+                    (limit, offset),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT id, title, agent_id, status, created_at,
+                           started_at, completed_at
+                    FROM tasks
+                    WHERE status = ?
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT ? OFFSET ?
+                    """,
+                    (status, limit, offset),
+                ).fetchall()
+
+        return [
+            DashboardTaskItem(
+                id=row["id"],
+                title=row["title"],
+                agent_id=row["agent_id"],
+                status=row["status"],
+                created_at=datetime.fromisoformat(row["created_at"]),
+                started_at=(
+                    datetime.fromisoformat(row["started_at"])
+                    if row["started_at"] else None
+                ),
+                completed_at=(
+                    datetime.fromisoformat(row["completed_at"])
+                    if row["completed_at"] else None
+                ),
+            )
+            for row in rows
+        ]
 
     def get_agent_performance(
         self,
