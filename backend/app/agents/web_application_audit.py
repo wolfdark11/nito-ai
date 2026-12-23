@@ -116,11 +116,11 @@ def _analyze_response(result: dict) -> tuple[list[dict], int]:
         for morsel in parsed.values():
             parsed_cookie_count += 1
             missing = []
-            if not morsel["secure"]:
+            if morsel["secure"] is not True:
                 missing.append("Secure")
-            if not morsel["httponly"]:
+            if morsel["httponly"] is not True:
                 missing.append("HttpOnly")
-            if not morsel["samesite"]:
+            if morsel["samesite"].casefold() not in {"lax", "strict", "none"}:
                 missing.append("SameSite")
             if missing:
                 severity = "high" if "Secure" in missing else "medium"
@@ -134,13 +134,13 @@ def _analyze_response(result: dict) -> tuple[list[dict], int]:
                     )
                 )
 
-    if result.get("cookie_headers_truncated"):
+    if result.get("cookie_headers_truncated") or result.get("cookie_values_truncated"):
         findings.append(
             _finding(
                 "Cookie audit reached its inspection limit",
                 "info",
                 f"Only the first {MAX_AUDITED_COOKIES} Set-Cookie headers were inspected.",
-                "The response contained more cookie headers than the bounded audit limit.",
+                "Some Set-Cookie headers exceeded the bounded header-count or value-size inspection limit.",
                 "Review the complete cookie inventory separately if the application sets many cookies.",
             )
         )
@@ -227,6 +227,10 @@ async def execute_web_application_audit(agent: Agent, task: Task) -> dict:
             "headers": safe_headers,
             "missing_security_headers": result.get("missing_security_headers", []),
             "cookie_count": cookie_count,
+            "cookie_inspection_limited": bool(
+                result.get("cookie_headers_truncated")
+                or result.get("cookie_values_truncated")
+            ),
             "findings": findings,
         },
         "metadata": {
