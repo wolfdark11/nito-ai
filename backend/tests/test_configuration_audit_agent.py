@@ -48,6 +48,11 @@ async def test_configuration_audit_reports_known_insecure_settings():
         "tls_min_version",
     ]
     assert output["unassessed_settings"] == ["custom_setting"]
+    assert output["not_provided_settings"] == [
+        "encryption_at_rest",
+        "public_admin_interface",
+        "session_timeout_minutes",
+    ]
 
 
 @pytest.mark.anyio
@@ -78,6 +83,7 @@ async def test_configuration_audit_does_not_flag_secure_known_settings():
 
     assert result["output"]["finding_count"] == 0
     assert result["output"]["unassessed_settings"] == []
+    assert result["output"]["not_provided_settings"] == []
 
 
 @pytest.mark.anyio
