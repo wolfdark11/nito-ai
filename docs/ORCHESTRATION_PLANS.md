@@ -209,10 +209,11 @@ separate from the broader web application audit action.
 
 The built-in Configuration Audit agent evaluates a static configuration
 snapshot supplied under the step's `input.settings` object. It does not
-inspect the host or retrieve configuration itself. The Report Generation
-agent can combine its findings with findings and structured outputs from
-direct dependency steps. `network_audit` and `web_application_audit` remain
-schema-supported actions without built-in production executors; they fail
+inspect the host or retrieve configuration itself. The Web Application Audit
+agent performs one scoped HTTPS GET, does not read response bodies, and never
+persists cookie values. The Report Generation agent can combine findings and
+structured outputs from direct dependencies. `network_audit` remains a
+schema-supported action without a built-in production executor; it fails
 closed unless a compatible executor is explicitly registered.
 
 ## Execution Engine deployment constraint
