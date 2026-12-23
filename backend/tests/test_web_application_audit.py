@@ -268,3 +268,15 @@ def test_csp_duplicate_directive_uses_first_occurrence():
     )
 
     assert findings == []
+
+@pytest.mark.parametrize(
+    "source",
+    ["'nonce-'", "'nonce-not valid'", "'sha256-???'"],
+)
+def test_invalid_csp_nonce_or_hash_does_not_suppress_unsafe_inline_warning(source):
+    findings = audit._analyze_csp(f"script-src 'unsafe-inline' {source}")
+
+    assert [item["title"] for item in findings] == [
+        "Content Security Policy permits inline scripts"
+    ]
+
