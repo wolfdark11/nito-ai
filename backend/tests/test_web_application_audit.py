@@ -260,3 +260,11 @@ def test_csp_unsafe_eval_remains_controlled_by_script_src():
     assert [item["title"] for item in findings] == [
         "Content Security Policy permits unsafe script evaluation"
     ]
+
+
+def test_csp_duplicate_directive_uses_first_occurrence():
+    findings = audit._analyze_csp(
+        "script-src 'self'; script-src *"
+    )
+
+    assert findings == []
