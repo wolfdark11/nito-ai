@@ -125,12 +125,12 @@ class AIProviderGateway:
                         "AI spend limits require valid input and output prices for every cloud route"
                     )
                     continue
-                reservation = estimate * max_attempts\n                if not self.usage.reserve_cost(reservation, budget):
+                reservation = estimate * max_attempts
+                if not self.usage.reserve_cost(reservation, budget):
                     last_error = ProviderError(
                         "Configured AI estimated-spend budget would be exceeded"
                     )
                     continue
-                reservation = estimate
 
             try:
                 messages = request.messages
