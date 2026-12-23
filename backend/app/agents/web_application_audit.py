@@ -45,12 +45,16 @@ def _analyze_csp(value: str) -> list[dict]:
                 item.casefold() for item in parts[1:]
             }
 
-    script_sources = directives.get(
+    script_eval_sources = directives.get(
         "script-src",
         directives.get("default-src", set()),
     )
+    script_element_sources = directives.get(
+        "script-src-elem",
+        directives.get("script-src", directives.get("default-src", set())),
+    )
     findings = []
-    if "'unsafe-eval'" in script_sources:
+    if "'unsafe-eval'" in script_eval_sources:
         findings.append(
             _finding(
                 "Content Security Policy permits unsafe script evaluation",
@@ -63,9 +67,9 @@ def _analyze_csp(value: str) -> list[dict]:
     has_nonce_or_hash = any(
         source.startswith("'nonce-")
         or re.fullmatch(r"'sha(?:256|384|512)-[^']+'", source)
-        for source in script_sources
+        for source in script_element_sources
     )
-    if "'unsafe-inline'" in script_sources and not has_nonce_or_hash:
+    if "'unsafe-inline'" in script_element_sources and not has_nonce_or_hash:
         findings.append(
             _finding(
                 "Content Security Policy permits inline scripts",
@@ -75,7 +79,7 @@ def _analyze_csp(value: str) -> list[dict]:
                 "Prefer nonces or hashes and remove unsafe-inline where practical.",
             )
         )
-    if "*" in script_sources:
+    if "*" in script_element_sources:
         findings.append(
             _finding(
                 "Content Security Policy allows scripts from any source",
