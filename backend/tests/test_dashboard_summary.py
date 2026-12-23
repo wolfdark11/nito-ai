@@ -181,3 +181,32 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     assert performance[0].completed == 1
     assert performance[0].success_rate == 1.0
     assert performance[0].average_duration_seconds is not None
+
+    dashboard = DashboardSummaryService()
+    dashboard_tasks = dashboard.get_tasks(limit=10)
+    assert len(dashboard_tasks) == 2
+    assert {item.id for item in dashboard_tasks} == {task.id, unicode_task.id}
+    assert all(not hasattr(item, "input") for item in dashboard_tasks)
+    assert all(not hasattr(item, "result") for item in dashboard_tasks)
+    assert all(not hasattr(item, "error") for item in dashboard_tasks)
+
+    dashboard_plans = dashboard.get_plans(limit=10)
+    assert {item.plan_id for item in dashboard_plans} == {
+        pending_plan.plan_id,
+        approved_plan.plan_id,
+    }
+    assert all(item.executable is False for item in dashboard_plans)
+    assert all(
+        not hasattr(step, "input")
+        for item in dashboard_plans
+        for step in item.steps
+    )
+
+    dashboard_runs = dashboard.get_runs(limit=10)
+    assert len(dashboard_runs) == 1
+    assert dashboard_runs[0].run_id == run.run_id
+    assert len(dashboard_runs[0].steps) == 1
+    assert dashboard_runs[0].steps[0].step_id == "inventory"
+    assert dashboard_runs[0].steps[0].status == "ready"
+    assert all(not hasattr(step, "error") for step in dashboard_runs[0].steps)
+
