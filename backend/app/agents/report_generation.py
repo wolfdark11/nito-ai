@@ -222,10 +222,10 @@ async def _generate_ai_synthesis(
         "findings": [
             {
                 "index": index,
-                "title": redact_sensitive_text(item.title[:160]),
+                "title": redact_sensitive_text(item.title)[:160],
                 "severity": item.severity,
-                "description": redact_sensitive_text(item.description[:350]),
-                "recommendation": redact_sensitive_text(item.recommendation[:350]),
+                "description": redact_sensitive_text(item.description)[:350],
+                "recommendation": redact_sensitive_text(item.recommendation)[:350],
             }
             for index, item in enumerate(considered, start=1)
         ]
