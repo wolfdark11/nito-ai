@@ -169,6 +169,7 @@ def _inspect_https_target(
 
             selected_headers = {}
             set_cookie_headers = []
+            truncated_headers = []
             cookie_values_truncated = False
             application_header_names = {
                 "access-control-allow-origin",
@@ -181,6 +182,8 @@ def _inspect_https_target(
                 if key in SECURITY_HEADERS or (
                     include_application_headers and key in application_header_names
                 ):
+                    if len(value) > 1024:
+                        truncated_headers.append(key)
                     selected_headers[key] = value[:1024]
                 elif include_application_headers and key == "set-cookie":
                     if len(set_cookie_headers) < 20:
@@ -201,6 +204,7 @@ def _inspect_https_target(
             }
             if include_application_headers:
                 result["set_cookie_headers"] = set_cookie_headers
+                result["truncated_headers"] = sorted(set(truncated_headers))
                 result["cookie_values_truncated"] = cookie_values_truncated
                 result["cookie_headers_truncated"] = len(
                     [
