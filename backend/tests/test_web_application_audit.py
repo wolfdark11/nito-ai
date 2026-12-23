@@ -1,0 +1,191 @@
+import pytest
+
+from app.agents.registry import Agent
+from app.agents import web_application_audit as audit
+from app.core.scope import SCOPE_ENV_VAR
+from app.models.task import Task
+
+
+def test_response_analysis_flags_weak_csp_hsts_cors_cookies_and_disclosure():
+    result = {
+        "headers": {
+            "strict-transport-security": "max-age=60",
+            "content-security-policy": (
+                "default-src 'self'; "
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+            ),
+            "access-control-allow-origin": "*",
+            "access-control-allow-credentials": "true",
+            "server": "nginx/1.2",
+            "x-powered-by": "PHP",
+        },
+        "set_cookie_headers": [
+            "session=secret-session-value; Path=/; HttpOnly; SameSite=Lax",
+            "preferences=private-value; Secure; HttpOnly",
+            "complete=private-value; Secure; HttpOnly; SameSite=Strict",
+        ],
+    }
+
+    findings, cookie_count = audit._analyze_response(result)
+    titles = [item["title"] for item in findings]
+
+    assert cookie_count == 3
+    assert len(findings) == 7
+    assert "HSTS max-age is missing or shorter than the baseline" in titles
+    assert "Content Security Policy permits unsafe script evaluation" in titles
+    assert "Content Security Policy permits inline scripts" in titles
+    assert "Cookie is missing security attributes" in titles
+    assert "CORS allows every origin" in titles
+    assert "Web server technology headers are exposed" in titles
+    assert all("secret-session-value" not in str(item) for item in findings)
+    assert all("private-value" not in str(item) for item in findings)
+
+
+def test_response_analysis_respects_script_src_override_and_secure_cookie():
+    result = {
+        "headers": {
+            "content-security-policy": "default-src *; script-src 'self'",
+        },
+        "set_cookie_headers": [
+            "session=private-value; Secure; HttpOnly; SameSite=Lax",
+        ],
+    }
+
+    findings, cookie_count = audit._analyze_response(result)
+
+    assert cookie_count == 1
+    assert findings == []
+
+
+@pytest.mark.anyio
+async def test_web_application_audit_uses_server_scope_and_does_not_return_cookie_values(
+    monkeypatch,
+):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+    captured = {}
+
+    def fake_inspect(target_url, request_path, allowed_domains, *, include_application_headers):
+        captured.update(
+            target_url=target_url,
+            request_path=request_path,
+            allowed_domains=allowed_domains,
+            include_application_headers=include_application_headers,
+        )
+        return {
+            "status_code": 200,
+            "final_host": "example.com",
+            "redirect_count": 0,
+            "headers": {
+                "strict-transport-security": "max-age=31536000",
+                "content-security-policy": "default-src 'self'",
+                "access-control-allow-origin": "https://trusted.example",
+                "server": "private-server-version",
+            },
+            "missing_security_headers": ["x-frame-options"],
+            "set_cookie_headers": [
+                "session=do-not-persist-this; Secure; HttpOnly; SameSite=Lax"
+            ],
+            "cookie_headers_truncated": False,
+        }
+
+    monkeypatch.setattr(audit, "_inspect_https_target", fake_inspect)
+    result = await audit.execute_web_application_audit(
+        Agent(id=audit.AGENT_ID, name="Web Application Audit"),
+        Task(
+            title="Review application response",
+            input={
+                "action": "web_application_audit",
+                "parameters": {"target": "example.com"},
+            },
+        ),
+    )
+
+    assert captured == {
+        "target_url": "https://example.com/",
+        "request_path": "/",
+        "allowed_domains": {"example.com"},
+        "include_application_headers": True,
+    }
+    assert result["output"]["target"] == "example.com"
+    assert result["output"]["cookie_count"] == 1
+    assert result["output"]["missing_security_headers"] == ["x-frame-options"]
+    assert "server" not in result["output"]["headers"]
+    assert "set_cookie_headers" not in result["output"]
+    assert "do-not-persist-this" not in str(result)
+    assert result["metadata"]["response_body_read"] is False
+    assert result["metadata"]["cookie_values_persisted"] is False
+
+
+@pytest.mark.anyio
+async def test_web_application_audit_rejects_out_of_scope_target_before_request(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+
+    def should_not_inspect(*args, **kwargs):
+        raise AssertionError("Out-of-scope targets must not be contacted")
+
+    monkeypatch.setattr(audit, "_inspect_https_target", should_not_inspect)
+
+    with pytest.raises(ValueError, match="outside the server-configured"):
+        await audit.execute_web_application_audit(
+            Agent(id=audit.AGENT_ID, name="Web Application Audit"),
+            Task(
+                title="Reject out-of-scope target",
+                input={"parameters": {"target": "outside.example"}},
+            ),
+        )
+
+
+@pytest.mark.anyio
+async def test_web_application_audit_rejects_task_supplied_scope(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+
+    with pytest.raises(ValueError, match="not accepted"):
+        await audit.execute_web_application_audit(
+            Agent(id=audit.AGENT_ID, name="Web Application Audit"),
+            Task(
+                title="Reject task-supplied scope",
+                input={
+                    "parameters": {
+                        "target": "example.com",
+                        "authorized_domains": ["example.com", "outside.example"],
+                    }
+                },
+            ),
+        )
+
+
+def test_web_application_audit_registration_is_repeatable():
+    class FakeRegistry:
+        def __init__(self):
+            self.agent = None
+            self.updates = []
+
+        def get(self, agent_id):
+            assert agent_id == audit.AGENT_ID
+            return self.agent
+
+        def register(self, agent):
+            self.agent = agent
+
+        def update_capabilities(self, agent_id, capabilities):
+            self.updates.append((agent_id, list(capabilities)))
+            self.agent = self.agent.model_copy(
+                update={"capabilities": list(capabilities)}
+            )
+
+    class FakeEngine:
+        def __init__(self):
+            self.executors = {}
+
+        def register_executor(self, agent_id, executor):
+            self.executors[agent_id] = executor
+
+    registry = FakeRegistry()
+    engine = FakeEngine()
+    audit.register_web_application_audit(registry, engine)
+    audit.register_web_application_audit(registry, engine)
+
+    assert registry.agent.id == audit.AGENT_ID
+    assert registry.agent.capabilities == audit.AGENT_CAPABILITIES
+    assert engine.executors[audit.AGENT_ID] is audit.execute_web_application_audit
+    assert registry.updates == []
