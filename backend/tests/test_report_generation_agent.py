@@ -157,6 +157,13 @@ async def test_report_action_is_routable_to_registered_agent():
             self.created = Task(**data.model_dump())
             return self.created
 
+        def list_all_tasks(self, status=None):
+            if self.created is None or (
+                status is not None and self.created.status != status
+            ):
+                return []
+            return [self.created]
+
         def update_status(self, task_id, status, **kwargs):
             self.created = self.created.model_copy(
                 update={"status": status, **kwargs}
