@@ -77,6 +77,12 @@ plan step, preserving action, declared scope, capabilities, parameters, and
 dependency metadata. The operation is atomic and rejects repeat
 materialization. Tasks are not queued by this endpoint.
 
+### Dependency result handoff
+
+When a step becomes ready, the coordinator gathers the execution results of its **direct dependencies** from the same persisted run. Every dependency must have a completed task and a stored result. The coordinator attaches this context to the still-pending downstream task as `dependency_results` before dispatch. The update is transactional, bounded by the existing 64 KiB task input limit, and safe to retry when the same dependency context is already present. A missing, malformed, or oversized result fails the downstream step closed; it is never dispatched with incomplete dependency context.
+
+The Report Generation agent consumes structured `findings` collections from dependency outputs and recognizes missing HTTPS security-header results. It also includes the structured outputs in its report. Only direct dependencies are passed automatically; include every required upstream step in the report step's `depends_on` list when its output is needed.
+
 ## Executor registration
 
 The Execution Engine intentionally does not guess which executor belongs to
