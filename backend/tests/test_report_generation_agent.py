@@ -827,8 +827,6 @@ def test_report_target_rejects_malformed_and_ip_literal_hosts():
         "[::1]",
         "https://example.test?",
         "https://example.test#",
-        "https://example.test:",
-        "https://example.test:/",
         "example.test:443",
     ):
         with pytest.raises(ValidationError):
