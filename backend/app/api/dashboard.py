@@ -9,6 +9,7 @@ from app.models.dashboard import (
     DashboardSummary,
     DashboardPlanItem,
     DashboardTaskItem,
+    DashboardRunItem,
     RecentActivityItem,
 )
 from app.services.dashboard_summary import dashboard_summary_service
@@ -28,6 +29,27 @@ def get_dashboard_summary(
         raise HTTPException(
             status_code=500,
             detail="Dashboard summary could not be retrieved",
+        ) from exc
+
+
+@router.get("/runs", response_model=list[DashboardRunItem])
+def get_dashboard_runs(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    principal: str = Depends(require_approval_principal),
+):
+    """Return bounded run progress without step error details."""
+    try:
+        return dashboard_summary_service.get_runs(
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Dashboard runs could not be retrieved",
         ) from exc
 
 
