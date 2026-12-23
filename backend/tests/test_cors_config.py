@@ -66,12 +66,12 @@ def test_dashboard_cors_middleware_is_read_only_and_credential_free(monkeypatch)
     middleware = next(
         item for item in app.user_middleware if item.cls is CORSMiddleware
     )
-    assert middleware.options["allow_origins"] == [
+    assert middleware.kwargs["allow_origins"] == [
         "https://dashboard.example.com"
     ]
-    assert middleware.options["allow_credentials"] is False
-    assert middleware.options["allow_methods"] == ["GET"]
-    assert middleware.options["allow_headers"] == ["X-Nito-Approval-Key"]
+    assert middleware.kwargs["allow_credentials"] is False
+    assert middleware.kwargs["allow_methods"] == ["GET"]
+    assert middleware.kwargs["allow_headers"] == ["X-Nito-Approval-Key"]
 
 
 def test_dashboard_cors_middleware_is_not_installed_without_origins(monkeypatch):
