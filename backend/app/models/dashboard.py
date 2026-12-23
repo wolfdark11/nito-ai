@@ -52,6 +52,30 @@ class DashboardTaskItem(BaseModel):
     completed_at: datetime | None = None
 
 
+class DashboardPlanStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: str
+    title: str
+    action: str
+    depends_on: list[str]
+
+
+class DashboardPlanItem(BaseModel):
+    """Plan overview without task inputs or other execution payloads."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    plan_id: str
+    goal: str
+    authorized_scope: str
+    status: Literal["pending_approval", "approved"]
+    created_at: datetime
+    steps: list[DashboardPlanStep]
+    requires_human_approval: bool
+    executable: Literal[False] = False
+
+
 class AgentPerformanceItem(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
