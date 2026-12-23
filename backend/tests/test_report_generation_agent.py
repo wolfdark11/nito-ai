@@ -130,3 +130,80 @@ def test_report_generation_registration_is_repeatable():
     assert registry.agent.capabilities == AGENT_CAPABILITIES
     assert engine.executors[AGENT_ID] is execute_report_generation
     assert registry.updates == []
+
+
+
+@pytest.mark.anyio
+async def test_report_action_is_routable_to_registered_agent():
+    from app.services.orchestrator import AgentOrchestrator
+    from app.models.task import TaskCreate
+
+    class FakeRegistry:
+        def __init__(self, agent):
+            self.agent = agent
+
+        def list_all(self):
+            return [self.agent]
+
+    class FakeExecutors:
+        def get(self, agent_id):
+            return execute_report_generation if agent_id == AGENT_ID else None
+
+    class FakeTasks:
+        def __init__(self):
+            self.created = None
+
+        def create_task(self, data):
+            self.created = Task(**data.model_dump())
+            return self.created
+
+        def update_status(self, task_id, status, **kwargs):
+            self.created = self.created.model_copy(
+                update={"status": status, **kwargs}
+            )
+            return self.created
+
+        def get_task(self, task_id):
+            return self.created
+
+        def delete_task(self, task_id):
+            self.created = None
+            return True
+
+    class FakeEngine:
+        def __init__(self):
+            self.enqueued = []
+
+        async def enqueue_task(self, task_id):
+            self.enqueued.append(task_id)
+
+    agent = Agent(
+        id=AGENT_ID,
+        name="Report Generator",
+        capabilities=AGENT_CAPABILITIES,
+    )
+    tasks = FakeTasks()
+    engine = FakeEngine()
+    orchestrator = AgentOrchestrator(
+        agent_registry=FakeRegistry(agent),
+        executors=FakeExecutors(),
+        tasks=tasks,
+        engine=engine,
+    )
+
+    dispatched = await orchestrator.dispatch(
+        TaskCreate(
+            title="Generate a security report",
+            input={
+                "action": "report_generation",
+                "parameters": {
+                    "target": "example.test",
+                    "findings": [],
+                },
+            },
+        )
+    )
+
+    assert dispatched.agent_id == AGENT_ID
+    assert dispatched.status == "queued"
+    assert engine.enqueued == [dispatched.id]
