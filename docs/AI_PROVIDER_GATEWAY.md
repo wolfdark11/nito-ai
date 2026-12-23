@@ -32,6 +32,8 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_COMPATIBLE_MODEL` | Compatible provider model |
 | `NITO_AI_DEFAULT_PROVIDER` | Default provider when no task route is set |
 | `NITO_AI_ROUTE_PLANNING` | Planning route, for example `openai:your-model-id` |
+| `NITO_AI_ROUTE_REPORTING` | Optional report-synthesis route, for example `ollama:your-local-model` |
+| `NITO_AI_REPORTING_ENABLED` | Enables optional AI-assisted report synthesis; defaults to false |
 | `NITO_AI_FALLBACKS` | Ordered fallback list, for example `anthropic:your-model-id,ollama:your-local-model` |
 | `NITO_AI_CLOUD_ENABLED` | Server-side cloud permission; defaults to false |
 | `NITO_AI_MAX_OUTPUT_TOKENS` | Global output-token ceiling; defaults to 4096 |
@@ -39,7 +41,7 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_PRICE_PROVIDER_MODEL_INPUT_PER_MILLION` | Optional input price for usage estimation |
 | `NITO_AI_PRICE_PROVIDER_MODEL_OUTPUT_PER_MILLION` | Optional output price for usage estimation |
 
-Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback.
+Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING` or `NITO_AI_ROUTE_REPORTING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback. Reporting synthesis is deliberately more conservative: it uses the first eligible provider, one attempt, and a maximum 20-second provider timeout so the deterministic report can fall back within the execution budget.
 
 Cloud calls require both server-side `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`. Cloud-bound message text is passed through credential redaction. Local Ollama requests do not require cloud consent. Cloud use remains opt-in; a configured API key alone does not enable it.
 
@@ -65,7 +67,7 @@ Example proposal request:
 
 The gateway only generates model output. It does not execute tools, create tasks, approve plans, or access target systems. The planner forces `authorization_confirmed=false` regardless of what a model returns. A human must review, persist and approve a proposal through the existing plan workflow before execution can be considered.
 
-The supplied scope and requested goal are restored from the authenticated request rather than trusted from model output. Model-generated step inputs are still not proof of scope compliance. Human review and the existing execution-time capability checks remain mandatory. Do not send secrets or sensitive target data to cloud providers.
+The supplied scope and requested goal are restored from the authenticated request rather than trusted from model output. Report steps in model-generated plans are forced to `ai_assist: false` and `allow_cloud: false`; a model cannot grant consent for later report processing or cloud data sharing. An operator must explicitly edit those fields in a reviewed plan. Model-generated step inputs are still not proof of scope compliance. Human review and the existing execution-time capability checks remain mandatory. Do not send secrets or sensitive target data to cloud providers.
 
 After reviewing the proposal, an operator can submit it to `POST /orchestrator/plans`, explicitly approve it through `POST /orchestrator/plans/{plan_id}/approve`, then use the existing session/run/materialize/advance endpoints. The proposal endpoint itself never starts that workflow.
 
@@ -74,3 +76,6 @@ After reviewing the proposal, an operator can submit it to `POST /orchestrator/p
 Token usage is recorded in process memory. Estimated cost is available only when operator-supplied per-million-token rates are configured for the exact provider/model. These aggregates reset on process restart and are not a billing ledger. NITO currently supports one backend process per SQLite database; multi-worker shared accounting is not implemented.
 
 Provider errors are normalized and do not include response bodies or credential values. The gateway applies a global output-token ceiling, per-request timeout, bounded retries, and at most four configured provider routes.
+
+Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback.
+The supplied scope and requested goal are restored from the authenticated request rather than trusted from model output. Model-generated step inputs are still not proof of scope compliance. Human review and the existing execution-time capability checks remain mandatory. Do not send secrets or sensitive target data to cloud providers.
