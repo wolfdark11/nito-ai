@@ -15,6 +15,9 @@ class FakeTaskManager:
             return self.source
         return None
 
+    def is_orchestration_managed(self, task_id):
+        return task_id in getattr(self, "orchestration_task_ids", set())
+
     def create_task(self, data):
         self.created.append(data)
         return Task(
@@ -76,3 +79,46 @@ def test_retry_task_returns_404_for_unknown_source(monkeypatch):
 
     assert exc.value.status_code == 404
     assert manager.created == []
+
+
+
+def test_retry_task_rejects_orchestration_managed_steps(monkeypatch):
+    source = Task(
+        id="source-plan-task",
+        title="Failed orchestration step",
+        status="failed",
+        input={
+            "plan_id": "plan-1",
+            "run_id": "run-1",
+            "step_id": "report",
+            "dependency_results": {},
+        },
+    )
+    manager = FakeTaskManager(source)
+    manager.orchestration_task_ids = {source.id}
+    monkeypatch.setattr(tasks_api, "task_manager", manager)
+
+    with pytest.raises(HTTPException) as exc:
+        tasks_api.retry_task(source.id)
+
+    assert exc.value.status_code == 409
+    assert "new plan run" in exc.value.detail
+    assert manager.created == []
+
+
+
+def test_retry_task_ignores_untrusted_run_id_metadata(monkeypatch):
+    source = Task(
+        id="ordinary-task",
+        title="Failed ordinary task",
+        status="failed",
+        input={"run_id": "caller-supplied-value"},
+    )
+    manager = FakeTaskManager(source)
+    monkeypatch.setattr(tasks_api, "task_manager", manager)
+
+    result = tasks_api.retry_task(source.id)
+
+    assert result.status == "pending"
+    assert result.input == source.input
+    assert len(manager.created) == 1

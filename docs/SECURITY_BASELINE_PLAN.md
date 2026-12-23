@@ -1,6 +1,6 @@
 # NITO Security Baseline Plan
 
-This example combines the passive DNS Asset Inventory agent and the read-only HTTPS Security Headers agent in one approved orchestration plan.
+This example combines passive DNS inventory, a read-only HTTPS security-header review, a static configuration snapshot audit, and report generation in one approved orchestration plan.
 
 ## Preconditions
 
@@ -14,7 +14,7 @@ The plan's `authorized_scope` is an audit declaration. It does not expand or rep
 
 ```json
 {
-  "goal": "Collect a scoped passive inventory and review HTTPS security headers",
+  "goal": "Collect scoped asset, HTTPS, and configuration evidence and generate a report",
   "authorized_scope": "example.com",
   "authorization_confirmed": false,
   "steps": [
@@ -22,7 +22,6 @@ The plan's `authorized_scope` is an audit declaration. It does not expand or rep
       "id": "asset-inventory",
       "title": "Collect passive DNS inventory",
       "action": "asset_inventory",
-      "required_capabilities": ["asset_inventory"],
       "input": {
         "target": "example.com"
       }
@@ -30,11 +29,39 @@ The plan's `authorized_scope` is an audit declaration. It does not expand or rep
     {
       "id": "web-headers",
       "title": "Review HTTPS security headers",
-      "action": "web_application_audit",
-      "required_capabilities": ["web_security_headers"],
+      "action": "web_security_headers",
       "depends_on": ["asset-inventory"],
       "input": {
         "target": "example.com"
+      }
+    },
+    {
+      "id": "configuration",
+      "title": "Review supplied application configuration",
+      "action": "configuration_audit",
+      "input": {
+        "target": "example.com",
+        "settings": {
+          "debug_mode": false,
+          "default_credentials_enabled": false,
+          "mfa_required": true,
+          "audit_logging_enabled": true,
+          "public_admin_interface": false,
+          "encryption_at_rest": true,
+          "password_min_length": 14,
+          "session_timeout_minutes": 15,
+          "tls_min_version": "1.3"
+        }
+      }
+    },
+    {
+      "id": "report",
+      "title": "Generate combined security assessment",
+      "action": "report_generation",
+      "depends_on": ["asset-inventory", "web-headers", "configuration"],
+      "input": {
+        "target": "example.com",
+        "findings": []
       }
     }
   ]
@@ -53,11 +80,13 @@ The plan validator returns a dependency order but does not execute anything. Hum
 6. Materialize pending tasks with `POST /orchestrator/runs/{run_id}/materialize`.
 7. Advance the run with `POST /orchestrator/runs/{run_id}/advance`.
 
-Plan materialization nests each step's input under `parameters`. Both agents support this shape and still enforce the server-side allowlist before any DNS lookup or HTTPS request.
+Plan materialization nests each step's input under `parameters`. Asset Inventory and Web Security Headers independently enforce the server-side domain allowlist before network access. Configuration Audit evaluates only the supplied settings snapshot. The final report step receives the structured outputs of all three direct dependencies.
 
 ## Safety limits
 
 - Asset Inventory performs passive DNS resolution only.
 - Web Security Headers sends a single read-only HTTPS GET, follows at most three in-scope HTTPS redirects, and does not read the response body.
-- Both agents use exact server-configured domain matching.
+- Asset Inventory and Web Security Headers use exact server-configured domain matching.
+- Configuration Audit performs no network or host inspection; omitted settings are reported as not provided, not as passing.
+- Report Generation uses validated direct-dependency outputs and performs no network activity.
 - The plan cannot bypass operator authentication, human approval, or the shared scope policy.

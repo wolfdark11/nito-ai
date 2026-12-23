@@ -3,10 +3,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 from app.core.database import database
 from app.models.plan import ExecutionPlan
+from app.models.task import TaskCreate
 from app.services.orchestration_scheduler import OrchestrationScheduler
 from app.services.plan_session_store import PlanSessionStore
 from app.services.plan_store import PlanStore
 from app.services.plan_task_materializer import PlanTaskMaterializer
+from app.services.task_manager import TaskManager
 
 
 def make_plan():
@@ -134,3 +136,17 @@ def test_concurrent_materialization_is_atomic_and_only_succeeds_once(prepared_ru
             (run.run_id,),
         ).fetchone()["count"]
     assert task_count == 2
+
+
+
+def test_materialized_task_identity_uses_persisted_mapping(prepared_run):
+    materializer, run = prepared_run
+    tasks = materializer.materialize(run.run_id)
+    manager = TaskManager()
+
+    ordinary = manager.create_task(
+        TaskCreate(title="Ordinary failed task", input={"run_id": "untrusted"})
+    )
+
+    assert manager.is_orchestration_managed(tasks[0].id) is True
+    assert manager.is_orchestration_managed(ordinary.id) is False

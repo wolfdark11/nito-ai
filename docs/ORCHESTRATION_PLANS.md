@@ -77,6 +77,12 @@ plan step, preserving action, declared scope, capabilities, parameters, and
 dependency metadata. The operation is atomic and rejects repeat
 materialization. Tasks are not queued by this endpoint.
 
+### Dependency result handoff
+
+When a step becomes ready, the coordinator gathers the execution results of its **direct dependencies** from the same persisted run. Every dependency must have a completed task and a stored result. The coordinator attaches this context to the still-pending downstream task as `dependency_results` before dispatch. This field is reserved: public task creation and plan-step parameters cannot supply it. Only the validated `success`, `summary`, and `output` fields are handed off; executor metadata and artifact references are omitted. The update is transactional, bounded by the existing 64 KiB task input limit, and safe to retry when the same dependency context is already present. A missing, malformed, or oversized result fails the downstream step closed; it is never dispatched with incomplete dependency context.
+
+The Report Generation agent consumes structured `findings` collections from dependency outputs and recognizes missing HTTPS security-header results. It also includes the structured outputs in its report. Only direct dependencies are passed automatically; include every required upstream step in the report step's `depends_on` list when its output is needed.
+
 ## Executor registration
 
 The Execution Engine intentionally does not guess which executor belongs to
@@ -151,6 +157,8 @@ it after reviewing the copied scope. Completed, pending, queued, and running
 tasks cannot be retried through this endpoint. The original task and its
 execution history remain unchanged.
 
+Tasks materialized from an orchestration run are identified by the persisted run-to-task mapping and are not eligible for the generic retry endpoint. This check does not trust caller-controlled task input metadata. Create a new run from the prepared session so dependencies, result handoff, and step mappings are rebuilt consistently.
+
 
 Orchestration step failure messages are sanitized and limited to 2,000
 characters before persistence and when read back, matching task and execution
@@ -198,6 +206,14 @@ the action-derived requirement. If no idle agent with a registered executor
 supports every required capability, dispatch fails closed. It does not fall
 back to an unrelated agent. The web security headers action is intentionally
 separate from the broader web application audit action.
+
+The built-in Configuration Audit agent evaluates a static configuration
+snapshot supplied under the step's `input.settings` object. It does not
+inspect the host or retrieve configuration itself. The Report Generation
+agent can combine its findings with findings and structured outputs from
+direct dependency steps. `network_audit` and `web_application_audit` remain
+schema-supported actions without built-in production executors; they fail
+closed unless a compatible executor is explicitly registered.
 
 ## Execution Engine deployment constraint
 

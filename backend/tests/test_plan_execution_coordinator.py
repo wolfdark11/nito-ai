@@ -115,6 +115,7 @@ async def test_coordinator_dispatches_steps_in_dependency_order(coordinator_cont
     assert second_task.input["dependency_results"]["inventory"]["result"] == {
         "success": True,
         "summary": "Completed by test executor",
+        "output": {},
     }
 
 

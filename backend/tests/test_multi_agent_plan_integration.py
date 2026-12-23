@@ -141,3 +141,123 @@ async def test_approved_two_agent_plan_executes_in_dependency_order():
         await engine.stop()
         executor_registry.unregister(inventory_agent_id)
         executor_registry.unregister(headers_agent_id)
+
+
+
+@pytest.mark.anyio
+async def test_configuration_and_headers_findings_reach_final_report():
+    from app.agents.configuration_audit import register_configuration_audit
+    from app.agents.registry import Agent
+    from app.agents.report_generation import register_report_generation
+
+    suffix = uuid4().hex
+    headers_agent_id = f"nito-integration-headers-{suffix}"
+    engine = ExecutionEngine(max_workers=1)
+
+    async def headers_executor(agent, task):
+        return {
+            "success": True,
+            "summary": "HTTPS security-header review completed",
+            "output": {
+                "target": task.input["parameters"]["target"],
+                "missing_security_headers": ["content-security-policy"],
+            },
+        }
+
+    register_configuration_audit(registry, engine)
+    register_report_generation(registry, engine)
+    registry.register(
+        Agent(
+            id=headers_agent_id,
+            name="Integration Web Security Headers",
+            capabilities=["web_security_headers"],
+        )
+    )
+    engine.register_executor(headers_agent_id, headers_executor)
+
+    plan = ExecutionPlan.model_validate(
+        {
+            "goal": "Aggregate configuration and HTTPS header findings",
+            "authorized_scope": "example.com test fixture only",
+            "authorization_confirmed": True,
+            "steps": [
+                {
+                    "id": "configuration",
+                    "title": "Review supplied configuration snapshot",
+                    "action": "configuration_audit",
+                    "input": {
+                        "target": "example.com",
+                        "settings": {"debug_mode": True},
+                    },
+                },
+                {
+                    "id": "headers",
+                    "title": "Review HTTPS security headers",
+                    "action": "web_security_headers",
+                    "agent_id": headers_agent_id,
+                    "depends_on": ["configuration"],
+                    "input": {"target": "example.com"},
+                },
+                {
+                    "id": "report",
+                    "title": "Generate combined security report",
+                    "action": "report_generation",
+                    "depends_on": ["configuration", "headers"],
+                    "input": {
+                        "target": "example.com",
+                        "findings": [],
+                    },
+                },
+            ],
+        }
+    )
+
+    plan_store = PlanStore()
+    session_store = PlanSessionStore()
+    scheduler = OrchestrationScheduler()
+    materializer = PlanTaskMaterializer()
+
+    try:
+        plan_store.create(plan)
+        plan_store.approve(
+            plan.plan_id,
+            approved_by="integration-test-operator",
+            approval_note="Authorized read-only integration fixture",
+        )
+        session = session_store.create(plan.plan_id)
+        run = scheduler.create_run(session.session_id)
+        materializer.materialize(run.run_id)
+
+        orchestrator = AgentOrchestrator(
+            agent_registry=registry,
+            executors=executor_registry,
+            tasks=task_manager,
+            engine=engine,
+        )
+        coordinator = PlanExecutionCoordinator(
+            scheduler=scheduler,
+            materializer=materializer,
+            tasks=task_manager,
+            agent_orchestrator=orchestrator,
+        )
+
+        await engine.start()
+        for _ in range(3):
+            progress = await coordinator.advance(run.run_id)
+            assert progress.action == "dispatched"
+            await asyncio.wait_for(engine.queue.join(), timeout=5)
+
+        final = await coordinator.advance(run.run_id)
+        assert final.action == "completed"
+        assert final.run.status == "completed"
+
+        report_task_id = materializer.get_task_id(run.run_id, "report")
+        report_task = task_manager.get_task(report_task_id)
+        assert report_task.status == "completed"
+        assert report_task.result["output"]["finding_count"] == 2
+        report_markdown = report_task.result["output"]["report_markdown"]
+        assert "Debug mode is enabled" in report_markdown
+        assert "Missing security header: content-security-policy" in report_markdown
+    finally:
+        await engine.stop()
+        executor_registry.unregister(headers_agent_id)
