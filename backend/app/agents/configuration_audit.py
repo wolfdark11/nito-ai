@@ -166,6 +166,9 @@ async def execute_configuration_audit(agent: Agent, task: Task) -> dict:
             "unassessed_settings": sorted(
                 set(audit_input.settings) - set(RULE_SEVERITIES)
             ),
+            "not_provided_settings": sorted(
+                set(RULE_SEVERITIES) - set(audit_input.settings)
+            ),
             "finding_count": len(findings),
             "severity_counts": {
                 severity: counts.get(severity, 0)
