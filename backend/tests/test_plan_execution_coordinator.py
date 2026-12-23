@@ -36,9 +36,11 @@ class CompletingOrchestrator:
     def __init__(self, tasks):
         self.tasks = tasks
         self.dispatched = []
+        self.dispatched_tasks = []
 
     async def dispatch_existing_task(self, task_id):
         self.dispatched.append(task_id)
+        self.dispatched_tasks.append(self.tasks.get_task(task_id))
         self.tasks.update_status(task_id, "queued")
         self.tasks.update_status(task_id, "running")
         return self.tasks.update_status(
@@ -109,6 +111,11 @@ async def test_coordinator_dispatches_steps_in_dependency_order(coordinator_cont
     assert final.action == "completed"
     assert final.run.status == "completed"
     assert len(fake_orchestrator.dispatched) == 2
+    second_task = fake_orchestrator.dispatched_tasks[1]
+    assert second_task.input["dependency_results"]["inventory"]["result"] == {
+        "success": True,
+        "summary": "Completed by test executor",
+    }
 
 
 @pytest.mark.anyio
