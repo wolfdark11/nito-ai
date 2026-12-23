@@ -31,6 +31,8 @@ Open http://127.0.0.1:5173. Set VITE_API_BASE_URL in .env if needed.
 
 ## Build
 
+The production build runs strict TypeScript checking (`tsc --noEmit`) before creating the Vite bundle.
+
 ```powershell
 npm run build
 ```
