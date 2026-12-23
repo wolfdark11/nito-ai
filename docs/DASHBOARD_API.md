@@ -81,7 +81,7 @@ available. The endpoint supports `limit` from 1 to 100 and `offset` from 0 to
 
 ## Read-only web console
 
-The initial React dashboard consumes authenticated GET endpoints for operational data, plus the public `/health` and `/openapi.json` endpoints for connectivity and version metadata:
+The initial React dashboard consumes authenticated GET endpoints for operational data, plus the public `/health`, `/ready`, and `/openapi.json` endpoints for liveness, dependency readiness, and version metadata. The header reports the API as ready only when `/health` and `/openapi.json` succeed and `/ready` returns success; a reachable but unready backend is distinguished from an unreachable API:
 
 - `GET /dashboard/summary`, `/dashboard/tasks`, `/dashboard/plans`, `/dashboard/runs`, `/dashboard/recent-activity`, and `/dashboard/agent-performance`.
 - `GET /api/agents/` for agent metadata.
