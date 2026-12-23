@@ -243,6 +243,27 @@ async def _generate_ai_synthesis(
 
 
 
+def _deduplicate_findings(findings: list[ReportFinding]) -> list[ReportFinding]:
+    unique = []
+    seen = set()
+    for finding in findings:
+        fingerprint = tuple(
+            " ".join(value.casefold().split())
+            for value in (
+                finding.title,
+                finding.severity,
+                finding.description,
+                finding.evidence,
+                finding.recommendation,
+            )
+        )
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        unique.append(finding)
+    return unique
+
+
 def _markdown_text(value: str) -> str:
     """Keep supplied finding text from changing the report's Markdown structure."""
     return (
@@ -280,6 +301,9 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
     findings.extend(
         _dependency_findings(report_input.dependency_results, report_input.target)
     )
+    finding_count_before_deduplication = len(findings)
+    findings = _deduplicate_findings(findings)
+    duplicate_findings_omitted = finding_count_before_deduplication - len(findings)
     counts = Counter(item.severity for item in findings)
     ai_synthesis = None
     ai_synthesis_status = {"status": "not_requested"}
@@ -294,6 +318,7 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
         "",
         f"**Target:** {_markdown_text(report_input.target)}",
         f"**Findings:** {len(findings)}",
+        f"**Duplicate findings omitted:** {duplicate_findings_omitted}",
         "",
         "## Severity Summary",
         "",
@@ -388,6 +413,7 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
             "report_type": "security_assessment",
             "target": report_input.target,
             "finding_count": len(findings),
+            "duplicate_findings_omitted": duplicate_findings_omitted,
             "severity_counts": {key: counts.get(key, 0) for key in SEVERITIES},
             "report_markdown": report,
             "ai_synthesis_status": ai_synthesis_status["status"],
