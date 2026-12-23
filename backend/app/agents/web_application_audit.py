@@ -1,11 +1,12 @@
+import asyncio
 import re
 from http.cookies import CookieError, SimpleCookie
 
 from app.agents.registry import Agent
 from app.core.scope import configured_scope_domains
+from urllib.parse import urlsplit
 from app.models.task import Task
 from app.agents.web_security_headers import (
-    AGENT_ID as HEADERS_AGENT_ID,
     SECURITY_HEADERS,
     _inspect_https_target,
     _normalize_target,
@@ -184,7 +185,7 @@ async def execute_web_application_audit(agent: Agent, task: Task) -> dict:
     target_url, request_path = _normalize_target(
         parameters.get("target"), allowed_domains
     )
-    result = await __import__("asyncio").to_thread(
+    result = await asyncio.to_thread(
         _inspect_https_target,
         target_url,
         request_path,
@@ -192,7 +193,7 @@ async def execute_web_application_audit(agent: Agent, task: Task) -> dict:
         include_application_headers=True,
     )
     findings, cookie_count = _analyze_response(result)
-    target = target_url.split("://", 1)[1].split("/", 1)[0]
+    target = urlsplit(target_url).hostname
     safe_headers = {
         key: value
         for key, value in result.get("headers", {}).items()
