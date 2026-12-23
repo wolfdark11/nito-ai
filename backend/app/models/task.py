@@ -28,6 +28,15 @@ class TaskCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_input_payload(self):
+        if "dependency_results" in self.input:
+            raise ValueError(
+                "dependency_results is reserved for trusted orchestration handoff"
+            )
+        parameters = self.input.get("parameters")
+        if isinstance(parameters, dict) and "dependency_results" in parameters:
+            raise ValueError(
+                "dependency_results cannot be supplied in task parameters"
+            )
         validate_json_payload(self.input, label="Task input")
         return self
 
