@@ -28,9 +28,11 @@ async def test_cloud_requests_are_redacted_before_provider_transport(monkeypatch
     gateway = AIProviderGateway({"openai": config})
     request = AIRequest(
         task_type="planning",
-        messages=[ChatMessage(role="user", content=(\n            "Review api_key=private-value, secret=secret-value, "
+        messages=[ChatMessage(role="user", content=(
+            "Review api_key=private-value, secret=secret-value, "
             "NITO_APPROVAL_KEY=operator-secret, client_secret=client-value, "
-            "password=pass-value and Bearer abc.def.token"\n        ))],
+            "password=pass-value and Bearer abc.def.token"
+        ))],
         allow_cloud=True,
     )
 
