@@ -212,8 +212,11 @@ def test_response_analysis_reports_bounded_cookie_inspection():
 
 
 def test_csp_nonce_or_hash_suppresses_unsafe_inline_warning():
+    import base64
+
+    nonce = base64.urlsafe_b64encode(b"0123456789abcdef").decode().rstrip("=")
     findings = audit._analyze_csp(
-        "default-src *; script-src 'self' 'unsafe-inline' 'nonce-test-value'"
+        f"default-src *; script-src 'self' 'unsafe-inline' 'nonce-{nonce}'"
     )
 
     assert findings == []
@@ -287,7 +290,7 @@ def test_invalid_csp_nonce_or_hash_does_not_suppress_unsafe_inline_warning(sourc
 def test_csp_nonce_and_hash_sources_require_valid_base64_and_digest_lengths():
     import base64
 
-    valid_nonce = base64.urlsafe_b64encode(b"nonce-bytes").decode().rstrip("=")
+    valid_nonce = base64.urlsafe_b64encode(b"0123456789abcdef").decode().rstrip("=")
     valid_sha256 = base64.b64encode(b"x" * 32).decode()
     assert audit._is_valid_csp_nonce_or_hash_source(f"'nonce-{valid_nonce}'")
     assert audit._is_valid_csp_nonce_or_hash_source(f"'sha256-{valid_sha256}'")
@@ -307,3 +310,17 @@ def test_csp_nonce_and_hash_source_prefixes_are_case_sensitive():
         assert [item["title"] for item in findings] == [
             "Content Security Policy permits inline scripts"
         ]
+
+
+
+def test_short_csp_nonce_does_not_suppress_unsafe_inline_warning():
+    import base64
+
+    nonce = base64.urlsafe_b64encode(b"short").decode().rstrip("=")
+    findings = audit._analyze_csp(
+        f"script-src 'unsafe-inline' 'nonce-{nonce}'"
+    )
+
+    assert [item["title"] for item in findings] == [
+        "Content Security Policy permits inline scripts"
+    ]
