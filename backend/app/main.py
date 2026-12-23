@@ -4,7 +4,10 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 
 from app.agents.asset_inventory import register_asset_inventory
+from app.agents.configuration_audit import register_configuration_audit
 from app.agents.web_security_headers import register_web_security_headers
+from app.agents.web_application_audit import register_web_application_audit
+from app.agents.report_generation import register_report_generation
 from app.agents.registry import registry
 
 from app.api.agents import router as agents_router
@@ -27,7 +30,10 @@ async def lifespan(app: FastAPI):
     test_executor_agent_ids = register_configured_test_executors()
     try:
         register_asset_inventory(registry, execution_engine)
+        register_configuration_audit(registry, execution_engine)
         register_web_security_headers(registry, execution_engine)
+        register_web_application_audit(registry, execution_engine)
+        register_report_generation(registry, execution_engine)
         await execution_engine.start()
         yield
     finally:
