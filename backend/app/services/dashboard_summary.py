@@ -84,55 +84,61 @@ class DashboardSummaryService:
             raise ValueError("Dashboard run offset must be between 0 and 10000")
 
         with database.connect() as conn:
-            run_rows = conn.execute(
+            rows = conn.execute(
                 """
-                SELECT run_id, session_id, status, created_at, updated_at
-                FROM orchestration_session_runs
-                ORDER BY created_at DESC, run_id DESC
-                LIMIT ? OFFSET ?
+                SELECT
+                    r.run_id, r.session_id, r.status, r.created_at, r.updated_at,
+                    s.step_id, s.position, s.depends_on_json, s.status AS step_status,
+                    m.task_id
+                FROM orchestration_session_runs AS r
+                LEFT JOIN orchestration_session_run_steps AS s
+                    ON s.run_id = r.run_id
+                LEFT JOIN orchestration_step_tasks AS m
+                    ON m.run_id = s.run_id AND m.step_id = s.step_id
+                WHERE r.run_id IN (
+                    SELECT run_id
+                    FROM orchestration_session_runs
+                    ORDER BY created_at DESC, run_id DESC
+                    LIMIT ? OFFSET ?
+                )
+                ORDER BY r.created_at DESC, r.run_id DESC, s.position
                 """,
                 (limit, offset),
             ).fetchall()
 
-            items = []
-            for run in run_rows:
-                step_rows = conn.execute(
-                    """
-                    SELECT
-                        s.step_id, s.position, s.depends_on_json, s.status,
-                        m.task_id
-                    FROM orchestration_session_run_steps AS s
-                    LEFT JOIN orchestration_step_tasks AS m
-                        ON m.run_id = s.run_id AND m.step_id = s.step_id
-                    WHERE s.run_id = ?
-                    ORDER BY s.position
-                    """,
-                    (run["run_id"],),
-                ).fetchall()
-                steps = [
+        grouped = {}
+        for row in rows:
+            run_id = row["run_id"]
+            if run_id not in grouped:
+                grouped[run_id] = {
+                    "run_id": run_id,
+                    "session_id": row["session_id"],
+                    "status": row["status"],
+                    "created_at": datetime.fromisoformat(row["created_at"]),
+                    "updated_at": datetime.fromisoformat(row["updated_at"]),
+                    "steps": [],
+                }
+
+            if row["step_id"] is not None:
+                grouped[run_id]["steps"].append(
                     DashboardRunStep(
                         step_id=row["step_id"],
                         position=row["position"],
                         task_id=row["task_id"],
                         depends_on=json.loads(row["depends_on_json"]),
-                        status=row["status"],
-                    )
-                    for row in step_rows
-                ]
-                items.append(
-                    DashboardRunItem(
-                        run_id=run["run_id"],
-                        session_id=run["session_id"],
-                        status=run["status"],
-                        created_at=datetime.fromisoformat(run["created_at"]),
-                        updated_at=datetime.fromisoformat(run["updated_at"]),
-                        steps=steps,
-                        ready_step_ids=[
-                            step.step_id for step in steps if step.status == "ready"
-                        ],
+                        status=row["step_status"],
                     )
                 )
-        return items
+
+        return [
+            DashboardRunItem(
+                **run,
+                ready_step_ids=[
+                    step.step_id for step in run["steps"] if step.status == "ready"
+                ],
+            )
+            for run in grouped.values()
+        ]
 
     def get_plans(
         self,
