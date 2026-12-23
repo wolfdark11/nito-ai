@@ -115,7 +115,7 @@ class AIProviderGateway:
                 # output ceiling as well as the prompt before any billable request.
                 input_tokens = max(
                     1,
-                    (sum(len(item.content) for item in request.messages) + 2) // 3,
+                    sum(len(item.content.encode("utf-8")) for item in request.messages),
                 )
                 estimate = self.usage.estimate_cost(
                     route.provider, route.model, input_tokens, request.max_tokens
