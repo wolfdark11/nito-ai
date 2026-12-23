@@ -1,8 +1,8 @@
 # Report Generation Agent
 
-The built-in Report Generation agent creates a deterministic Markdown
-assessment. It does not call an AI provider, access target systems, or perform
-network activity.
+The built-in Report Generation agent always creates a deterministic Markdown
+assessment. It can optionally add an AI-assisted draft synthesis through the
+provider gateway. It never accesses target systems or performs network activity.
 
 ## Plan step input
 
@@ -11,6 +11,8 @@ A `report_generation` step supplies:
 ```json
 {
   "target": "staging.example.test",
+  "ai_assist": false,
+  "allow_cloud": false,
   "findings": [
     {
       "title": "Example finding",
@@ -60,3 +62,30 @@ against the shared `ExecutionResult` contract and only the `success`,
 - The final executor result remains subject to the 256 KiB result limit.
 - A generated report summarizes supplied and prerequisite-agent data; it is
   not an independent verification or compliance certification.
+
+
+## Optional AI-assisted synthesis
+
+AI synthesis is disabled unless the backend operator explicitly sets
+`NITO_AI_REPORTING_ENABLED=true`. The plan step must also set
+`ai_assist: true`. If the feature is disabled, no provider is configured, or
+the provider returns an invalid response, the deterministic report is still
+generated and its `ai_synthesis_status` records the outcome.
+
+The prompt contains at most 30 findings and includes only each finding's
+index, title, severity, description, and recommendation. Descriptions and
+recommendations are truncated to 350 characters. The target, evidence fields,
+raw dependency outputs, and cookie data are not sent to the model. Common
+credential patterns are redacted before every provider call, including local
+providers.
+
+Cloud use requires both `allow_cloud: true` in the approved report step and
+server-side `NITO_AI_CLOUD_ENABLED=true`. Otherwise the gateway will only
+use an eligible local provider. Cloud requests also pass through the gateway's
+credential redaction.
+
+The model must return a bounded JSON summary and a list of 1-based finding
+indexes. The response is validated; invalid or unavailable AI output is
+discarded without failing the deterministic report. The generated synthesis
+is clearly labeled as an AI draft and does not change deterministic finding
+severities. An operator must verify it against the findings.
