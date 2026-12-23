@@ -45,6 +45,9 @@ The agent:
   agent into medium-severity findings.
 - Includes each direct dependency's summary and structured output in a
   separate report section.
+- Collapses identical findings from caller input and multiple dependencies
+  using a case-insensitive, whitespace-normalized fingerprint. The report
+  exposes the number of duplicate findings omitted.
 
 If a dependency output includes a `target`, it must match the report target (case-insensitive, ignoring a trailing DNS dot). Mismatched-target data is rejected rather than mixed into the report.
 
