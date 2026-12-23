@@ -3,6 +3,7 @@ from collections import Counter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.agents.registry import Agent
+from app.core.scope import normalize_domain
 from app.models.task import Task
 
 
@@ -34,7 +35,7 @@ class ConfigurationAuditInput(BaseModel):
     def validate_target(cls, value):
         if not value.strip():
             raise ValueError("Target must not be blank")
-        return value.strip()
+        return normalize_domain(value)
 
     @field_validator("settings")
     @classmethod
