@@ -230,3 +230,13 @@ async def test_remote_ollama_cloud_request_redacts_sensitive_content(monkeypatch
     assert "private-secret-value" not in captured["request"].messages[0].content
     assert "[REDACTED]" in captured["request"].messages[0].content
 
+
+
+
+def test_redaction_removes_quoted_credentials_with_whitespace():
+    value = 'password: "a long private password" client_secret: \'another secret value\''
+    result = redact_sensitive_text(value)
+
+    assert "a long private password" not in result
+    assert "another secret value" not in result
+    assert result.count("[REDACTED]") == 2
