@@ -10,7 +10,7 @@ from app.ai.schemas import AIRequest, ChatMessage, TokenUsage
 
 
 def test_redaction_handles_escaped_quotes_in_json_secret_values():
-    secret = 'prefix \\"quoted\\" suffix'
+    secret = r'prefix \"quoted\" suffix'
     payload = json.dumps({"secret": secret})
 
     redacted = redact_sensitive_text(payload)
