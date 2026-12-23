@@ -326,6 +326,27 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
                 ]
             )
 
+    if ai_synthesis is not None:
+        lines.extend(
+            [
+                "",
+                "## AI-Assisted Synthesis",
+                "",
+                "_AI-generated draft. Verify every statement against the findings above; this section does not alter deterministic severities._",
+                "",
+                _markdown_text(ai_synthesis.executive_summary),
+                "",
+            ]
+        )
+        if ai_synthesis.priority_order:
+            lines.extend(["### Suggested Review Order", ""])
+            for index in ai_synthesis.priority_order:
+                finding = findings[index - 1]
+                lines.append(
+                    f"- Finding {index}: {_markdown_text(finding.title)}"
+                )
+            lines.append("")
+
     report = "\n".join(lines).strip() + "\n"
     return {
         "success": True,
