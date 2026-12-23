@@ -28,7 +28,9 @@ async def test_cloud_requests_are_redacted_before_provider_transport(monkeypatch
     gateway = AIProviderGateway({"openai": config})
     request = AIRequest(
         task_type="planning",
-        messages=[ChatMessage(role="user", content="Review this api_key=private-value and Bearer abc.def.token")],
+        messages=[ChatMessage(role="user", content=(\n            "Review api_key=private-value, secret=secret-value, "
+            "NITO_APPROVAL_KEY=operator-secret, client_secret=client-value, "
+            "password=pass-value and Bearer abc.def.token"\n        ))],
         allow_cloud=True,
     )
 
@@ -36,6 +38,8 @@ async def test_cloud_requests_are_redacted_before_provider_transport(monkeypatch
 
     assert "private-value" not in captured["content"]
     assert "abc.def.token" not in captured["content"]
+    for secret in ("secret-value", "operator-secret", "client-value", "pass-value"):
+        assert secret not in captured["content"]
 
 
 @pytest.mark.anyio
