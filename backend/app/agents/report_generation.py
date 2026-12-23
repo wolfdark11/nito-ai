@@ -52,7 +52,7 @@ class DependencyResult(BaseModel):
 class ReportInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    target: str = Field(min_length=1, max_length=253)
+    target: str = Field(min_length=1, max_length=512)
     findings: list[ReportFinding] = Field(max_length=100)
     dependency_results: dict[str, DependencyResult] = Field(default_factory=dict)
     ai_assist: bool = False
