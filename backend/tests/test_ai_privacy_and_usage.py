@@ -1,9 +1,24 @@
+import json
+
 import pytest
 
 from app.ai.config import ProviderConfig
+from app.ai.privacy import redact_sensitive_text
 from app.ai.providers import ProviderResult
 from app.ai.router import AIProviderGateway
 from app.ai.schemas import AIRequest, ChatMessage, TokenUsage
+
+
+def test_redaction_handles_escaped_quotes_in_json_secret_values():
+    secret = 'prefix \\"quoted\\" suffix'
+    payload = json.dumps({"secret": secret})
+
+    redacted = redact_sensitive_text(payload)
+
+    assert secret not in redacted
+    assert "prefix" not in redacted
+    assert "suffix" not in redacted
+    assert "[REDACTED]" in redacted
 
 
 @pytest.mark.anyio
@@ -74,3 +89,4 @@ async def test_usage_tracker_estimates_cost_only_with_configured_rates(monkeypat
 
     assert response.estimated_cost_usd == pytest.approx(4.0)
     assert gateway.usage.snapshot()["openai:test-model"]["requests"] == 1
+))
