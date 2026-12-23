@@ -18,8 +18,10 @@ or compliance certification.
   authentication credentials, and follows at most three additional in-scope
   HTTPS redirects.
 - The response body is never read.
-- At most 20 Set-Cookie headers are inspected. Cookie values and names are
-  never included in the persisted result.
+- At most 20 Set-Cookie headers are inspected, with each value bounded to
+  2,048 characters. Selected response header values are bounded to 1,024
+  characters. Any count or value truncation is reported as an informational
+  finding. Cookie values and names are never included in the persisted result.
 
 Task input cannot supply or expand the server-side domain allowlist.
 
