@@ -816,3 +816,20 @@ def test_report_target_rejects_non_https_urls_ports_and_paths():
 def test_report_target_accepts_https_origin_with_standard_port():
     assert report_agent._normalized_target("https://example.test:443/") == "example.test"
     assert report_agent._normalized_target("example.test") == "example.test"
+
+
+def test_report_target_rejects_malformed_and_ip_literal_hosts():
+    for target in (
+        "example..test",
+        "example.test..",
+        "999.999.999.999",
+        "127.1",
+        "[::1]",
+        "https://example.test?",
+        "https://example.test#",
+    ):
+        with pytest.raises(ValidationError):
+            report_agent.ReportInput.model_validate(
+                {"target": target, "findings": []}
+            )
+
