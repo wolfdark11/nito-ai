@@ -2,10 +2,14 @@ from datetime import datetime, timezone
 
 from app.core.database import database
 from app.core.execution_engine import execution_engine
+from app.services.plan_store import plan_store
+
 from app.models.dashboard import (
     AgentPerformanceItem,
     DashboardTaskItem,
     DashboardSummary,
+    DashboardPlanItem,
+    DashboardPlanStep,
     ExecutionEngineRuntime,
     RecentActivityItem,
 )
@@ -63,6 +67,41 @@ class DashboardSummaryService:
                 max_workers=execution_engine.max_workers,
             ),
         )
+
+    def get_plans(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[DashboardPlanItem]:
+        """Return plan structure without forwarding step input payloads."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Dashboard plan limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Dashboard plan offset must be between 0 and 10000")
+
+        stored_plans = plan_store.list(limit=limit, offset=offset)
+        return [
+            DashboardPlanItem(
+                plan_id=stored.plan.plan_id,
+                goal=stored.plan.goal,
+                authorized_scope=stored.plan.authorized_scope,
+                status=stored.status,
+                created_at=stored.created_at,
+                steps=[
+                    DashboardPlanStep(
+                        id=step.id,
+                        title=step.title,
+                        action=step.action,
+                        depends_on=step.depends_on,
+                    )
+                    for step in stored.plan.steps
+                ],
+                requires_human_approval=stored.requires_human_approval,
+                executable=False,
+            )
+            for stored in stored_plans
+        ]
 
     def get_tasks(
         self,
