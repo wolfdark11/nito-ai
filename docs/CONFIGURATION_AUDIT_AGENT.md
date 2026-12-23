@@ -8,7 +8,8 @@ source and reviewing its accuracy.
 ## Plan step input
 
 The step action is `configuration_audit`. Its `input` is materialized under
-the task's `parameters` field:
+the task's `parameters` field. `target` must be a fully qualified domain name;
+case, IDNA form, and a trailing DNS dot are normalized before it is returned:
 
 ```json
 {
