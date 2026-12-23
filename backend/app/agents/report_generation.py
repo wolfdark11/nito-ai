@@ -336,6 +336,14 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
                 "",
                 "_AI-generated draft. Verify every statement against the findings above; this section does not alter deterministic severities._",
                 "",
+                *(
+                    [
+                        "_AI synthesis considered only the first 30 findings; remaining findings were not included in model analysis._",
+                        "",
+                    ]
+                    if ai_synthesis_status["status"] == "generated_with_truncation"
+                    else []
+                ),
                 _markdown_text(ai_synthesis.executive_summary),
                 "",
             ]
