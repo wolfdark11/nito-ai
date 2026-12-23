@@ -60,7 +60,12 @@ def _analyze_csp(value: str) -> list[dict]:
                 "Remove unsafe-eval and use safer application patterns.",
             )
         )
-    if "'unsafe-inline'" in script_sources:
+    has_nonce_or_hash = any(
+        source.startswith("'nonce-")
+        or re.fullmatch(r"'sha(?:256|384|512)-[^']+'", source)
+        for source in script_sources
+    )
+    if "'unsafe-inline'" in script_sources and not has_nonce_or_hash:
         findings.append(
             _finding(
                 "Content Security Policy permits inline scripts",
