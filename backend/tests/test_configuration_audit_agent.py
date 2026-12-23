@@ -150,3 +150,45 @@ async def test_configuration_audit_flags_scalar_values_with_wrong_types():
 
     assert result["output"]["finding_count"] == 1
     assert "invalid value type" in result["output"]["findings"][0]["title"]
+
+
+
+@pytest.mark.anyio
+async def test_report_agent_aggregates_configuration_audit_findings():
+    from app.agents.report_generation import execute_report_generation
+
+    config_task = Task(
+        title="Audit configuration",
+        input={
+            "parameters": {
+                "target": "staging.example.test",
+                "settings": {"debug_mode": True},
+            }
+        },
+    )
+    config_result = await execute_configuration_audit(
+        Agent(id=AGENT_ID, name="Configuration Auditor"), config_task
+    )
+    report_task = Task(
+        title="Summarize configuration findings",
+        input={
+            "parameters": {
+                "target": "staging.example.test",
+                "findings": [],
+            },
+            "dependency_results": {
+                "configuration": {
+                    "task_id": "configuration-task",
+                    "agent_id": AGENT_ID,
+                    "result": config_result,
+                }
+            },
+        },
+    )
+
+    report = await execute_report_generation(
+        Agent(id="nito-report-test", name="Report Generator"), report_task
+    )
+
+    assert report["output"]["finding_count"] == 1
+    assert "Debug mode is enabled" in report["output"]["report_markdown"]
