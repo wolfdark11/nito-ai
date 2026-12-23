@@ -41,7 +41,7 @@ Set provider credentials and current model identifiers only in the backend proce
 
 Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback.
 
-Cloud calls require both server-side `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`. Cloud-bound message text is passed through credential redaction. Local Ollama requests do not require cloud consent. Cloud use remains opt-in; a configured API key alone does not enable it.
+Cloud calls require both server-side `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`. Before transport, cloud-bound message text is scrubbed for common API keys, access/refresh tokens, passwords, generic `secret` and client-secret fields, the NITO operator approval key, Bearer tokens, and PEM private-key blocks. Quoted JSON/YAML-style values, including values containing spaces, are redacted as a whole. This is a best-effort safety filter, not a data-loss-prevention guarantee; operators must still avoid sending secrets or sensitive target data to cloud providers. Local Ollama requests do not require cloud consent. Cloud use remains opt-in; a configured API key alone does not enable it.
 
 ## API
 
