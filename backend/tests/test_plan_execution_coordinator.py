@@ -192,3 +192,27 @@ def test_pending_task_dependency_enrichment_is_idempotent(coordinator_context):
             task_id,
             {"dependency_results": {"inventory": {"result": {"success": False}}}},
         )
+
+
+
+def test_pending_task_enrichment_rejects_queued_tasks(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    task_id = materializer.get_task_id(run.run_id, "configuration")
+    tasks.update_status(task_id, "queued")
+
+    with pytest.raises(ValueError, match="Only pending tasks"):
+        tasks.update_pending_input(
+            task_id,
+            {"dependency_results": {"inventory": {"result": {}}}},
+        )
+
+
+def test_pending_task_enrichment_enforces_payload_limits(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    task_id = materializer.get_task_id(run.run_id, "configuration")
+
+    with pytest.raises(ValueError, match="cannot exceed"):
+        tasks.update_pending_input(
+            task_id,
+            {"dependency_results": {"inventory": {"output": "x" * 70000}}},
+        )
