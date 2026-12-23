@@ -76,6 +76,32 @@ class DashboardPlanItem(BaseModel):
     executable: Literal[False] = False
 
 
+class DashboardRunStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    step_id: str
+    position: int
+    task_id: str | None = None
+    depends_on: list[str]
+    status: Literal[
+        "ready", "blocked", "running", "completed", "failed", "skipped"
+    ]
+
+
+class DashboardRunItem(BaseModel):
+    """Run progress without persisted error details."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    run_id: str
+    session_id: str
+    status: Literal["ready", "running", "completed", "failed"]
+    created_at: datetime
+    updated_at: datetime
+    steps: list[DashboardRunStep]
+    ready_step_ids: list[str]
+
+
 class AgentPerformanceItem(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
