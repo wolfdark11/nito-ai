@@ -403,7 +403,7 @@ def test_https_inspector_collects_bounded_application_metadata_without_reading_b
     monkeypatch,
 ):
     cookies = [
-        ( "Set-Cookie", f"cookie{index}=private-value-{index}; Secure; HttpOnly" )
+        ("Set-Cookie", f"cookie{index}=private-value-{index}; Secure; HttpOnly")
         for index in range(21)
     ]
     response = FakeResponse(
@@ -432,4 +432,26 @@ def test_https_inspector_collects_bounded_application_metadata_without_reading_b
     assert result["headers"]["x-powered-by"] == "private-framework-version"
     assert len(result["set_cookie_headers"]) == 20
     assert result["cookie_headers_truncated"] is True
+    assert result["cookie_values_truncated"] is False
     assert response.closed is True
+
+
+
+def test_https_inspector_marks_truncated_cookie_values(monkeypatch):
+    response = FakeResponse(
+        200,
+        headers=[
+            ("Set-Cookie", "session=" + ("x" * 3000) + "; Secure; HttpOnly")
+        ],
+    )
+    reset_fake_connection(monkeypatch, [response])
+
+    result = agent._inspect_https_target(
+        "https://example.com/",
+        "/",
+        {"example.com"},
+        include_application_headers=True,
+    )
+
+    assert result["cookie_values_truncated"] is True
+    assert len(result["set_cookie_headers"][0]) == 2048
