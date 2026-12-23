@@ -2,7 +2,6 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 
 from app.agents.asset_inventory import register_asset_inventory
 from app.agents.web_security_headers import register_web_security_headers
@@ -11,7 +10,7 @@ from app.agents.registry import registry
 from app.api.agents import router as agents_router
 from app.api.ai import router as ai_router
 from app.core.approval_auth import operator_auth_is_configured
-from app.core.cors import get_cors_origins
+from app.core.cors import configure_dashboard_cors
 from app.api.dashboard import router as dashboard_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
@@ -45,16 +44,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-cors_origins = get_cors_origins()
-if cors_origins:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=cors_origins,
-        allow_credentials=False,
-        allow_methods=["GET"],
-        allow_headers=["X-Nito-Approval-Key"],
-        max_age=600,
-    )
+configure_dashboard_cors(app)
 
 
 app.include_router(agents_router)
