@@ -231,3 +231,32 @@ def test_response_analysis_reports_truncated_header_inspection():
     assert len(findings) == 1
     assert findings[0]["severity"] == "info"
     assert "inspection was truncated" in findings[0]["title"]
+
+
+def test_csp_script_src_elem_overrides_script_src_for_script_elements():
+    findings = audit._analyze_csp(
+        "default-src 'self'; script-src 'self'; script-src-elem *"
+    )
+
+    assert len(findings) == 1
+    assert findings[0]["title"] == (
+        "Content Security Policy allows scripts from any source"
+    )
+
+
+def test_csp_script_src_elem_overrides_inline_script_policy():
+    findings = audit._analyze_csp(
+        "script-src 'unsafe-inline'; script-src-elem 'self'"
+    )
+
+    assert findings == []
+
+
+def test_csp_unsafe_eval_remains_controlled_by_script_src():
+    findings = audit._analyze_csp(
+        "script-src 'unsafe-eval'; script-src-elem 'self'"
+    )
+
+    assert [item["title"] for item in findings] == [
+        "Content Security Policy permits unsafe script evaluation"
+    ]
