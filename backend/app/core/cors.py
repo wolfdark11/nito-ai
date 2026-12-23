@@ -1,6 +1,9 @@
 import os
 from urllib.parse import urlsplit
 
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
 
 def get_cors_origins() -> list[str]:
     """Return a strict allowlist of origins for the read-only web console.
@@ -65,9 +68,9 @@ def get_cors_origins() -> list[str]:
 
     return origins
 
-def configure_dashboard_cors(app) -> None:
+
+def configure_dashboard_cors(app: FastAPI) -> None:
     """Install the read-only dashboard CORS policy when origins are configured."""
-    from fastapi.middleware.cors import CORSMiddleware
 
     origins = get_cors_origins()
     if not origins:
