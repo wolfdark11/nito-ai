@@ -143,7 +143,7 @@ async def test_cloud_spend_budget_counts_prior_usage(monkeypatch):
 
         async def generate(self, request):
             return ProviderResult(
-                "ok", TokenUsage(input_tokens=1000, output_tokens=1000, total_tokens=2000)
+                "ok", TokenUsage(input_tokens=5, output_tokens=5, total_tokens=10)
             )
 
     monkeypatch.setattr("app.ai.router.HTTPProvider", FakeProvider)
