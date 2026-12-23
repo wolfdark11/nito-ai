@@ -388,3 +388,22 @@ async def test_existing_task_dispatch_preserves_trusted_dependency_results():
     assert dispatched.agent_id == AGENT_ID
     assert dispatched.input["dependency_results"] == dependency_results
     assert engine.enqueued == ["report-task"]
+
+
+
+@pytest.mark.anyio
+async def test_report_generation_rejects_blank_target():
+    task = Task(
+        title="Reject blank report target",
+        input={
+            "parameters": {
+                "target": "   ",
+                "findings": [],
+            },
+        },
+    )
+
+    with pytest.raises(ValueError, match="valid findings"):
+        await execute_report_generation(
+            Agent(id=AGENT_ID, name="Report Generator"), task
+        )
