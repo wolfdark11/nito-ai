@@ -32,6 +32,8 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_COMPATIBLE_MODEL` | Compatible provider model |
 | `NITO_AI_DEFAULT_PROVIDER` | Default provider when no task route is set |
 | `NITO_AI_ROUTE_PLANNING` | Planning route, for example `openai:your-model-id` |
+| `NITO_AI_ROUTE_REPORTING` | Optional report-synthesis route, for example `ollama:your-local-model` |
+| `NITO_AI_REPORTING_ENABLED` | Enables optional AI-assisted report synthesis; defaults to false |
 | `NITO_AI_FALLBACKS` | Ordered fallback list, for example `anthropic:your-model-id,ollama:your-local-model` |
 | `NITO_AI_CLOUD_ENABLED` | Server-side cloud permission; defaults to false |
 | `NITO_AI_MAX_OUTPUT_TOKENS` | Global output-token ceiling; defaults to 4096 |
@@ -39,7 +41,7 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_PRICE_PROVIDER_MODEL_INPUT_PER_MILLION` | Optional input price for usage estimation |
 | `NITO_AI_PRICE_PROVIDER_MODEL_OUTPUT_PER_MILLION` | Optional output price for usage estimation |
 
-Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback.
+Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING` or `NITO_AI_ROUTE_REPORTING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback.
 
 Cloud calls require both server-side `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`. Cloud-bound message text is passed through credential redaction. Local Ollama requests do not require cloud consent. Cloud use remains opt-in; a configured API key alone does not enable it.
 
