@@ -1,6 +1,8 @@
 import asyncio
+import ipaddress
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from app.ai.config import ProviderConfig, load_provider_configs
 from app.ai.privacy import redact_sensitive_text
@@ -52,6 +54,18 @@ class AIProviderGateway:
                 seen.add(key)
         return unique[:4]
 
+    @staticmethod
+    def _is_local_ollama(config: ProviderConfig) -> bool:
+        if config.kind != "ollama":
+            return False
+        hostname = urlsplit(config.base_url).hostname
+        if hostname == "localhost":
+            return True
+        try:
+            return hostname is not None and ipaddress.ip_address(hostname).is_loopback
+        except ValueError:
+            return False
+
     async def generate(self, request: AIRequest) -> AIResponse:
         try:
             max_tokens = int(os.getenv("NITO_AI_MAX_OUTPUT_TOKENS", "4096"))
@@ -69,7 +83,7 @@ class AIProviderGateway:
         max_attempts = 1 if is_reporting else 2
         for index, route in enumerate(routes):
             config = self.configs[route.provider]
-            is_local = config.kind == "ollama"
+            is_local = self._is_local_ollama(config)
             if not is_local and not (cloud_enabled and request.allow_cloud):
                 last_error = ProviderError(
                     "Cloud AI requires server-side enablement and explicit request consent"
