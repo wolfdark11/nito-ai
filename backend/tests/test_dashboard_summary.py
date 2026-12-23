@@ -38,6 +38,7 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     task = tasks.create_task(TaskCreate(
         title="Dashboard summary task",
         agent_id="dashboard-agent",
+        input={"authorization_header": "must-not-appear-in-dashboard"},
     ))
     tasks.update_status(task.id, "queued")
 
