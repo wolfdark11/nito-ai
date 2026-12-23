@@ -14,7 +14,7 @@ const title=(s:string)=>s.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase()
 function Pill({value}:{value:string}){return <span className={"pill "+value.toLowerCase().replaceAll("_","-")}><i/>{title(value)}</span>}
 function Panel({name,sub,children}:{name:string;sub?:string;children:ReactNode}){return <section className="panel"><div className="panel-head"><div><h2>{name}</h2>{sub&&<p>{sub}</p>}</div></div>{children}</section>}
 function Empty({text}:{text:string}){return <div className="empty">{text}</div>}
-function Table({headers,rows}:{headers:string[];rows:React.ReactNode[][]}){return rows.length?<div className="table-scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>:<Empty text="No records found."/>}
+function Table({headers,rows}:{headers:string[];rows:ReactNode[][]}){return rows.length?<div className="table-scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>:<Empty text="No records found."/>}
 function Metric({label,value,detail,icon:Icon}:{label:string;value:string|number;detail:string;icon:any}){return <div className="metric"><span className="metric-icon"><Icon size={19}/></span><div><small>{label}</small><strong>{value}</strong><em>{detail}</em></div></div>}
 export default function App(){
  const queryClient=useQueryClient();
