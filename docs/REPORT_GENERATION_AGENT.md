@@ -44,6 +44,8 @@ The agent:
 - Includes each direct dependency's summary and structured output in a
   separate report section.
 
+If a dependency output includes a `target`, it must match the report target (case-insensitive, ignoring a trailing DNS dot). Mismatched-target data is rejected rather than mixed into the report.
+
 Only direct dependencies are included. Add every required source step to the
 report step's `depends_on` list. Upstream execution results are validated
 against the shared `ExecutionResult` contract and only the `success`,
