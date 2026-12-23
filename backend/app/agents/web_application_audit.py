@@ -233,7 +233,7 @@ async def execute_web_application_audit(agent: Agent, task: Task) -> dict:
             "agent_id": AGENT_ID,
             "scope_enforced": True,
             "scope_source": "server_configuration",
-            "network_activity": "one scoped HTTPS GET, redirects bounded to three",
+            "network_activity": "one initial scoped HTTPS GET plus at most three in-scope redirect GETs",
             "response_body_read": False,
             "cookie_values_persisted": False,
         },
