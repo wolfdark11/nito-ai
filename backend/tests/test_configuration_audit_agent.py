@@ -1,0 +1,131 @@
+import pytest
+
+from app.agents.configuration_audit import (
+    AGENT_CAPABILITIES,
+    AGENT_ID,
+    execute_configuration_audit,
+    register_configuration_audit,
+)
+from app.agents.registry import Agent
+from app.models.task import Task
+
+
+@pytest.mark.anyio
+async def test_configuration_audit_reports_known_insecure_settings():
+    task = Task(
+        title="Review application configuration",
+        input={
+            "parameters": {
+                "target": "staging.example.test",
+                "settings": {
+                    "debug_mode": True,
+                    "default_credentials_enabled": True,
+                    "mfa_required": False,
+                    "audit_logging_enabled": True,
+                    "password_min_length": 8,
+                    "tls_min_version": "1.0",
+                    "custom_setting": "unassessed",
+                },
+            }
+        },
+    )
+
+    result = await execute_configuration_audit(
+        Agent(id=AGENT_ID, name="Configuration Auditor"), task
+    )
+    output = result["output"]
+
+    assert result["success"] is True
+    assert output["finding_count"] == 5
+    assert output["severity_counts"]["critical"] == 1
+    assert output["severity_counts"]["high"] == 4
+    assert output["checked_settings"] == [
+        "audit_logging_enabled",
+        "debug_mode",
+        "default_credentials_enabled",
+        "mfa_required",
+        "password_min_length",
+        "tls_min_version",
+    ]
+    assert output["unassessed_settings"] == ["custom_setting"]
+
+
+@pytest.mark.anyio
+async def test_configuration_audit_does_not_flag_secure_known_settings():
+    task = Task(
+        title="Review hardened configuration",
+        input={
+            "parameters": {
+                "target": "staging.example.test",
+                "settings": {
+                    "debug_mode": False,
+                    "default_credentials_enabled": False,
+                    "mfa_required": True,
+                    "audit_logging_enabled": True,
+                    "public_admin_interface": False,
+                    "encryption_at_rest": True,
+                    "password_min_length": 16,
+                    "session_timeout_minutes": 15,
+                    "tls_min_version": "1.3",
+                },
+            }
+        },
+    )
+
+    result = await execute_configuration_audit(
+        Agent(id=AGENT_ID, name="Configuration Auditor"), task
+    )
+
+    assert result["output"]["finding_count"] == 0
+    assert result["output"]["unassessed_settings"] == []
+
+
+@pytest.mark.anyio
+async def test_configuration_audit_rejects_non_scalar_settings():
+    task = Task(
+        title="Reject malformed configuration",
+        input={
+            "parameters": {
+                "target": "staging.example.test",
+                "settings": {"debug_mode": ["true"]},
+            }
+        },
+    )
+
+    with pytest.raises(ValueError, match="valid settings"):
+        await execute_configuration_audit(
+            Agent(id=AGENT_ID, name="Configuration Auditor"), task
+        )
+
+
+def test_configuration_audit_registration_is_repeatable():
+    class FakeRegistry:
+        def __init__(self):
+            self.agent = None
+            self.updates = []
+
+        def get(self, agent_id):
+            assert agent_id == AGENT_ID
+            return self.agent
+
+        def register(self, agent):
+            self.agent = agent
+
+        def update_capabilities(self, agent_id, capabilities):
+            self.updates.append((agent_id, capabilities))
+
+    class FakeEngine:
+        def __init__(self):
+            self.executors = {}
+
+        def register_executor(self, agent_id, executor):
+            self.executors[agent_id] = executor
+
+    registry = FakeRegistry()
+    engine = FakeEngine()
+    register_configuration_audit(registry, engine)
+    register_configuration_audit(registry, engine)
+
+    assert registry.agent.capabilities == AGENT_CAPABILITIES
+    assert engine.executors[AGENT_ID] is execute_configuration_audit
+    assert registry.updates == []
