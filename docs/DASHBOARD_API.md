@@ -77,10 +77,10 @@ available. The endpoint supports `limit` from 1 to 100 and `offset` from 0 to
 
 ## Read-only web console
 
-The initial React dashboard consumes only authenticated GET endpoints:
+The initial React dashboard consumes authenticated GET endpoints for operational data, plus the public `/health` and `/openapi.json` endpoints for connectivity and version metadata:
 
 - `GET /dashboard/summary`, `/dashboard/tasks`, `/dashboard/plans`, `/dashboard/runs`, `/dashboard/recent-activity`, and `/dashboard/agent-performance`.
-- `GET /api/agents/`; task lists use the payload-minimized `/dashboard/tasks` endpoint.
+- `GET /api/agents/` for agent metadata.
 - `GET /ai/providers` and `/ai/usage`; plan and run lists use their payload-minimized dashboard endpoints.
 
 The browser console does not create, queue, cancel, retry, approve, materialize, dispatch, or advance work. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
