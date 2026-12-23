@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
 from app.agents.registry import Agent
 from app.ai.providers import ProviderError
@@ -776,3 +777,24 @@ async def test_report_deduplicates_identical_findings_across_sources():
     assert result["output"]["finding_count"] == 1
     assert result["output"]["duplicate_findings_omitted"] == 2
     assert report.count("### 1. Missing security header: x-frame-options") == 1
+
+
+
+def test_report_target_rejects_embedded_credentials_and_query_parameters():
+    for target in (
+        "https://operator:private-password@example.test",
+        "https://example.test/?token=private-token",
+    ):
+        with pytest.raises(ValidationError):
+            report_agent.ReportInput.model_validate(
+                {"target": target, "findings": []}
+            )
+
+
+def test_report_target_normalization_handles_origins_and_idna_domains():
+    assert report_agent._normalized_target(
+        "https://bücher.example/"
+    ) == "xn--bcher-kva.example"
+    assert report_agent._normalized_target(
+        "XN--BCHER-KVA.EXAMPLE."
+    ) == "xn--bcher-kva.example"
