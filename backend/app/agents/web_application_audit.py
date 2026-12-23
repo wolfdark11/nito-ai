@@ -146,7 +146,7 @@ def _analyze_response(result: dict) -> tuple[list[dict], int]:
         )
 
     allow_origin = headers.get("access-control-allow-origin")
-    allow_credentials = headers.get("access-control-allow-credentials", "").casefold()
+    allow_credentials = headers.get("access-control-allow-credentials", "").strip().casefold()
     if isinstance(allow_origin, str) and allow_origin.strip() == "*":
         severity = "high" if allow_credentials == "true" else "medium"
         findings.append(
@@ -199,6 +199,8 @@ async def execute_web_application_audit(agent: Agent, task: Task) -> dict:
         include_application_headers=True,
     )
     findings, cookie_count = _analyze_response(result)
+    missing_headers = result.get("missing_security_headers", [])
+    total_findings = len(findings) + len(missing_headers)
     target = urlsplit(target_url).hostname
     safe_headers = {
         key: value
@@ -214,7 +216,7 @@ async def execute_web_application_audit(agent: Agent, task: Task) -> dict:
         "success": True,
         "summary": (
             f"Completed a read-only HTTPS application review for {target}; "
-            f"identified {len(findings)} additional finding(s)"
+            f"identified {total_findings} finding(s)"
         ),
         "output": {
             "audit_type": "read_only_web_application_response",
