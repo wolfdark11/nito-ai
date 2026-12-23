@@ -1,10 +1,10 @@
 import asyncio
 import re
 from http.cookies import CookieError, SimpleCookie
+from urllib.parse import urlsplit
 
 from app.agents.registry import Agent
 from app.core.scope import configured_scope_domains
-from urllib.parse import urlsplit
 from app.models.task import Task
 from app.agents.web_security_headers import (
     SECURITY_HEADERS,
@@ -20,7 +20,13 @@ MAX_AUDITED_COOKIES = 20
 MIN_HSTS_MAX_AGE_SECONDS = 15_552_000
 
 
-def _finding(title: str, severity: str, description: str, evidence: str, recommendation: str) -> dict:
+def _finding(
+    title: str,
+    severity: str,
+    description: str,
+    evidence: str,
+    recommendation: str,
+) -> dict:
     return {
         "title": title,
         "severity": severity,
