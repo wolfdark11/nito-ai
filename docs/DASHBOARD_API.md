@@ -21,6 +21,14 @@ The summary is computed from SQLite state at request time. It is intended for
 operational visibility, not as a transactional snapshot across all tables.
 
 
+## Dashboard orchestration runs
+
+Authenticated `GET /dashboard/runs` returns a bounded page of run progress,
+including run/session IDs, lifecycle state, timestamps, step positions,
+dependencies, task IDs, and step states. It deliberately omits persisted step
+error details. The read-only console should use this endpoint rather than
+fetching individual `/orchestrator/runs/{run_id}` resources.
+
 ## Dashboard plan records
 
 Authenticated `GET /dashboard/plans` returns a bounded page of plan metadata
@@ -71,8 +79,8 @@ available. The endpoint supports `limit` from 1 to 100 and `offset` from 0 to
 
 The initial React dashboard consumes only authenticated GET endpoints:
 
-- `GET /dashboard/summary`, `/dashboard/tasks`, `/dashboard/recent-activity`, and `/dashboard/agent-performance`.
+- `GET /dashboard/summary`, `/dashboard/tasks`, `/dashboard/plans`, `/dashboard/runs`, `/dashboard/recent-activity`, and `/dashboard/agent-performance`.
 - `GET /api/agents/`; task lists use the payload-minimized `/dashboard/tasks` endpoint.
-- `GET /orchestrator/runs/{run_id}`, `/ai/providers`, and `/ai/usage`; plan lists use the payload-minimized `/dashboard/plans` endpoint.
+- `GET /ai/providers` and `/ai/usage`; plan and run lists use their payload-minimized dashboard endpoints.
 
-The browser console does not create, queue, cancel, retry, approve, materialize, dispatch, or advance work. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and limits recent run detail lookups to the latest ten activity records.
+The browser console does not create, queue, cancel, retry, approve, materialize, dispatch, or advance work. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
