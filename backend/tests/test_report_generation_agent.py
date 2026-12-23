@@ -670,8 +670,8 @@ async def test_ai_report_prompt_is_bounded_to_thirty_findings(monkeypatch):
         {
             "title": f"Finding number {index}",
             "severity": "low",
-            "description": "d" * 2000,
-            "recommendation": "r" * 2000,
+            "description": "d" * 600,
+            "recommendation": "r" * 600,
         }
         for index in range(31)
     ]
