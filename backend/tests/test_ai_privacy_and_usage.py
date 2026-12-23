@@ -133,7 +133,7 @@ async def test_cloud_spend_budget_counts_prior_usage(monkeypatch):
 
     monkeypatch.setenv("NITO_AI_ROUTE_PLANNING", "openai:test-model")
     monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "true")
-    monkeypatch.setenv("NITO_AI_MAX_ESTIMATED_COST_USD", "0.00007")
+    monkeypatch.setenv("NITO_AI_MAX_ESTIMATED_COST_USD", "0.00012")
     monkeypatch.setenv("NITO_AI_PRICE_OPENAI_TEST_MODEL_INPUT_PER_MILLION", "2")
     monkeypatch.setenv("NITO_AI_PRICE_OPENAI_TEST_MODEL_OUTPUT_PER_MILLION", "4")
 
