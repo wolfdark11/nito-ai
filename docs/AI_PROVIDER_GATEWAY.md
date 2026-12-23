@@ -41,7 +41,7 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_PRICE_PROVIDER_MODEL_INPUT_PER_MILLION` | Optional input price for usage estimation |
 | `NITO_AI_PRICE_PROVIDER_MODEL_OUTPUT_PER_MILLION` | Optional output price for usage estimation |
 
-Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING` or `NITO_AI_ROUTE_REPORTING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback.
+Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING` or `NITO_AI_ROUTE_REPORTING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback. Reporting synthesis is deliberately more conservative: it uses the first eligible provider, one attempt, and a maximum 20-second provider timeout so the deterministic report can fall back within the execution budget.
 
 Cloud calls require both server-side `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`. Cloud-bound message text is passed through credential redaction. Local Ollama requests do not require cloud consent. Cloud use remains opt-in; a configured API key alone does not enable it.
 
