@@ -31,7 +31,8 @@ The agent reports:
 - Missing baseline response security headers.
 - HSTS max-age missing or shorter than 180 days.
 - CSP script policies containing `unsafe-eval`, `unsafe-inline`, or a
-  wildcard script source.
+  wildcard script source. The audit respects `script-src-elem` precedence
+  for script elements and nonce/hash exceptions for `unsafe-inline`.
 - Cookies missing Secure, HttpOnly, or SameSite attributes.
 - Wildcard `Access-Control-Allow-Origin`, with higher severity when
   `Access-Control-Allow-Credentials: true` is also present.
