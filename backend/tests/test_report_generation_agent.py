@@ -1,6 +1,10 @@
+import json
+from types import SimpleNamespace
+
 import pytest
 
 from app.agents.registry import Agent
+from app.agents import report_generation as report_agent
 from app.agents.report_generation import (
     AGENT_CAPABILITIES,
     AGENT_ID,
@@ -439,4 +443,201 @@ async def test_report_generation_rejects_dependency_results_for_another_target()
     with pytest.raises(ValueError, match="does not match the report target"):
         await execute_report_generation(
             Agent(id=AGENT_ID, name="Report Generator"), task
+        )
+
+
+
+@pytest.mark.anyio
+async def test_ai_report_synthesis_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("NITO_AI_REPORTING_ENABLED", raising=False)
+
+    async def unexpected_provider_call(request):
+        raise AssertionError("AI provider must not be called when reporting is disabled")
+
+    monkeypatch.setattr(report_agent.gateway, "generate", unexpected_provider_call)
+    task = Task(
+        title="Generate deterministic report",
+        input={
+            "parameters": {
+                "target": "example.test",
+                "findings": [
+                    {"title": "Missing HSTS", "severity": "medium"},
+                ],
+                "ai_assist": True,
+            }
+        },
+    )
+
+    result = await execute_report_generation(
+        Agent(id=AGENT_ID, name="Report Generator"), task
+    )
+
+    assert result["output"]["ai_synthesis_status"] == "disabled_by_server"
+    assert "AI-Assisted Synthesis" not in result["output"]["report_markdown"]
+    assert result["metadata"]["generation_mode"] == "deterministic"
+
+
+@pytest.mark.anyio
+async def test_ai_report_synthesis_uses_minimized_input_and_validated_priority_order(
+    monkeypatch,
+):
+    monkeypatch.setenv("NITO_AI_REPORTING_ENABLED", "true")
+    captured = {}
+
+    async def fake_generate(request):
+        captured["request"] = request
+        return SimpleNamespace(
+            content=json.dumps(
+                {
+                    "executive_summary": (
+                        "The supplied findings identify two response security "
+                        "controls that require operator review."
+                    ),
+                    "priority_order": [2, 1],
+                }
+            ),
+            provider="ollama",
+            model="local-test-model",
+        )
+
+    monkeypatch.setattr(report_agent.gateway, "generate", fake_generate)
+    task = Task(
+        title="Generate AI-assisted report",
+        input={
+            "parameters": {
+                "target": "private-target.example",
+                "findings": [
+                    {
+                        "title": "Weak CSP",
+                        "severity": "high",
+                        "description": "The policy permits unsafe-inline.",
+                        "evidence": "API_KEY=private-secret-value",
+                        "recommendation": "Remove unsafe-inline.",
+                    },
+                    {
+                        "title": "Missing HSTS",
+                        "severity": "medium",
+                        "description": "The response omits HSTS.",
+                        "evidence": "Private response evidence.",
+                        "recommendation": "Enable HSTS.",
+                    },
+                ],
+                "ai_assist": True,
+            }
+        },
+    )
+
+    result = await execute_report_generation(
+        Agent(id=AGENT_ID, name="Report Generator"), task
+    )
+
+    request = captured["request"]
+    user_content = request.messages[1].content
+    report = result["output"]["report_markdown"]
+
+    assert request.task_type == "reporting"
+    assert request.allow_cloud is False
+    assert "private-target.example" not in user_content
+    assert "private-secret-value" not in user_content
+    assert "Private response evidence" not in user_content
+    assert "Weak CSP" in user_content
+    assert "AI-Assisted Synthesis" in report
+    assert report.index("Finding 2: Missing HSTS") < report.index(
+        "Finding 1: Weak CSP"
+    )
+    assert result["output"]["ai_synthesis_status"] == "generated"
+    assert result["metadata"]["ai_synthesis"]["provider"] == "ollama"
+    assert "**Severity:** HIGH" in report
+    assert "**Severity:** MEDIUM" in report
+
+
+@pytest.mark.anyio
+async def test_ai_report_synthesis_forwards_explicit_cloud_consent(monkeypatch):
+    monkeypatch.setenv("NITO_AI_REPORTING_ENABLED", "true")
+    captured = {}
+
+    async def fake_generate(request):
+        captured["allow_cloud"] = request.allow_cloud
+        return SimpleNamespace(
+            content=json.dumps(
+                {
+                    "executive_summary": (
+                        "The supplied finding should be reviewed by the operator."
+                    ),
+                    "priority_order": [1],
+                }
+            ),
+            provider="openai",
+            model="test-model",
+        )
+
+    monkeypatch.setattr(report_agent.gateway, "generate", fake_generate)
+    task = Task(
+        title="Generate cloud-consented report",
+        input={
+            "parameters": {
+                "target": "example.test",
+                "findings": [{"title": "Missing HSTS", "severity": "medium"}],
+                "ai_assist": True,
+                "allow_cloud": True,
+            }
+        },
+    )
+
+    result = await execute_report_generation(
+        Agent(id=AGENT_ID, name="Report Generator"), task
+    )
+
+    assert captured["allow_cloud"] is True
+    assert result["output"]["ai_synthesis_status"] == "generated"
+
+
+@pytest.mark.anyio
+async def test_invalid_ai_synthesis_falls_back_to_deterministic_report(monkeypatch):
+    monkeypatch.setenv("NITO_AI_REPORTING_ENABLED", "true")
+
+    async def fake_generate(request):
+        return SimpleNamespace(
+            content=json.dumps(
+                {
+                    "executive_summary": (
+                        "The supplied finding requires operator review."
+                    ),
+                    "priority_order": [999],
+                }
+            ),
+            provider="ollama",
+            model="local-test-model",
+        )
+
+    monkeypatch.setattr(report_agent.gateway, "generate", fake_generate)
+    task = Task(
+        title="Generate fallback report",
+        input={
+            "parameters": {
+                "target": "example.test",
+                "findings": [{"title": "Missing HSTS", "severity": "medium"}],
+                "ai_assist": True,
+            }
+        },
+    )
+
+    result = await execute_report_generation(
+        Agent(id=AGENT_ID, name="Report Generator"), task
+    )
+
+    assert result["success"] is True
+    assert result["output"]["finding_count"] == 1
+    assert result["output"]["ai_synthesis_status"] == "unavailable"
+    assert "AI-Assisted Synthesis" not in result["output"]["report_markdown"]
+
+
+def test_cloud_consent_requires_ai_assisted_reporting():
+    with pytest.raises(ValueError, match="Cloud consent requires"):
+        report_agent.ReportInput.model_validate(
+            {
+                "target": "example.test",
+                "findings": [],
+                "allow_cloud": True,
+            }
         )
