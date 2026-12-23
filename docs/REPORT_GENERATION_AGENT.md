@@ -85,7 +85,8 @@ use an eligible local provider. Cloud requests also pass through the gateway's
 credential redaction.
 
 The model must return a bounded JSON summary and a list of 1-based finding
-indexes. The response is validated; invalid or unavailable AI output is
+indexes. If more than 30 findings exist, the report marks the synthesis as
+partial and states that remaining findings were not included in model analysis. The response is validated; invalid or unavailable AI output is
 discarded without failing the deterministic report. The generated synthesis
 is clearly labeled as an AI draft and does not change deterministic finding
 severities. An operator must verify it against the findings.
