@@ -114,8 +114,13 @@ def _evaluate_setting(name: str, value) -> tuple[str, str, str] | None:
             "Configure an inactivity timeout between 1 and 30 minutes.",
             "Long-lived unattended sessions increase the window for misuse.",
         )
-    if name == "tls_min_version" and value not in {
-        "1.2", "1.3", "TLS1.2", "TLS1.3"
+    if name == "tls_min_version" and value.replace(" ", "").casefold() not in {
+        "1.2",
+        "1.3",
+        "tls1.2",
+        "tls1.3",
+        "tlsv1.2",
+        "tlsv1.3",
     }:
         return (
             "Minimum TLS version is below the supported baseline",
