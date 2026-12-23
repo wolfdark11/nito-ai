@@ -139,6 +139,18 @@ def _analyze_response(result: dict) -> tuple[list[dict], int]:
                     )
                 )
 
+    truncated_headers = result.get("truncated_headers", [])
+    if truncated_headers:
+        findings.append(
+            _finding(
+                "Response header inspection was truncated",
+                "info",
+                "One or more selected response headers exceeded the bounded value-size limit.",
+                "Truncated headers: " + ", ".join(sorted(set(truncated_headers))),
+                "Review long response header values separately before treating their policy analysis as complete.",
+            )
+        )
+
     if result.get("cookie_headers_truncated") or result.get("cookie_values_truncated"):
         findings.append(
             _finding(
@@ -232,6 +244,7 @@ async def execute_web_application_audit(agent: Agent, task: Task) -> dict:
             "headers": safe_headers,
             "missing_security_headers": result.get("missing_security_headers", []),
             "cookie_count": cookie_count,
+            "header_inspection_limited": bool(result.get("truncated_headers")),
             "cookie_inspection_limited": bool(
                 result.get("cookie_headers_truncated")
                 or result.get("cookie_values_truncated")
