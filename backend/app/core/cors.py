@@ -19,7 +19,12 @@ def get_cors_origins() -> list[str]:
         candidate = value.strip()
         if not candidate:
             continue
-        if (\n            candidate == "*"\n            or any(character.isspace() for character in candidate)\n            or "\\\\" in candidate\n            or "%" in candidate\n        ):
+        if (
+            candidate == "*"
+            or any(character.isspace() for character in candidate)
+            or chr(92) in candidate
+            or "%" in candidate
+        ):
             raise ValueError("NITO_CORS_ORIGINS must contain explicit origins only")
 
         try:
