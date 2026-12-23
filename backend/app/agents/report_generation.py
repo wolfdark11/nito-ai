@@ -19,6 +19,7 @@ AGENT_NAME = "NITO Report Generation"
 AGENT_CAPABILITIES = ["report_generation", "security_reporting"]
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
+MAX_AI_FINDINGS = 30
 
 
 class ReportFinding(BaseModel):
@@ -139,7 +140,7 @@ class AIReportSynthesis(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     executive_summary: str = Field(min_length=20, max_length=1200)
-    priority_order: list[int] = Field(default_factory=list, max_length=50)
+    priority_order: list[int] = Field(default_factory=list, max_length=MAX_AI_FINDINGS)
 
     @model_validator(mode="after")
     def validate_unique_priorities(self):
@@ -174,15 +175,15 @@ async def _generate_ai_synthesis(
     if not findings:
         return None, {"status": "skipped_no_findings"}
 
-    considered = findings[:50]
+    considered = findings[:MAX_AI_FINDINGS]
     prompt_data = {
         "findings": [
             {
                 "index": index,
                 "title": redact_sensitive_text(item.title[:160]),
                 "severity": item.severity,
-                "description": redact_sensitive_text(item.description[:500]),
-                "recommendation": redact_sensitive_text(item.recommendation[:500]),
+                "description": redact_sensitive_text(item.description[:350]),
+                "recommendation": redact_sensitive_text(item.recommendation[:350]),
             }
             for index, item in enumerate(considered, start=1)
         ]
@@ -213,7 +214,7 @@ async def _generate_ai_synthesis(
         }
 
     return synthesis, {
-        "status": "generated_with_truncation" if len(findings) > 50 else "generated",
+        "status": "generated_with_truncation" if len(findings) > MAX_AI_FINDINGS else "generated",
         "provider": response.provider,
         "model": response.model,
         "findings_considered": len(considered),
