@@ -21,6 +21,15 @@ The summary is computed from SQLite state at request time. It is intended for
 operational visibility, not as a transactional snapshot across all tables.
 
 
+## Dashboard plan records
+
+Authenticated `GET /dashboard/plans` returns a bounded page of plan metadata
+and dependency structure. It includes plan ID, goal, declared authorized
+scope, approval state, creation timestamp, and step IDs/titles/actions/
+dependencies. It deliberately omits every step's input payload. The read-only
+console should use this endpoint instead of the full
+`GET /orchestrator/plans` resource when rendering plan summaries.
+
 ## Dashboard task records
 
 Authenticated `GET /dashboard/tasks` returns a bounded page of task metadata
@@ -64,6 +73,6 @@ The initial React dashboard consumes only authenticated GET endpoints:
 
 - `GET /dashboard/summary`, `/dashboard/tasks`, `/dashboard/recent-activity`, and `/dashboard/agent-performance`.
 - `GET /api/agents/`; task lists use the payload-minimized `/dashboard/tasks` endpoint.
-- `GET /orchestrator/plans`, `/orchestrator/runs/{run_id}`, `/ai/providers`, and `/ai/usage`.
+- `GET /orchestrator/runs/{run_id}`, `/ai/providers`, and `/ai/usage`; plan lists use the payload-minimized `/dashboard/plans` endpoint.
 
 The browser console does not create, queue, cancel, retry, approve, materialize, dispatch, or advance work. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and limits recent run detail lookups to the latest ten activity records.
