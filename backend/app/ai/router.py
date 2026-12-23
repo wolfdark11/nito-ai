@@ -111,7 +111,7 @@ class AIProviderGateway:
 
             reservation = 0.0
             if not is_local and budget is not None:
-                # A conservative character-based estimate reserves the requested
+                # A conservative UTF-8 byte-based estimate reserves the requested
                 # output ceiling as well as the prompt before any billable request.
                 input_tokens = max(
                     1,
