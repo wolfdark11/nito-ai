@@ -7,6 +7,7 @@ from app.core.approval_auth import require_approval_principal
 from app.models.dashboard import (
     AgentPerformanceItem,
     DashboardSummary,
+    DashboardPlanItem,
     DashboardTaskItem,
     RecentActivityItem,
 )
@@ -27,6 +28,27 @@ def get_dashboard_summary(
         raise HTTPException(
             status_code=500,
             detail="Dashboard summary could not be retrieved",
+        ) from exc
+
+
+@router.get("/plans", response_model=list[DashboardPlanItem])
+def get_dashboard_plans(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    principal: str = Depends(require_approval_principal),
+):
+    """Return plan metadata and dependency structure without step input payloads."""
+    try:
+        return dashboard_summary_service.get_plans(
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Dashboard plans could not be retrieved",
         ) from exc
 
 
