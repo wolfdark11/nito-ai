@@ -76,3 +76,27 @@ def test_retry_task_returns_404_for_unknown_source(monkeypatch):
 
     assert exc.value.status_code == 404
     assert manager.created == []
+
+
+
+def test_retry_task_rejects_orchestration_managed_steps(monkeypatch):
+    source = Task(
+        id="source-plan-task",
+        title="Failed orchestration step",
+        status="failed",
+        input={
+            "plan_id": "plan-1",
+            "run_id": "run-1",
+            "step_id": "report",
+            "dependency_results": {},
+        },
+    )
+    manager = FakeTaskManager(source)
+    monkeypatch.setattr(tasks_api, "task_manager", manager)
+
+    with pytest.raises(HTTPException) as exc:
+        tasks_api.retry_task(source.id)
+
+    assert exc.value.status_code == 409
+    assert "new plan run" in exc.value.detail
+    assert manager.created == []
