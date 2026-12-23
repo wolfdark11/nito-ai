@@ -37,7 +37,10 @@ def test_cors_origins_default_to_empty_allowlist(monkeypatch):
         "https://dashboard.example.com#fragment",
         "https://dashboard.example.com:99999",
         "https://dashboard.example.com:",
-        r"https://dashboard.example.com\\evil.com",\n        r"https://dashboard.example.com\\@evil.com",\n        "https://%65xample.com",\n        "not-an-origin",
+        r"https://dashboard.example.com\\evil.com",
+        r"https://dashboard.example.com\\@evil.com",
+        "https://%65xample.com",
+        "not-an-origin",
     ],
 )
 def test_cors_origins_reject_unsafe_or_invalid_values(monkeypatch, value):
