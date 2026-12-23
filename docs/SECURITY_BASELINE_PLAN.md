@@ -30,7 +30,7 @@ The plan's `authorized_scope` is an audit declaration. It does not expand or rep
     {
       "id": "web-headers",
       "title": "Review HTTPS security headers",
-      "action": "web_application_audit",
+      "action": "web_security_headers",
       "required_capabilities": ["web_security_headers"],
       "depends_on": ["asset-inventory"],
       "input": {
