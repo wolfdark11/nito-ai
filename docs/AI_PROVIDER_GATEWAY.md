@@ -76,3 +76,6 @@ After reviewing the proposal, an operator can submit it to `POST /orchestrator/p
 Token usage is recorded in process memory. Estimated cost is available only when operator-supplied per-million-token rates are configured for the exact provider/model. These aggregates reset on process restart and are not a billing ledger. NITO currently supports one backend process per SQLite database; multi-worker shared accounting is not implemented.
 
 Provider errors are normalized and do not include response bodies or credential values. The gateway applies a global output-token ceiling, per-request timeout, bounded retries, and at most four configured provider routes.
+
+Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback.
+The supplied scope and requested goal are restored from the authenticated request rather than trusted from model output. Model-generated step inputs are still not proof of scope compliance. Human review and the existing execution-time capability checks remain mandatory. Do not send secrets or sensitive target data to cloud providers.
