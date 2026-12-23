@@ -64,3 +64,20 @@ def get_cors_origins() -> list[str]:
             origins.append(origin)
 
     return origins
+
+def configure_dashboard_cors(app) -> None:
+    """Install the read-only dashboard CORS policy when origins are configured."""
+    from fastapi.middleware.cors import CORSMiddleware
+
+    origins = get_cors_origins()
+    if not origins:
+        return
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=False,
+        allow_methods=["GET"],
+        allow_headers=["X-Nito-Approval-Key"],
+        max_age=600,
+    )
