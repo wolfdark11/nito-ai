@@ -168,6 +168,8 @@ async def test_reporting_route_uses_one_attempt_and_caps_provider_timeout(monkey
 @pytest.mark.anyio
 async def test_remote_ollama_requires_server_policy_and_request_consent(monkeypatch):
     monkeypatch.setenv("NITO_AI_ROUTE_PLANNING", "ollama:remote-model")
+    monkeypatch.setenv("NITO_AI_FALLBACKS", "")
+    monkeypatch.setenv("NITO_AI_MAX_OUTPUT_TOKENS", "4096")
     remote_ollama = ProviderConfig(
         name="ollama",
         kind="ollama",
@@ -189,6 +191,8 @@ async def test_remote_ollama_requires_server_policy_and_request_consent(monkeypa
 @pytest.mark.anyio
 async def test_remote_ollama_cloud_request_redacts_sensitive_content(monkeypatch):
     monkeypatch.setenv("NITO_AI_ROUTE_PLANNING", "ollama:remote-model")
+    monkeypatch.setenv("NITO_AI_FALLBACKS", "")
+    monkeypatch.setenv("NITO_AI_MAX_OUTPUT_TOKENS", "4096")
     monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "true")
     captured = {}
 
