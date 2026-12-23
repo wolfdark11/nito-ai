@@ -230,7 +230,10 @@ class TaskManager:
                 raise ValueError("Only pending tasks can have their input updated")
 
             current_input = json.loads(row["input"])
-            if set(current_input).intersection(updates):
+            overlapping = set(current_input).intersection(updates)
+            if overlapping:
+                if all(current_input[key] == updates[key] for key in overlapping):
+                    return self._row_to_task(row)
                 raise ValueError("Task input update cannot replace existing fields")
             updated_input = {**current_input, **updates}
             validate_json_payload(updated_input, label="Task input")
