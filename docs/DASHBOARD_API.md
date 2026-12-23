@@ -88,3 +88,14 @@ The initial React dashboard consumes authenticated GET endpoints for operational
 - `GET /ai/providers` and `/ai/usage`; plan and run lists use their payload-minimized dashboard endpoints.
 
 The browser console does not create, queue, cancel, retry, approve, materialize, dispatch, or advance work. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
+
+
+## Cross-origin dashboard deployments
+
+For a separately hosted dashboard, configure the backend environment variable
+`NITO_CORS_ORIGINS` as a comma-separated allowlist of exact frontend origins,
+for example `https://dashboard.example.com`. The backend rejects wildcard
+origins, URL paths, credentials, and non-loopback plain HTTP origins. When the
+allowlist is empty, cross-origin browser access remains disabled. The CORS
+policy permits only GET requests and the `X-Nito-Approval-Key` request header;
+it does not enable cross-origin state-changing API calls.
