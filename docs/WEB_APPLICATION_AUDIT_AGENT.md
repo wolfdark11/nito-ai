@@ -14,8 +14,9 @@ or compliance certification.
   validated DNS answer for each connection.
 - At most three HTTPS redirects are followed, and every redirect is checked
   against the same exact-domain allowlist before connecting.
-- The agent sends one `GET /` request with no request body, cookies, or
-  authentication credentials.
+- The agent sends one initial `GET /` request with no request body, cookies, or
+  authentication credentials, and follows at most three additional in-scope
+  HTTPS redirects.
 - The response body is never read.
 - At most 20 Set-Cookie headers are inspected. Cookie values and names are
   never included in the persisted result.
