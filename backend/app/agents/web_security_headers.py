@@ -118,7 +118,13 @@ def _normalize_target(value: str, allowed_domains: set[str]) -> tuple[str, str]:
     return safe_url, request_path
 
 
-def _inspect_https_target(target_url: str, request_path: str, allowed_domains: set[str]) -> dict:
+def _inspect_https_target(
+    target_url: str,
+    request_path: str,
+    allowed_domains: set[str],
+    *,
+    include_application_headers: bool = False,
+) -> dict:
     current_url = target_url
     current_path = request_path
     redirect_count = 0
@@ -162,22 +168,51 @@ def _inspect_https_target(target_url: str, request_path: str, allowed_domains: s
                     continue
 
             selected_headers = {}
+            set_cookie_headers = []
+            truncated_headers = []
+            cookie_values_truncated = False
+            application_header_names = {
+                "access-control-allow-origin",
+                "access-control-allow-credentials",
+                "server",
+                "x-powered-by",
+            }
             for name, value in response_headers:
                 key = name.casefold()
-                if key in SECURITY_HEADERS:
+                if key in SECURITY_HEADERS or (
+                    include_application_headers and key in application_header_names
+                ):
+                    if len(value) > 1024:
+                        truncated_headers.append(key)
                     selected_headers[key] = value[:1024]
+                elif include_application_headers and key == "set-cookie":
+                    if len(set_cookie_headers) < 20:
+                        if len(value) > 2048:
+                            cookie_values_truncated = True
+                        set_cookie_headers.append(value[:2048])
 
             missing_headers = [
                 name for name in SECURITY_HEADERS if name not in selected_headers
             ]
 
-            return {
+            result = {
                 "status_code": status_code,
                 "final_host": parsed.hostname,
                 "redirect_count": redirect_count,
                 "headers": selected_headers,
                 "missing_security_headers": missing_headers,
             }
+            if include_application_headers:
+                result["set_cookie_headers"] = set_cookie_headers
+                result["truncated_headers"] = sorted(set(truncated_headers))
+                result["cookie_values_truncated"] = cookie_values_truncated
+                result["cookie_headers_truncated"] = len(
+                    [
+                        1 for name, _ in response_headers
+                        if name.casefold() == "set-cookie"
+                    ]
+                ) > len(set_cookie_headers)
+            return result
         finally:
             if response is not None:
                 response.close()

@@ -103,7 +103,8 @@ The backend bootstrap registers the following built-in agents and their executor
 
 - **Asset Inventory** (`asset_inventory`): passive DNS resolution for an exact server-configured domain allowlist. It does not scan ports or exploit services.
 - **Configuration Audit** (`configuration_audit`): static review of a caller-supplied configuration snapshot. It performs no network access, host inspection, command execution, or configuration changes. The current baseline checks debug mode, default credentials, MFA, audit logging, public administrative exposure, encryption at rest, minimum password length, session timeout, and minimum TLS version. Its output distinguishes assessed, unknown, and omitted settings; omitted checks are not treated as passing.
-- **Web Security Headers** (`web_security_headers`): read-only HTTPS response header review restricted to the same server-configured exact-domain scope.
+- **Web Security Headers** (`web_security_headers`): focused read-only HTTPS response header review restricted to the server-configured exact-domain scope.
+- **Web Application Audit** (`web_application_audit`): one scoped HTTPS GET that reviews security headers, HSTS and CSP policy signals, CORS wildcard exposure, cookie security attributes, and technology-disclosure headers. It does not read response bodies or persist cookie values.
 - **Report Generation** (`report_generation`): deterministic Markdown report generation from supplied findings and validated outputs of direct prerequisite steps. It performs no network activity.
 
-The plan schema also accepts `network_audit` and `web_application_audit` actions, but those actions do not currently have built-in production executors. Dispatch fails closed unless a separately registered executor supports the action's required capability.
+The plan schema also accepts `network_audit`, which does not currently have a built-in production executor. Dispatch fails closed unless a separately registered executor supports its required capability.
