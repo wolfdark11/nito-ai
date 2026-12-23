@@ -308,6 +308,8 @@ async def test_failed_running_task_fails_run_and_cancels_dependent_task(
     coordinator_context,
 ):
     scheduler, materializer, tasks, run = coordinator_context
+    first_step = scheduler.claim_next_ready_step(run.run_id)
+    assert first_step.step_id == "inventory"
     first_task_id = materializer.get_task_id(run.run_id, "inventory")
     tasks.update_status(first_task_id, "queued")
     tasks.update_status(first_task_id, "running")
