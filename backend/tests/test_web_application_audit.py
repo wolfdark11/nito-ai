@@ -294,4 +294,4 @@ def test_csp_nonce_and_hash_sources_require_valid_base64_and_digest_lengths():
     assert not audit._is_valid_csp_nonce_or_hash_source("'sha256-a'")
     assert not audit._is_valid_csp_nonce_or_hash_source("'sha384-YWJj'")
     assert not audit._is_valid_csp_nonce_or_hash_source("'nonce-a==='")
-    assert not audit._is_valid_csp_nonce_or_hash_source("'nonce-abc='")
+    assert not audit._is_valid_csp_nonce_or_hash_source("'nonce-ab='")
