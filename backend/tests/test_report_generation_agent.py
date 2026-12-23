@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.agents.registry import Agent
+from app.ai.providers import ProviderError
 from app.agents import report_generation as report_agent
 from app.agents.report_generation import (
     AGENT_CAPABILITIES,
@@ -696,3 +697,33 @@ async def test_ai_report_prompt_is_bounded_to_thirty_findings(monkeypatch):
     assert len(user_content) < 50000
     assert result["output"]["ai_synthesis_status"] == "generated_with_truncation"
     assert "only the first 30 findings" in result["output"]["report_markdown"]
+
+
+
+@pytest.mark.anyio
+async def test_ai_provider_failure_keeps_deterministic_report(monkeypatch):
+    monkeypatch.setenv("NITO_AI_REPORTING_ENABLED", "true")
+
+    async def failed_generate(request):
+        raise ProviderError("provider unavailable")
+
+    monkeypatch.setattr(report_agent.gateway, "generate", failed_generate)
+    task = Task(
+        title="Generate report when AI is offline",
+        input={
+            "parameters": {
+                "target": "example.test",
+                "findings": [{"title": "Missing HSTS", "severity": "medium"}],
+                "ai_assist": True,
+            }
+        },
+    )
+
+    result = await execute_report_generation(
+        Agent(id=AGENT_ID, name="Report Generator"), task
+    )
+
+    assert result["success"] is True
+    assert result["output"]["finding_count"] == 1
+    assert result["output"]["ai_synthesis_status"] == "unavailable"
+    assert "Missing HSTS" in result["output"]["report_markdown"]
