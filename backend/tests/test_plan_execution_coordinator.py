@@ -216,3 +216,28 @@ def test_pending_task_enrichment_enforces_payload_limits(coordinator_context):
             task_id,
             {"dependency_results": {"inventory": {"output": "x" * 70000}}},
         )
+
+
+
+@pytest.mark.anyio
+async def test_coordinator_fails_closed_when_dependency_result_is_missing(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    first_step = scheduler.claim_next_ready_step(run.run_id)
+    first_task_id = materializer.get_task_id(run.run_id, first_step.step_id)
+
+    tasks.update_status(first_task_id, "queued")
+    tasks.update_status(first_task_id, "running")
+    tasks.update_status(first_task_id, "completed")
+    scheduler.complete_step(run.run_id, first_step.step_id)
+
+    coordinator = PlanExecutionCoordinator(
+        scheduler=scheduler,
+        materializer=materializer,
+        tasks=tasks,
+        agent_orchestrator=CompletingOrchestrator(tasks),
+    )
+    result = await coordinator.advance(run.run_id)
+
+    assert result.action == "failed"
+    assert result.run.status == "failed"
+    assert result.run.steps[1].status == "failed"
