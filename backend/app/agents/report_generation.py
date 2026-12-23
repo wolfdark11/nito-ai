@@ -170,9 +170,10 @@ class AIReportSynthesis(BaseModel):
     @field_validator("executive_summary")
     @classmethod
     def validate_summary(cls, value):
-        if not value.strip():
-            raise ValueError("AI executive summary must not be blank")
-        return value.strip()
+        normalized = value.strip()
+        if len(normalized) < 20:
+            raise ValueError("AI executive summary must contain at least 20 characters")
+        return normalized
 
     @model_validator(mode="after")
     def validate_unique_priorities(self):
