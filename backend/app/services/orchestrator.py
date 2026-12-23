@@ -129,12 +129,23 @@ class AgentOrchestrator:
             if task.status != "pending":
                 raise OrchestrationError("Only pending materialized tasks can be dispatched")
 
+            task_input = dict(task.input)
+            dependency_results = task_input.pop("dependency_results", None)
             task_data = TaskCreate(
                 title=task.title,
                 description=task.description,
                 agent_id=task.agent_id,
-                input=task.input,
+                input=task_input,
             )
+            if dependency_results is not None:
+                task_data = task_data.model_copy(
+                    update={
+                        "input": {
+                            **task_data.input,
+                            "dependency_results": dependency_results,
+                        }
+                    }
+                )
             required_capabilities = self._required_capabilities(task_data)
             agent = await self._select_agent(task.agent_id, required_capabilities)
 
