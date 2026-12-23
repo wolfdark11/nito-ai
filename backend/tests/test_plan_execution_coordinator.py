@@ -161,3 +161,34 @@ async def test_coordinator_requires_task_materialization_before_advancing(coordi
     unchanged = scheduler.get_run(run.run_id)
     assert unchanged.status == "ready"
     assert unchanged.ready_step_ids == ["inventory"]
+
+
+
+def test_pending_task_dependency_enrichment_is_idempotent(coordinator_context):
+    scheduler, materializer, tasks, run = coordinator_context
+    task_id = materializer.get_task_id(run.run_id, "configuration")
+    dependency_results = {
+        "inventory": {
+            "task_id": "inventory-task",
+            "agent_id": "inventory-agent",
+            "result": {"success": True, "summary": "Inventory complete"},
+        }
+    }
+
+    first = tasks.update_pending_input(
+        task_id,
+        {"dependency_results": dependency_results},
+    )
+    second = tasks.update_pending_input(
+        task_id,
+        {"dependency_results": dependency_results},
+    )
+
+    assert first.input["dependency_results"] == dependency_results
+    assert second.input["dependency_results"] == dependency_results
+
+    with pytest.raises(ValueError, match="cannot replace existing fields"):
+        tasks.update_pending_input(
+            task_id,
+            {"dependency_results": {"inventory": {"result": {"success": False}}}},
+        )
