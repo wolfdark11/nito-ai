@@ -164,3 +164,65 @@ async def test_reporting_route_uses_one_attempt_and_caps_provider_timeout(monkey
     assert len(calls) == 1
     assert calls[0].name == "openai"
     assert calls[0].timeout_seconds == 20
+
+@pytest.mark.anyio
+async def test_remote_ollama_requires_server_policy_and_request_consent(monkeypatch):
+    monkeypatch.setenv("NITO_AI_ROUTE_PLANNING", "ollama:remote-model")
+    remote_ollama = ProviderConfig(
+        name="ollama",
+        kind="ollama",
+        base_url="https://ollama.example",
+        model="remote-model",
+        enabled=True,
+    )
+    gateway = AIProviderGateway({"ollama": remote_ollama})
+
+    monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "false")
+    with pytest.raises(ProviderError, match="server-side enablement"):
+        await gateway.generate(_request(allow_cloud=True))
+
+    monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "true")
+    with pytest.raises(ProviderError, match="explicit request consent"):
+        await gateway.generate(_request(allow_cloud=False))
+
+
+@pytest.mark.anyio
+async def test_remote_ollama_cloud_request_redacts_sensitive_content(monkeypatch):
+    monkeypatch.setenv("NITO_AI_ROUTE_PLANNING", "ollama:remote-model")
+    monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "true")
+    captured = {}
+
+    class FakeProvider:
+        def __init__(self, config):
+            self.config = config
+
+        async def generate(self, request):
+            captured["config"] = self.config
+            captured["request"] = request
+            return ProviderResult("safe result", TokenUsage(total_tokens=5))
+
+    monkeypatch.setattr("app.ai.router.HTTPProvider", FakeProvider)
+    remote_ollama = ProviderConfig(
+        name="ollama",
+        kind="ollama",
+        base_url="https://ollama.example",
+        model="remote-model",
+        enabled=True,
+    )
+    gateway = AIProviderGateway({"ollama": remote_ollama})
+    request = AIRequest(
+        task_type="planning",
+        messages=[
+            ChatMessage(role="user", content="api_key=private-secret-value")
+        ],
+        max_tokens=100,
+        allow_cloud=True,
+    )
+
+    response = await gateway.generate(request)
+
+    assert response.provider == "ollama"
+    assert captured["config"].base_url == "https://ollama.example"
+    assert "private-secret-value" not in captured["request"].messages[0].content
+    assert "[REDACTED]" in captured["request"].messages[0].content
+
