@@ -78,9 +78,8 @@ def _analyze_csp(value: str) -> list[dict]:
         if parts:
             directive_name = parts[0].casefold()
             if directive_name not in directives:
-                directives[directive_name] = {
-                    item.casefold() for item in parts[1:]
-                }
+                # Preserve source-expression case: nonce and hash values are case-sensitive.
+                directives[directive_name] = set(parts[1:])
 
     script_eval_sources = directives.get(
         "script-src",
