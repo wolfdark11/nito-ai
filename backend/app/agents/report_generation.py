@@ -76,7 +76,8 @@ class ReportInput(BaseModel):
 
 def _normalized_target(value: str) -> str:
     target = value.strip()
-    candidate = target if "://" in target else f"//{target}"
+    has_scheme = "://" in target
+    candidate = target if has_scheme else f"//{target}"
     parsed = urlsplit(candidate)
     if parsed.scheme and parsed.scheme.casefold() != "https":
         raise ValueError("Target URLs must use HTTPS")
@@ -90,6 +91,8 @@ def _normalized_target(value: str) -> str:
         port = parsed.port
     except ValueError as exc:
         raise ValueError("Target contains an invalid port") from exc
+    if port is not None and not has_scheme:
+        raise ValueError("Bare report targets must not include a port")
     if port not in (None, 443):
         raise ValueError("Target URLs must use the standard HTTPS port")
     if parsed.path not in ("", "/"):
