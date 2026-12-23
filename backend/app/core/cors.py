@@ -9,8 +9,8 @@ def get_cors_origins() -> list[str]:
     """Return a strict allowlist of origins for the read-only web console.
 
     Origins are configured as a comma-separated NITO_CORS_ORIGINS value.
-    Wildcards, credentials, paths, query strings, fragments, and non-loopback
-    plain HTTP origins are rejected.
+    Wildcards, credentials, paths, query strings, fragments, ambiguous backslash
+    or percent-encoded hosts, and non-loopback plain HTTP origins are rejected.
     """
     configured = os.getenv("NITO_CORS_ORIGINS", "")
     origins: list[str] = []
