@@ -84,6 +84,8 @@ def _normalized_target(value: str) -> str:
         raise ValueError("Target must not contain URL credentials")
     if "?" in target or "#" in target:
         raise ValueError("Target must not contain a query or fragment")
+    if parsed.netloc.endswith(":"):
+        raise ValueError("Target contains an empty port")
     try:
         port = parsed.port
     except ValueError as exc:
