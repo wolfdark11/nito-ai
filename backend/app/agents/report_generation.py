@@ -5,6 +5,7 @@ from collections import Counter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from app.ai.router import gateway
+from app.ai.privacy import redact_sensitive_text
 from app.ai.schemas import AIRequest, ChatMessage
 from app.ai.providers import ProviderError
 
@@ -178,10 +179,10 @@ async def _generate_ai_synthesis(
         "findings": [
             {
                 "index": index,
-                "title": item.title[:160],
+                "title": redact_sensitive_text(item.title[:160]),
                 "severity": item.severity,
-                "description": item.description[:500],
-                "recommendation": item.recommendation[:500],
+                "description": redact_sensitive_text(item.description[:500]),
+                "recommendation": redact_sensitive_text(item.recommendation[:500]),
             }
             for index, item in enumerate(considered, start=1)
         ]
