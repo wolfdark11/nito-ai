@@ -15,7 +15,7 @@ Open http://127.0.0.1:5173. Set VITE_API_BASE_URL in .env if needed.
 
 ## Dashboard behavior
 - Use **Refresh data** in the top bar to invalidate and reload the current dashboard queries.
-- The header checks the backend health endpoint and reads the API version from OpenAPI metadata; connectivity is refreshed every 30 seconds and when the window regains focus.
+- The header checks `/health` and OpenAPI metadata, and separately checks `/ready` so a reachable but unready backend is not reported as ready. These checks refresh every 30 seconds and when the window regains focus.
 - Task tables use a dedicated metadata-only endpoint; task inputs, execution results, and error details are not downloaded into the dashboard.
 - Plan summaries use a dedicated endpoint that omits step input payloads while retaining dependency and approval metadata.
 - Run history uses one bounded endpoint and omits persisted step error details from dashboard responses.
