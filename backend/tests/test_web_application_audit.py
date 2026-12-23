@@ -216,3 +216,18 @@ def test_csp_nonce_or_hash_suppresses_unsafe_inline_warning():
     )
 
     assert findings == []
+
+
+
+def test_response_analysis_reports_truncated_header_inspection():
+    findings, cookie_count = audit._analyze_response(
+        {
+            "headers": {},
+            "truncated_headers": ["content-security-policy"],
+        }
+    )
+
+    assert cookie_count == 0
+    assert len(findings) == 1
+    assert findings[0]["severity"] == "info"
+    assert "inspection was truncated" in findings[0]["title"]
