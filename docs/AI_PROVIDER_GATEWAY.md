@@ -40,7 +40,8 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_REPORTING_ENABLED` | Enables optional AI-assisted report synthesis; defaults to false |
 | `NITO_AI_FALLBACKS` | Ordered fallback list, for example `anthropic:your-model-id,ollama:your-local-model` |
 | `NITO_AI_CLOUD_ENABLED` | Server-side cloud permission; defaults to false |
-| `NITO_AI_MAX_OUTPUT_TOKENS` | Global output-token ceiling; defaults to 4096 |\n| `NITO_AI_MAX_ESTIMATED_COST_USD` | Optional process-local estimated cloud-spend ceiling in USD; cloud calls fail closed unless valid prices are configured for each selected route |
+| `NITO_AI_MAX_OUTPUT_TOKENS` | Global output-token ceiling; defaults to 4096 |
+| `NITO_AI_MAX_ESTIMATED_COST_USD` | Optional process-local estimated cloud-spend ceiling in USD; cloud calls fail closed unless valid prices are configured for each selected route |
 | `NITO_AI_TIMEOUT_SECONDS` | Per-request timeout from 1 to 180 seconds |
 | `NITO_AI_PRICE_PROVIDER_MODEL_INPUT_PER_MILLION` | Optional input price for usage estimation |
 | `NITO_AI_PRICE_PROVIDER_MODEL_OUTPUT_PER_MILLION` | Optional output price for usage estimation |
