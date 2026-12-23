@@ -433,6 +433,7 @@ def test_https_inspector_collects_bounded_application_metadata_without_reading_b
     assert len(result["set_cookie_headers"]) == 20
     assert result["cookie_headers_truncated"] is True
     assert result["cookie_values_truncated"] is False
+    assert result["truncated_headers"] == []
     assert response.closed is True
 
 
@@ -455,3 +456,24 @@ def test_https_inspector_marks_truncated_cookie_values(monkeypatch):
 
     assert result["cookie_values_truncated"] is True
     assert len(result["set_cookie_headers"][0]) == 2048
+
+
+
+def test_https_inspector_marks_truncated_selected_header_values(monkeypatch):
+    response = FakeResponse(
+        200,
+        headers=[
+            ("Content-Security-Policy", "default-src 'self'; " + ("x" * 1200))
+        ],
+    )
+    reset_fake_connection(monkeypatch, [response])
+
+    result = agent._inspect_https_target(
+        "https://example.com/",
+        "/",
+        {"example.com"},
+        include_application_headers=True,
+    )
+
+    assert result["truncated_headers"] == ["content-security-policy"]
+    assert len(result["headers"]["content-security-policy"]) == 1024
