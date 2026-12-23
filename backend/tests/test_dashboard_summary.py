@@ -51,6 +51,7 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
             "id": "inventory",
             "title": "Inventory staging assets",
             "action": "asset_inventory",
+            "input": {"authorization_header": "must-not-appear-in-dashboard"},
         }],
     })
     approved_plan = ExecutionPlan.model_validate({
@@ -201,6 +202,10 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
         not hasattr(step, "input")
         for item in dashboard_plans
         for step in item.steps
+    )
+    assert "must-not-appear-in-dashboard" not in (
+        dashboard_plans[0].model_dump_json()
+        + dashboard_plans[1].model_dump_json()
     )
 
     dashboard_runs = dashboard.get_runs(limit=10)
