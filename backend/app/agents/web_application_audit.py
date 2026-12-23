@@ -44,7 +44,7 @@ def _is_valid_csp_nonce_or_hash_source(source: str) -> bool:
     token = source[1:-1]
     if token.startswith("nonce-"):
         encoded = token[6:]
-        expected_length = None
+        expected_length = 16
     else:
         match = re.fullmatch(r"(sha256|sha384|sha512)-([A-Za-z0-9+/_-]+={0,2})", token)
         if match is None:
@@ -67,7 +67,9 @@ def _is_valid_csp_nonce_or_hash_source(source: str) -> bool:
     except (binascii.Error, ValueError):
         return False
     return bool(decoded) and (
-        expected_length is None or len(decoded) == expected_length
+        len(decoded) >= expected_length
+        if token.startswith("nonce-")
+        else len(decoded) == expected_length
     )
 
 
