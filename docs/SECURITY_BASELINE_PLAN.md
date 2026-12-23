@@ -1,6 +1,6 @@
 # NITO Security Baseline Plan
 
-This example combines passive DNS inventory, a read-only HTTPS security-header review, a static configuration snapshot audit, and report generation in one approved orchestration plan.
+This example combines passive DNS inventory, a read-only web application response audit, a static configuration snapshot audit, and report generation in one approved orchestration plan.
 
 ## Preconditions
 
