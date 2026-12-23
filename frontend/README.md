@@ -16,11 +16,11 @@ Open http://127.0.0.1:5173. Set VITE_API_BASE_URL in .env if needed.
 ## Dashboard behavior
 - Use **Refresh data** in the top bar to invalidate and reload the current dashboard queries.
 - The disconnect control remains available on desktop and mobile layouts.
-- The operator session automatically locks after 15 minutes without pointer, keyboard, touch, or scroll activity; the key and query cache are cleared.
+- The operator session automatically locks after 15 minutes without pointer, keyboard, touch, scroll, or visibility activity; the deadline is checked when activity resumes so background-tab timer throttling cannot extend an expired session. The key and query cache are cleared.
 - The dashboard does not request remote web fonts; it uses system font stacks.
 
 ## Security
-- Operator key stays in React memory only. It is not persisted to localStorage, sessionStorage, cookies, or URLs. Reloading clears it.
+- Operator key stays in React memory only. It is not persisted to localStorage, sessionStorage, cookies, or URLs. Reloading clears it. Authenticated requests disable browser HTTP caching and omit ambient browser credentials.
 - This initial UI uses GET endpoints only. It cannot create/queue/cancel tasks, approve plans, materialize tasks, dispatch work, or advance runs.
 - AI usage is process-local telemetry, not a billing ledger.
 
