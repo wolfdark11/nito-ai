@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from app.core.database import database
 from app.core.error_sanitizer import sanitize_error_message
+from app.core.payload_validation import validate_json_payload
 from app.models.task import Task, TaskCreate, TaskStatus
 
 
@@ -207,6 +208,49 @@ class TaskManager:
                     """
                 ).fetchall()
         return [self._row_to_task(row) for row in rows]
+
+    def update_pending_input(
+        self,
+        task_id: str,
+        updates: dict,
+    ) -> Task | None:
+        """Atomically enrich a pending task before it is queued for execution."""
+        if not isinstance(updates, dict):
+            raise ValueError("Task input updates must be an object")
+
+        with database.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM tasks WHERE id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["status"] != "pending":
+                raise ValueError("Only pending tasks can have their input updated")
+
+            current_input = json.loads(row["input"])
+            if set(current_input).intersection(updates):
+                raise ValueError("Task input update cannot replace existing fields")
+            updated_input = {**current_input, **updates}
+            validate_json_payload(updated_input, label="Task input")
+
+            cursor = conn.execute(
+                """
+                UPDATE tasks
+                SET input = ?
+                WHERE id = ? AND status = 'pending'
+                """,
+                (json.dumps(updated_input), task_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Task changed before input update")
+            updated = conn.execute(
+                "SELECT * FROM tasks WHERE id = ?",
+                (task_id,),
+            ).fetchone()
+
+        return self._row_to_task(updated)
 
     def update_status(
         self,
