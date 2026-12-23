@@ -316,7 +316,7 @@ def test_csp_nonce_and_hash_source_prefixes_are_case_sensitive():
 def test_short_csp_nonce_does_not_suppress_unsafe_inline_warning():
     import base64
 
-    nonce = base64.urlsafe_b64encode(b"short").decode().rstrip("=")
+    nonce = base64.urlsafe_b64encode(b"short123").decode().rstrip("=")
     findings = audit._analyze_csp(
         f"script-src 'unsafe-inline' 'nonce-{nonce}'"
     )
