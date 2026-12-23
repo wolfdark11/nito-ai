@@ -145,39 +145,41 @@ async def test_approved_two_agent_plan_executes_in_dependency_order():
 
 
 @pytest.mark.anyio
-async def test_configuration_and_headers_findings_reach_final_report():
+async def test_configuration_and_web_application_findings_reach_final_report(monkeypatch):
     from app.agents.configuration_audit import register_configuration_audit
-    from app.agents.registry import Agent
     from app.agents.report_generation import register_report_generation
+    from app.agents import web_application_audit
+    from app.agents.web_application_audit import register_web_application_audit
+    from app.core.scope import SCOPE_ENV_VAR
 
-    suffix = uuid4().hex
-    headers_agent_id = f"nito-integration-headers-{suffix}"
-    engine = ExecutionEngine(max_workers=1)
-
-    async def headers_executor(agent, task):
-        return {
-            "success": True,
-            "summary": "HTTPS security-header review completed",
-            "output": {
-                "target": task.input["parameters"]["target"],
-                "missing_security_headers": ["content-security-policy"],
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+    monkeypatch.setattr(
+        web_application_audit,
+        "_inspect_https_target",
+        lambda target_url, request_path, allowed_domains, *, include_application_headers: {
+            "status_code": 200,
+            "final_host": "example.com",
+            "redirect_count": 0,
+            "headers": {
+                "strict-transport-security": "max-age=31536000",
+                "content-security-policy": "default-src 'self'",
             },
-        }
+            "missing_security_headers": ["x-frame-options"],
+            "set_cookie_headers": [
+                "session=private-test-value; Secure; HttpOnly; SameSite=Lax"
+            ],
+            "cookie_headers_truncated": False,
+        },
+    )
 
+    engine = ExecutionEngine(max_workers=1)
     register_configuration_audit(registry, engine)
     register_report_generation(registry, engine)
-    registry.register(
-        Agent(
-            id=headers_agent_id,
-            name="Integration Web Security Headers",
-            capabilities=["web_security_headers"],
-        )
-    )
-    engine.register_executor(headers_agent_id, headers_executor)
+    register_web_application_audit(registry, engine)
 
     plan = ExecutionPlan.model_validate(
         {
-            "goal": "Aggregate configuration and HTTPS header findings",
+            "goal": "Aggregate configuration and web application findings",
             "authorized_scope": "example.com test fixture only",
             "authorization_confirmed": True,
             "steps": [
@@ -191,10 +193,9 @@ async def test_configuration_and_headers_findings_reach_final_report():
                     },
                 },
                 {
-                    "id": "headers",
-                    "title": "Review HTTPS security headers",
-                    "action": "web_security_headers",
-                    "agent_id": headers_agent_id,
+                    "id": "web-application",
+                    "title": "Review web application response",
+                    "action": "web_application_audit",
                     "depends_on": ["configuration"],
                     "input": {"target": "example.com"},
                 },
@@ -202,7 +203,7 @@ async def test_configuration_and_headers_findings_reach_final_report():
                     "id": "report",
                     "title": "Generate combined security report",
                     "action": "report_generation",
-                    "depends_on": ["configuration", "headers"],
+                    "depends_on": ["configuration", "web-application"],
                     "input": {
                         "target": "example.com",
                         "findings": [],
@@ -257,7 +258,7 @@ async def test_configuration_and_headers_findings_reach_final_report():
         assert report_task.result["output"]["finding_count"] == 2
         report_markdown = report_task.result["output"]["report_markdown"]
         assert "Debug mode is enabled" in report_markdown
-        assert "Missing security header: content-security-policy" in report_markdown
+        assert "Missing security header: x-frame-options" in report_markdown
+        assert "private-test-value" not in str(report_task.result)
     finally:
         await engine.stop()
-        executor_registry.unregister(headers_agent_id)
