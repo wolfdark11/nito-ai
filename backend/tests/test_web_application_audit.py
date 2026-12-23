@@ -86,6 +86,7 @@ async def test_web_application_audit_uses_server_scope_and_does_not_return_cooki
                 "session=do-not-persist-this; Secure; HttpOnly; SameSite=Lax"
             ],
             "cookie_headers_truncated": False,
+            "cookie_values_truncated": False,
         }
 
     monkeypatch.setattr(audit, "_inspect_https_target", fake_inspect)
@@ -108,6 +109,7 @@ async def test_web_application_audit_uses_server_scope_and_does_not_return_cooki
     }
     assert result["output"]["target"] == "example.com"
     assert result["output"]["cookie_count"] == 1
+    assert result["output"]["cookie_inspection_limited"] is False
     assert result["output"]["missing_security_headers"] == ["x-frame-options"]
     assert "server" not in result["output"]["headers"]
     assert "set_cookie_headers" not in result["output"]
@@ -189,3 +191,19 @@ def test_web_application_audit_registration_is_repeatable():
     assert registry.agent.capabilities == audit.AGENT_CAPABILITIES
     assert engine.executors[audit.AGENT_ID] is audit.execute_web_application_audit
     assert registry.updates == []
+
+
+
+def test_response_analysis_reports_bounded_cookie_inspection():
+    findings, cookie_count = audit._analyze_response(
+        {
+            "headers": {},
+            "set_cookie_headers": [],
+            "cookie_values_truncated": True,
+        }
+    )
+
+    assert cookie_count == 0
+    assert len(findings) == 1
+    assert findings[0]["severity"] == "info"
+    assert "inspection limit" in findings[0]["title"]
