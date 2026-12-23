@@ -129,3 +129,24 @@ def test_configuration_audit_registration_is_repeatable():
     assert registry.agent.capabilities == AGENT_CAPABILITIES
     assert engine.executors[AGENT_ID] is execute_configuration_audit
     assert registry.updates == []
+
+
+
+@pytest.mark.anyio
+async def test_configuration_audit_flags_scalar_values_with_wrong_types():
+    task = Task(
+        title="Review malformed scalar setting",
+        input={
+            "parameters": {
+                "target": "staging.example.test",
+                "settings": {"debug_mode": "true"},
+            }
+        },
+    )
+
+    result = await execute_configuration_audit(
+        Agent(id=AGENT_ID, name="Configuration Auditor"), task
+    )
+
+    assert result["output"]["finding_count"] == 1
+    assert "invalid value type" in result["output"]["findings"][0]["title"]
