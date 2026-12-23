@@ -205,6 +205,14 @@ supports every required capability, dispatch fails closed. It does not fall
 back to an unrelated agent. The web security headers action is intentionally
 separate from the broader web application audit action.
 
+The built-in Configuration Audit agent evaluates a static configuration
+snapshot supplied under the step's `input.settings` object. It does not
+inspect the host or retrieve configuration itself. The Report Generation
+agent can combine its findings with findings and structured outputs from
+direct dependency steps. `network_audit` and `web_application_audit` remain
+schema-supported actions without built-in production executors; they fail
+closed unless a compatible executor is explicitly registered.
+
 ## Execution Engine deployment constraint
 
 The current Execution Engine uses an in-memory `asyncio.Queue` and
