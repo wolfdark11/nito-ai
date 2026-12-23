@@ -510,7 +510,7 @@ async def test_ai_report_synthesis_uses_minimized_input_and_validated_priority_o
                     {
                         "title": "Weak CSP",
                         "severity": "high",
-                        "description": "The policy permits unsafe-inline.",
+                        "description": "The policy permits unsafe-inline; api_key=private-secret-value.",
                         "evidence": "API_KEY=private-secret-value",
                         "recommendation": "Remove unsafe-inline.",
                     },
@@ -539,6 +539,7 @@ async def test_ai_report_synthesis_uses_minimized_input_and_validated_priority_o
     assert request.allow_cloud is False
     assert "private-target.example" not in user_content
     assert "private-secret-value" not in user_content
+    assert "[REDACTED]" in user_content
     assert "Private response evidence" not in user_content
     assert "Weak CSP" in user_content
     assert "AI-Assisted Synthesis" in report
