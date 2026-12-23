@@ -2,12 +2,19 @@ import json
 import os
 from collections import Counter
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
-from app.ai.router import gateway
 from app.ai.privacy import redact_sensitive_text
-from app.ai.schemas import AIRequest, ChatMessage
 from app.ai.providers import ProviderError
+from app.ai.router import gateway
+from app.ai.schemas import AIRequest, ChatMessage
 
 from app.agents.registry import Agent
 from app.models.execution import ExecutionResult
@@ -205,7 +212,10 @@ async def _generate_ai_synthesis(
         response = await gateway.generate(request)
         payload = json.loads(response.content)
         synthesis = AIReportSynthesis.model_validate(payload)
-        if any(index < 1 or index > len(considered) for index in synthesis.priority_order):
+        if any(
+            index < 1 or index > len(considered)
+            for index in synthesis.priority_order
+        ):
             raise ValueError("AI priority order references an unknown finding")
     except (ProviderError, ValidationError, ValueError):
         return None, {
@@ -214,11 +224,17 @@ async def _generate_ai_synthesis(
         }
 
     return synthesis, {
-        "status": "generated_with_truncation" if len(findings) > MAX_AI_FINDINGS else "generated",
+        "status": (
+            "generated_with_truncation"
+            if len(findings) > MAX_AI_FINDINGS
+            else "generated"
+        ),
         "provider": response.provider,
         "model": response.model,
         "findings_considered": len(considered),
     }
+
+
 
 def _markdown_text(value: str) -> str:
     """Keep supplied finding text from changing the report's Markdown structure."""
