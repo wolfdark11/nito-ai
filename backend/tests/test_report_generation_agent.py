@@ -407,3 +407,36 @@ async def test_report_generation_rejects_blank_target():
         await execute_report_generation(
             Agent(id=AGENT_ID, name="Report Generator"), task
         )
+
+
+
+@pytest.mark.anyio
+async def test_report_generation_rejects_dependency_results_for_another_target():
+    task = Task(
+        title="Reject mixed-target report",
+        input={
+            "parameters": {
+                "target": "example.test",
+                "findings": [],
+            },
+            "dependency_results": {
+                "configuration": {
+                    "task_id": "configuration-task",
+                    "agent_id": "configuration-agent",
+                    "result": {
+                        "success": True,
+                        "summary": "Configuration reviewed",
+                        "output": {
+                            "target": "other.example.test",
+                            "findings": [],
+                        },
+                    },
+                }
+            },
+        },
+    )
+
+    with pytest.raises(ValueError, match="does not match the report target"):
+        await execute_report_generation(
+            Agent(id=AGENT_ID, name="Report Generator"), task
+        )
