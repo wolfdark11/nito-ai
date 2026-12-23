@@ -49,7 +49,7 @@ The agent:
   using a case-insensitive, whitespace-normalized fingerprint. The report
   exposes the number of duplicate findings omitted.
 
-If a dependency output includes a `target`, it must match the report target (case-insensitive, ignoring a trailing DNS dot). Mismatched-target data is rejected rather than mixed into the report.
+If a dependency output includes a `target`, its normalized host must match the report target. Bare domains and HTTPS origins are compared by host; case, IDNA form, and a trailing DNS dot are normalized. URL credentials, query strings, and fragments are rejected. Mismatched-target data is rejected rather than mixed into the report.
 
 Only direct dependencies are included. Add every required source step to the
 report step's `depends_on` list. Upstream execution results are validated
