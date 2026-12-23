@@ -198,3 +198,17 @@ async def test_report_agent_aggregates_configuration_audit_findings():
 
     assert report["output"]["finding_count"] == 1
     assert "Debug mode is enabled" in report["output"]["report_markdown"]
+
+
+
+@pytest.mark.anyio
+async def test_configuration_audit_rejects_blank_target():
+    task = Task(
+        title="Reject blank target",
+        input={"parameters": {"target": "   ", "settings": {}}},
+    )
+
+    with pytest.raises(ValueError, match="valid settings"):
+        await execute_configuration_audit(
+            Agent(id=AGENT_ID, name="Configuration Auditor"), task
+        )
