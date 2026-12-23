@@ -21,6 +21,16 @@ The summary is computed from SQLite state at request time. It is intended for
 operational visibility, not as a transactional snapshot across all tables.
 
 
+## Dashboard task records
+
+Authenticated `GET /dashboard/tasks` returns a bounded page of task metadata
+for the read-only console. It supports `limit` from 1 to 100, `offset`
+from 0 to 10,000, and an optional lifecycle `status` filter. The response
+contains only task ID, title, assigned agent ID, status, and lifecycle
+timestamps. It deliberately excludes task inputs, results, and error details;
+the console should use this endpoint instead of the full `GET /tasks/`
+resource when rendering task lists.
+
 ## Recent activity
 
 Authenticated `GET /dashboard/recent-activity` returns a bounded page of
@@ -52,8 +62,8 @@ available. The endpoint supports `limit` from 1 to 100 and `offset` from 0 to
 
 The initial React dashboard consumes only authenticated GET endpoints:
 
-- `GET /dashboard/summary`, `/dashboard/recent-activity`, and `/dashboard/agent-performance`.
-- `GET /api/agents/` and `/tasks/`.
+- `GET /dashboard/summary`, `/dashboard/tasks`, `/dashboard/recent-activity`, and `/dashboard/agent-performance`.
+- `GET /api/agents/`; task lists use the payload-minimized `/dashboard/tasks` endpoint.
 - `GET /orchestrator/plans`, `/orchestrator/runs/{run_id}`, `/ai/providers`, and `/ai/usage`.
 
 The browser console does not create, queue, cancel, retry, approve, materialize, dispatch, or advance work. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and limits recent run detail lookups to the latest ten activity records.
