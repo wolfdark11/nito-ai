@@ -1,7 +1,7 @@
 import json
 from collections import Counter
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.agents.registry import Agent
 from app.models.execution import ExecutionResult
@@ -39,6 +39,13 @@ class ReportInput(BaseModel):
     target: str = Field(min_length=1, max_length=253)
     findings: list[ReportFinding] = Field(max_length=100)
     dependency_results: dict[str, DependencyResult] = Field(default_factory=dict)
+
+    @field_validator("target")
+    @classmethod
+    def validate_target(cls, value):
+        if not value.strip():
+            raise ValueError("Target must not be blank")
+        return value.strip()
 
 
 def _dependency_findings(dependency_results: dict[str, DependencyResult]) -> list[ReportFinding]:
