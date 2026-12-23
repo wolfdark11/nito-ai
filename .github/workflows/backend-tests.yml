@@ -2,6 +2,10 @@ name: Backend Tests
 
 on:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: backend-tests-${{ github.event.pull_request.number || github.ref }}
