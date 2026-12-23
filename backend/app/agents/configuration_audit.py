@@ -38,6 +38,32 @@ class ConfigurationAuditInput(BaseModel):
 
 
 def _evaluate_setting(name: str, value) -> tuple[str, str, str] | None:
+    boolean_settings = {
+        "debug_mode",
+        "default_credentials_enabled",
+        "mfa_required",
+        "audit_logging_enabled",
+        "public_admin_interface",
+        "encryption_at_rest",
+    }
+    if name in boolean_settings and not isinstance(value, bool):
+        return (
+            f"{name} has an invalid value type",
+            f"Set {name} to an explicit boolean value.",
+            "This check expects a boolean setting and cannot assess the supplied value safely.",
+        )
+    if name in {"password_min_length", "session_timeout_minutes"} and type(value) is not int:
+        return (
+            f"{name} has an invalid value type",
+            f"Set {name} to an integer value.",
+            "This check expects an integer setting and cannot assess the supplied value safely.",
+        )
+    if name == "tls_min_version" and not isinstance(value, str):
+        return (
+            "tls_min_version has an invalid value type",
+            "Set the minimum TLS version to the string value 1.2 or 1.3.",
+            "This check expects a string protocol version and cannot assess the supplied value safely.",
+        )
     if name == "debug_mode" and value is True:
         return (
             "Debug mode is enabled",
