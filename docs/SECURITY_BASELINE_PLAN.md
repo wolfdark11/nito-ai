@@ -27,9 +27,9 @@ The plan's `authorized_scope` is an audit declaration. It does not expand or rep
       }
     },
     {
-      "id": "web-headers",
-      "title": "Review HTTPS security headers",
-      "action": "web_security_headers",
+      "id": "web-application-audit",
+      "title": "Review web application response security",
+      "action": "web_application_audit",
       "depends_on": ["asset-inventory"],
       "input": {
         "target": "example.com"
@@ -58,7 +58,7 @@ The plan's `authorized_scope` is an audit declaration. It does not expand or rep
       "id": "report",
       "title": "Generate combined security assessment",
       "action": "report_generation",
-      "depends_on": ["asset-inventory", "web-headers", "configuration"],
+      "depends_on": ["asset-inventory", "web-application-audit", "configuration"],
       "input": {
         "target": "example.com",
         "findings": []
@@ -80,13 +80,13 @@ The plan validator returns a dependency order but does not execute anything. Hum
 6. Materialize pending tasks with `POST /orchestrator/runs/{run_id}/materialize`.
 7. Advance the run with `POST /orchestrator/runs/{run_id}/advance`.
 
-Plan materialization nests each step's input under `parameters`. Asset Inventory and Web Security Headers independently enforce the server-side domain allowlist before network access. Configuration Audit evaluates only the supplied settings snapshot. The final report step receives the structured outputs of all three direct dependencies.
+Plan materialization nests each step's input under `parameters`. Asset Inventory and Web Application Audit independently enforce the server-side domain allowlist before network access. Configuration Audit evaluates only the supplied settings snapshot. The final report step receives the structured outputs of all three direct dependencies.
 
 ## Safety limits
 
 - Asset Inventory performs passive DNS resolution only.
-- Web Security Headers sends a single read-only HTTPS GET, follows at most three in-scope HTTPS redirects, and does not read the response body.
-- Asset Inventory and Web Security Headers use exact server-configured domain matching.
+- Web Application Audit sends a single read-only HTTPS GET, follows at most three in-scope HTTPS redirects, and does not read the response body or persist cookie values.
+- Asset Inventory and Web Application Audit use exact server-configured domain matching.
 - Configuration Audit performs no network or host inspection; omitted settings are reported as not provided, not as passing.
 - Report Generation uses validated direct-dependency outputs and performs no network activity.
 - The plan cannot bypass operator authentication, human approval, or the shared scope policy.
