@@ -41,9 +41,11 @@ def _analyze_csp(value: str) -> list[dict]:
     for raw_directive in value.split(";"):
         parts = raw_directive.strip().split()
         if parts:
-            directives[parts[0].casefold()] = {
-                item.casefold() for item in parts[1:]
-            }
+            directive_name = parts[0].casefold()
+            if directive_name not in directives:
+                directives[directive_name] = {
+                    item.casefold() for item in parts[1:]
+                }
 
     script_eval_sources = directives.get(
         "script-src",
