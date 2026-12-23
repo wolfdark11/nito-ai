@@ -57,8 +57,55 @@ class PlanExecutionCoordinator:
             active_step_id=step_id,
         )
 
+    async def _dependency_results(self, run_id: str, step) -> dict:
+        results = {}
+        for dependency_id in step.depends_on:
+            dependency_task_id = await self._db(
+                self.materializer.get_task_id,
+                run_id,
+                dependency_id,
+            )
+            if dependency_task_id is None:
+                raise ValueError(
+                    f"Dependency '{dependency_id}' has no materialized task"
+                )
+            dependency_task = await self._db(
+                self.tasks.get_task,
+                dependency_task_id,
+            )
+            if dependency_task is None or dependency_task.status != "completed":
+                raise ValueError(
+                    f"Dependency '{dependency_id}' has not completed successfully"
+                )
+            if dependency_task.result is None:
+                raise ValueError(
+                    f"Dependency '{dependency_id}' has no execution result"
+                )
+            results[dependency_id] = {
+                "task_id": dependency_task.id,
+                "agent_id": dependency_task.agent_id,
+                "result": dependency_task.result,
+            }
+        return results
+
     async def _dispatch(self, run_id: str, step_id: str, task_id: str):
         try:
+            run = await self._db(self.scheduler.get_run, run_id)
+            step = next(
+                (item for item in run.steps if item.step_id == step_id),
+                None,
+            ) if run is not None else None
+            if step is None:
+                raise LookupError("Orchestration step not found")
+            if step.depends_on:
+                dependency_results = await self._dependency_results(run_id, step)
+                updated = await self._db(
+                    self.tasks.update_pending_input,
+                    task_id,
+                    {"dependency_results": dependency_results},
+                )
+                if updated is None:
+                    raise LookupError("Dependent task was not found")
             task = await self.agent_orchestrator.dispatch_existing_task(task_id)
         except Exception as exc:
             current = await self._db(self.tasks.get_task, task_id)
