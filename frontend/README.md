@@ -16,6 +16,7 @@ Open http://127.0.0.1:5173. Set VITE_API_BASE_URL in .env if needed.
 ## Dashboard behavior
 - Use **Refresh data** in the top bar to invalidate and reload the current dashboard queries.
 - The header checks the backend health endpoint and displays the live API version; connectivity is refreshed every 30 seconds and when the window regains focus.
+- Task tables use a dedicated metadata-only endpoint; task inputs, execution results, and error details are not downloaded into the dashboard.
 - The disconnect control remains available on desktop and mobile layouts.
 - The operator session automatically locks after 15 minutes without pointer, keyboard, touch, scroll, or visibility activity; the deadline is checked when activity resumes so background-tab timer throttling cannot extend an expired session. The key and query cache are cleared.
 - The dashboard does not request remote web fonts; it uses system font stacks.
