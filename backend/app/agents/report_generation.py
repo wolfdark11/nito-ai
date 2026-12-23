@@ -41,6 +41,63 @@ class ReportInput(BaseModel):
     dependency_results: dict[str, DependencyResult] = Field(default_factory=dict)
 
 
+def _dependency_findings(dependency_results: dict[str, DependencyResult]) -> list[ReportFinding]:
+    findings = []
+    for step_id, context in dependency_results.items():
+        output = context.result.output
+        raw_findings = output.get("findings", [])
+        if not isinstance(raw_findings, list):
+            raise ValueError(
+                f"Dependency '{step_id}' returned an invalid findings collection"
+            )
+        for raw_finding in raw_findings:
+            if not isinstance(raw_finding, dict):
+                raise ValueError(
+                    f"Dependency '{step_id}' returned an invalid finding"
+                )
+            allowed_fields = {
+                "title",
+                "severity",
+                "description",
+                "evidence",
+                "recommendation",
+            }
+            try:
+                findings.append(
+                    ReportFinding.model_validate(
+                        {
+                            key: value
+                            for key, value in raw_finding.items()
+                            if key in allowed_fields
+                        }
+                    )
+                )
+            except ValidationError as exc:
+                raise ValueError(
+                    f"Dependency '{step_id}' returned a malformed finding"
+                ) from exc
+
+        missing_headers = output.get("missing_security_headers", [])
+        if not isinstance(missing_headers, list) or any(
+            not isinstance(header, str) or not header.strip()
+            for header in missing_headers
+        ):
+            raise ValueError(
+                f"Dependency '{step_id}' returned invalid security header data"
+            )
+        for header in missing_headers:
+            findings.append(
+                ReportFinding(
+                    title=f"Missing security header: {header}",
+                    severity="medium",
+                    description=f"The HTTPS response did not include the {header} header.",
+                    evidence=f"missing_security_headers contains {header}",
+                    recommendation=f"Review and configure the {header} response header.",
+                )
+            )
+    return findings
+
+
 def _markdown_text(value: str) -> str:
     """Keep supplied finding text from changing the report's Markdown structure."""
     return (
@@ -74,12 +131,14 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
     except ValidationError as exc:
         raise ValueError("Report input must contain a target and valid findings") from exc
 
-    counts = Counter(item.severity for item in report_input.findings)
+    findings = list(report_input.findings)
+    findings.extend(_dependency_findings(report_input.dependency_results))
+    counts = Counter(item.severity for item in findings)
     lines = [
         "# Security Assessment Report",
         "",
         f"**Target:** {_markdown_text(report_input.target)}",
-        f"**Findings:** {len(report_input.findings)}",
+        f"**Findings:** {len(findings)}",
         "",
         "## Severity Summary",
         "",
@@ -90,10 +149,10 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
     )
     lines.extend(["", "## Findings", ""])
 
-    if not report_input.findings:
+    if not findings:
         lines.append("No findings were supplied for this report.")
     else:
-        for index, finding in enumerate(report_input.findings, start=1):
+        for index, finding in enumerate(findings, start=1):
             lines.extend(
                 [
                     f"### {index}. {_markdown_text(finding.title)}",
@@ -140,18 +199,22 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
     report = "\n".join(lines).strip() + "\n"
     return {
         "success": True,
-        "summary": f"Generated a report for {len(report_input.findings)} finding(s)",
+        "summary": f"Generated a report for {len(findings)} finding(s)",
         "output": {
             "report_type": "security_assessment",
             "target": report_input.target,
-            "finding_count": len(report_input.findings),
+            "finding_count": len(findings),
             "severity_counts": {key: counts.get(key, 0) for key in SEVERITIES},
             "report_markdown": report,
         },
         "metadata": {
             "agent_id": AGENT_ID,
             "generation_mode": "deterministic",
-            "source": "task_input",
+            "source": (
+                "task_input_and_dependency_results"
+                if report_input.dependency_results
+                else "task_input"
+            ),
         },
     }
 
