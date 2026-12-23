@@ -1,6 +1,8 @@
 import asyncio
+import ipaddress
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from app.ai.config import ProviderConfig, load_provider_configs
 from app.ai.privacy import redact_sensitive_text
@@ -52,6 +54,18 @@ class AIProviderGateway:
                 seen.add(key)
         return unique[:4]
 
+    @staticmethod
+    def _is_local_ollama(config: ProviderConfig) -> bool:
+        if config.kind != "ollama":
+            return False
+        hostname = urlsplit(config.base_url).hostname
+        if hostname == "localhost":
+            return True
+        try:
+            return hostname is not None and ipaddress.ip_address(hostname).is_loopback
+        except ValueError:
+            return False
+
     async def generate(self, request: AIRequest) -> AIResponse:
         try:
             max_tokens = int(os.getenv("NITO_AI_MAX_OUTPUT_TOKENS", "4096"))
@@ -65,9 +79,11 @@ class AIProviderGateway:
         routes = self._route(request.task_type)
         cloud_enabled = os.getenv("NITO_AI_CLOUD_ENABLED", "false").casefold() in {"1", "true", "yes"}
         last_error = None
+        is_reporting = request.task_type == "reporting"
+        max_attempts = 1 if is_reporting else 2
         for index, route in enumerate(routes):
             config = self.configs[route.provider]
-            is_local = config.kind == "ollama"
+            is_local = self._is_local_ollama(config)
             if not is_local and not (cloud_enabled and request.allow_cloud):
                 last_error = ProviderError(
                     "Cloud AI requires server-side enablement and explicit request consent"
@@ -81,10 +97,21 @@ class AIProviderGateway:
                     for item in messages
                 ]
             safe_request = request.model_copy(update={"messages": messages})
-            provider_config = ProviderConfig(**{**config.__dict__, "model": route.model})
+            provider_timeout = (
+                min(config.timeout_seconds, 20.0)
+                if is_reporting
+                else config.timeout_seconds
+            )
+            provider_config = ProviderConfig(
+                **{
+                    **config.__dict__,
+                    "model": route.model,
+                    "timeout_seconds": provider_timeout,
+                }
+            )
             provider = HTTPProvider(provider_config)
 
-            for attempt in range(2):
+            for attempt in range(max_attempts):
                 try:
                     result: ProviderResult = await provider.generate(safe_request)
                     estimated = self.usage.record(route.provider, route.model, result.usage)
@@ -98,9 +125,11 @@ class AIProviderGateway:
                     )
                 except ProviderError as exc:
                     last_error = exc
-                    if not exc.retryable or attempt == 1:
+                    if not exc.retryable or attempt == max_attempts - 1:
                         break
                     await asyncio.sleep(0.2 * (attempt + 1))
+            if is_reporting:
+                break
 
         raise ProviderError(str(last_error or "AI request failed")) from None
 

@@ -128,3 +128,115 @@ async def test_local_provider_does_not_require_cloud_consent(monkeypatch):
 
     assert response.provider == "ollama"
     assert response.content == "local result"
+
+
+
+@pytest.mark.anyio
+async def test_reporting_route_uses_one_attempt_and_caps_provider_timeout(monkeypatch):
+    monkeypatch.setenv("NITO_AI_ROUTE_REPORTING", "openai:first-model")
+    monkeypatch.setenv("NITO_AI_FALLBACKS", "anthropic:second-model")
+    monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "true")
+    calls = []
+
+    class FakeProvider:
+        def __init__(self, config):
+            self.config = config
+
+        async def generate(self, request):
+            calls.append(self.config)
+            raise ProviderError("temporary reporting outage", retryable=True)
+
+    monkeypatch.setattr("app.ai.router.HTTPProvider", FakeProvider)
+    gateway = AIProviderGateway({
+        "openai": _config("openai"),
+        "anthropic": _config("anthropic", "anthropic", "second-model"),
+    })
+    request = AIRequest(
+        task_type="reporting",
+        messages=[ChatMessage(role="user", content="Summarize supplied findings")],
+        max_tokens=100,
+        allow_cloud=True,
+    )
+
+    with pytest.raises(ProviderError, match="temporary reporting outage"):
+        await gateway.generate(request)
+
+    assert len(calls) == 1
+    assert calls[0].name == "openai"
+    assert calls[0].timeout_seconds == 20
+
+@pytest.mark.anyio
+async def test_remote_ollama_requires_server_policy_and_request_consent(monkeypatch):
+    monkeypatch.setenv("NITO_AI_ROUTE_PLANNING", "ollama:remote-model")
+    monkeypatch.setenv("NITO_AI_FALLBACKS", "")
+    monkeypatch.setenv("NITO_AI_MAX_OUTPUT_TOKENS", "4096")
+    remote_ollama = ProviderConfig(
+        name="ollama",
+        kind="ollama",
+        base_url="https://ollama.example",
+        model="remote-model",
+        enabled=True,
+    )
+    gateway = AIProviderGateway({"ollama": remote_ollama})
+
+    monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "false")
+    with pytest.raises(ProviderError, match="server-side enablement"):
+        await gateway.generate(_request(allow_cloud=True))
+
+    monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "true")
+    with pytest.raises(ProviderError, match="explicit request consent"):
+        await gateway.generate(_request(allow_cloud=False))
+
+
+@pytest.mark.anyio
+async def test_remote_ollama_cloud_request_redacts_sensitive_content(monkeypatch):
+    monkeypatch.setenv("NITO_AI_ROUTE_PLANNING", "ollama:remote-model")
+    monkeypatch.setenv("NITO_AI_FALLBACKS", "")
+    monkeypatch.setenv("NITO_AI_MAX_OUTPUT_TOKENS", "4096")
+    monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "true")
+    captured = {}
+
+    class FakeProvider:
+        def __init__(self, config):
+            self.config = config
+
+        async def generate(self, request):
+            captured["config"] = self.config
+            captured["request"] = request
+            return ProviderResult("safe result", TokenUsage(total_tokens=5))
+
+    monkeypatch.setattr("app.ai.router.HTTPProvider", FakeProvider)
+    remote_ollama = ProviderConfig(
+        name="ollama",
+        kind="ollama",
+        base_url="https://ollama.example",
+        model="remote-model",
+        enabled=True,
+    )
+    gateway = AIProviderGateway({"ollama": remote_ollama})
+    request = AIRequest(
+        task_type="planning",
+        messages=[
+            ChatMessage(role="user", content="api_key=private-secret-value")
+        ],
+        max_tokens=100,
+        allow_cloud=True,
+    )
+
+    response = await gateway.generate(request)
+
+    assert response.provider == "ollama"
+    assert captured["config"].base_url == "https://ollama.example"
+    assert "private-secret-value" not in captured["request"].messages[0].content
+    assert "[REDACTED]" in captured["request"].messages[0].content
+
+
+
+
+def test_redaction_removes_quoted_credentials_with_whitespace():
+    value = 'password: "a long private password" client_secret: \'another secret value\''
+    result = redact_sensitive_text(value)
+
+    assert "a long private password" not in result
+    assert "another secret value" not in result
+    assert result.count("[REDACTED]") == 2

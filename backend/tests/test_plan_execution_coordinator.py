@@ -215,7 +215,7 @@ def test_pending_task_enrichment_enforces_payload_limits(coordinator_context):
     with pytest.raises(ValueError, match="cannot exceed"):
         tasks.update_pending_input(
             task_id,
-            {"dependency_results": {"inventory": {"output": "x" * 70000}}},
+            {"dependency_results": {"inventory": {"output": ["x" * 8000 for _ in range(9)]}}},
         )
 
 
