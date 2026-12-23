@@ -191,6 +191,9 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     assert all(not hasattr(item, "input") for item in dashboard_tasks)
     assert all(not hasattr(item, "result") for item in dashboard_tasks)
     assert all(not hasattr(item, "error") for item in dashboard_tasks)
+    assert "must-not-appear-in-dashboard" not in "".join(
+        item.model_dump_json() for item in dashboard_tasks
+    )
 
     dashboard_plans = dashboard.get_plans(limit=10)
     assert {item.plan_id for item in dashboard_plans} == {
@@ -208,6 +211,12 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
         + dashboard_plans[1].model_dump_json()
     )
 
+    with database.connect() as conn:
+        conn.execute(
+            "UPDATE orchestration_session_run_steps SET error = ? WHERE run_id = ?",
+            ("must-not-appear-in-dashboard-run", run.run_id),
+        )
+
     dashboard_runs = dashboard.get_runs(limit=10)
     assert len(dashboard_runs) == 1
     assert dashboard_runs[0].run_id == run.run_id
@@ -215,4 +224,7 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     assert dashboard_runs[0].steps[0].step_id == "inventory"
     assert dashboard_runs[0].steps[0].status == "ready"
     assert all(not hasattr(step, "error") for step in dashboard_runs[0].steps)
+    assert "must-not-appear-in-dashboard-run" not in (
+        dashboard_runs[0].model_dump_json()
+    )
 
