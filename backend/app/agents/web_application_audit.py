@@ -67,8 +67,11 @@ def _analyze_csp(value: str) -> list[dict]:
             )
         )
     has_nonce_or_hash = any(
-        source.startswith("'nonce-")
-        or re.fullmatch(r"'sha(?:256|384|512)-[^']+'", source)
+        re.fullmatch(r"'nonce-[A-Za-z0-9+/_-]+={0,2}'", source)
+        or re.fullmatch(
+            r"'sha(?:256|384|512)-[A-Za-z0-9+/_-]+={0,2}'",
+            source,
+        )
         for source in script_element_sources
     )
     if "'unsafe-inline'" in script_element_sources and not has_nonce_or_hash:
