@@ -20,10 +20,13 @@ Set provider credentials and current model identifiers only in the backend proce
 
 | Variable | Purpose |
 | --- | --- |
+| `NITO_AI_OPENAI_BASE_URL` | OpenAI-compatible API base URL; defaults to `https://api.openai.com/v1` |
 | `NITO_AI_OPENAI_API_KEY` | OpenAI credential |
 | `NITO_AI_OPENAI_MODEL` | OpenAI model |
+| `NITO_AI_ANTHROPIC_BASE_URL` | Anthropic API base URL; defaults to `https://api.anthropic.com/v1` |
 | `NITO_AI_ANTHROPIC_API_KEY` | Anthropic credential |
 | `NITO_AI_ANTHROPIC_MODEL` | Anthropic model |
+| `NITO_AI_GEMINI_BASE_URL` | Gemini API base URL; defaults to Google's Generative Language API |
 | `NITO_AI_GEMINI_API_KEY` | Gemini credential |
 | `NITO_AI_GEMINI_MODEL` | Gemini model |
 | `NITO_AI_OLLAMA_BASE_URL` | Ollama endpoint; HTTP is restricted to loopback hosts, while remote HTTPS endpoints are treated as cloud providers |
