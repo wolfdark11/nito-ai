@@ -242,3 +242,91 @@ async def test_coordinator_fails_closed_when_dependency_result_is_missing(coordi
     assert result.action == "failed"
     assert result.run.status == "failed"
     assert result.run.steps[1].status == "failed"
+
+
+
+class QueuedOrchestrator:
+    def __init__(self, tasks):
+        self.tasks = tasks
+        self.dispatched = []
+
+    async def dispatch_existing_task(self, task_id):
+        self.dispatched.append(task_id)
+        return self.tasks.update_status(task_id, "queued")
+
+
+@pytest.mark.anyio
+async def test_coordinator_resumes_after_restart_without_redispatching_queued_task(
+    coordinator_context,
+):
+    scheduler, materializer, tasks, run = coordinator_context
+    first_task_id = materializer.get_task_id(run.run_id, "inventory")
+    first_orchestrator = QueuedOrchestrator(tasks)
+    first_coordinator = PlanExecutionCoordinator(
+        scheduler=scheduler,
+        materializer=materializer,
+        tasks=tasks,
+        agent_orchestrator=first_orchestrator,
+    )
+
+    dispatched = await first_coordinator.advance(run.run_id)
+    assert dispatched.action == "dispatched"
+    assert first_orchestrator.dispatched == [first_task_id]
+
+    # A new coordinator instance represents a backend process restart.
+    resumed_orchestrator = QueuedOrchestrator(tasks)
+    resumed_coordinator = PlanExecutionCoordinator(
+        scheduler=scheduler,
+        materializer=materializer,
+        tasks=tasks,
+        agent_orchestrator=resumed_orchestrator,
+    )
+    waiting = await resumed_coordinator.advance(run.run_id)
+
+    assert waiting.action == "waiting"
+    assert waiting.active_step_id == "inventory"
+    assert resumed_orchestrator.dispatched == []
+    assert tasks.get_task(first_task_id).status == "queued"
+
+    tasks.update_status(first_task_id, "running")
+    tasks.update_status(
+        first_task_id,
+        "completed",
+        result={"success": True, "summary": "Recovered execution completed"},
+    )
+
+    next_step = await resumed_coordinator.advance(run.run_id)
+    assert next_step.action == "dispatched"
+    assert next_step.active_step_id == "configuration"
+    assert resumed_orchestrator.dispatched == [
+        materializer.get_task_id(run.run_id, "configuration")
+    ]
+
+
+@pytest.mark.anyio
+async def test_failed_running_task_fails_run_and_cancels_dependent_task(
+    coordinator_context,
+):
+    scheduler, materializer, tasks, run = coordinator_context
+    first_task_id = materializer.get_task_id(run.run_id, "inventory")
+    tasks.update_status(first_task_id, "queued")
+    tasks.update_status(first_task_id, "running")
+    tasks.update_status(first_task_id, "failed", error="Inventory executor failed")
+
+    orchestrator = QueuedOrchestrator(tasks)
+    coordinator = PlanExecutionCoordinator(
+        scheduler=scheduler,
+        materializer=materializer,
+        tasks=tasks,
+        agent_orchestrator=orchestrator,
+    )
+
+    result = await coordinator.advance(run.run_id)
+    dependent_task_id = materializer.get_task_id(run.run_id, "configuration")
+
+    assert result.action == "failed"
+    assert result.run.status == "failed"
+    assert result.run.steps[0].status == "failed"
+    assert result.run.steps[1].status == "skipped"
+    assert tasks.get_task(dependent_task_id).status == "cancelled"
+    assert orchestrator.dispatched == []
