@@ -13,6 +13,11 @@ npm run dev
 
 Open http://127.0.0.1:5173. Set VITE_API_BASE_URL in .env if needed.
 
+## Dashboard behavior
+- Use **Refresh data** in the top bar to invalidate and reload the current dashboard queries.
+- The disconnect control remains available on desktop and mobile layouts.
+- The dashboard does not request remote web fonts; it uses system font stacks.
+
 ## Security
 - Operator key stays in React memory only. It is not persisted to localStorage, sessionStorage, cookies, or URLs. Reloading clears it.
 - This initial UI uses GET endpoints only. It cannot create/queue/cancel tasks, approve plans, materialize tasks, dispatch work, or advance runs.
