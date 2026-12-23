@@ -74,10 +74,11 @@ generated and its `ai_synthesis_status` records the outcome.
 
 The prompt contains at most 30 findings and includes only each finding's
 index, title, severity, description, and recommendation. Descriptions and
-recommendations are truncated to 350 characters. The target, evidence fields,
-raw dependency outputs, and cookie data are not sent to the model. Common
-credential patterns are redacted before every provider call, including local
-providers.
+recommendations are truncated to 350 characters. The target field, evidence fields, raw dependency outputs, and raw cookie
+headers are omitted. Finding titles, descriptions, and recommendations are
+included after common credential patterns are redacted before every provider
+call, including local providers. Operators should not place other sensitive
+data in those finding text fields.
 
 Cloud use requires both `allow_cloud: true` in the approved report step and
 server-side `NITO_AI_CLOUD_ENABLED=true`. Otherwise the gateway will only
