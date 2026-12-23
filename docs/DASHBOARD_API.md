@@ -23,8 +23,10 @@ operational visibility, not as a transactional snapshot across all tables.
 
 ## Dashboard orchestration runs
 
-Authenticated `GET /dashboard/runs` returns a bounded page of run progress,
-including run/session IDs, lifecycle state, timestamps, step positions,
+Authenticated `GET /dashboard/runs` returns a bounded page of run progress.
+The `limit` parameter accepts 1 to 100 records (default 20), and `offset`
+accepts 0 to 10,000 records (default 0). The endpoint includes run/session
+IDs, lifecycle state, timestamps, step positions,
 dependencies, task IDs, and step states. It deliberately omits persisted step
 error details. The read-only console should use this endpoint rather than
 fetching individual `/orchestrator/runs/{run_id}` resources.
@@ -32,7 +34,9 @@ fetching individual `/orchestrator/runs/{run_id}` resources.
 ## Dashboard plan records
 
 Authenticated `GET /dashboard/plans` returns a bounded page of plan metadata
-and dependency structure. It includes plan ID, goal, declared authorized
+and dependency structure. The `limit` parameter accepts 1 to 100 records
+(default 50), and `offset` accepts 0 to 10,000 records (default 0). It includes
+plan ID, goal, declared authorized
 scope, approval state, creation timestamp, and step IDs/titles/actions/
 dependencies. It deliberately omits every step's input payload. The read-only
 console should use this endpoint instead of the full
