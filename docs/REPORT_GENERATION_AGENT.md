@@ -84,6 +84,8 @@ server-side `NITO_AI_CLOUD_ENABLED=true`. Otherwise the gateway will only
 use an eligible local provider. Cloud requests also pass through the gateway's
 credential redaction.
 
+The reporting route uses one eligible provider attempt with a maximum
+20-second timeout; provider failure falls back to the deterministic report.
 The model must return a bounded JSON summary and a list of 1-based finding
 indexes. If more than 30 findings exist, the report marks the synthesis as
 partial and states that remaining findings were not included in model analysis. The response is validated; invalid or unavailable AI output is
