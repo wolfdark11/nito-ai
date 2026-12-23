@@ -14,7 +14,7 @@ The plan's `authorized_scope` is an audit declaration. It does not expand or rep
 
 ```json
 {
-  "goal": "Collect a scoped passive inventory and review HTTPS security headers",
+  "goal": "Collect scoped asset, HTTPS, and configuration evidence and generate a report",
   "authorized_scope": "example.com",
   "authorization_confirmed": false,
   "steps": [
@@ -22,7 +22,6 @@ The plan's `authorized_scope` is an audit declaration. It does not expand or rep
       "id": "asset-inventory",
       "title": "Collect passive DNS inventory",
       "action": "asset_inventory",
-      "required_capabilities": ["asset_inventory"],
       "input": {
         "target": "example.com"
       }
@@ -31,10 +30,38 @@ The plan's `authorized_scope` is an audit declaration. It does not expand or rep
       "id": "web-headers",
       "title": "Review HTTPS security headers",
       "action": "web_security_headers",
-      "required_capabilities": ["web_security_headers"],
       "depends_on": ["asset-inventory"],
       "input": {
         "target": "example.com"
+      }
+    },
+    {
+      "id": "configuration",
+      "title": "Review supplied application configuration",
+      "action": "configuration_audit",
+      "input": {
+        "target": "example.com",
+        "settings": {
+          "debug_mode": false,
+          "default_credentials_enabled": false,
+          "mfa_required": true,
+          "audit_logging_enabled": true,
+          "public_admin_interface": false,
+          "encryption_at_rest": true,
+          "password_min_length": 14,
+          "session_timeout_minutes": 15,
+          "tls_min_version": "1.3"
+        }
+      }
+    },
+    {
+      "id": "report",
+      "title": "Generate combined security assessment",
+      "action": "report_generation",
+      "depends_on": ["asset-inventory", "web-headers", "configuration"],
+      "input": {
+        "target": "example.com",
+        "findings": []
       }
     }
   ]
