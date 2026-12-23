@@ -30,6 +30,7 @@ def get_cors_origins() -> list[str]:
         if (
             scheme not in {"https", "http"}
             or not hostname
+            or "*" in hostname
             or parsed.username is not None
             or parsed.password is not None
             or parsed.path not in {"", "/"}
