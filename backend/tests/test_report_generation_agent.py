@@ -248,3 +248,41 @@ async def test_report_includes_completed_dependency_outputs():
     assert "## Dependency Results" in report
     assert "Inventory completed" in report
     assert '"asset_count": 3' in report
+
+
+
+@pytest.mark.anyio
+async def test_report_agent_normalizes_missing_security_headers():
+    task = Task(
+        title="Report missing HTTPS headers",
+        input={
+            "parameters": {
+                "target": "example.test",
+                "findings": [],
+            },
+            "dependency_results": {
+                "headers": {
+                    "task_id": "headers-task",
+                    "agent_id": "headers-agent",
+                    "result": {
+                        "success": True,
+                        "summary": "Retrieved HTTPS security headers",
+                        "output": {
+                            "missing_security_headers": [
+                                "content-security-policy"
+                            ]
+                        },
+                    },
+                }
+            },
+        },
+    )
+
+    result = await execute_report_generation(
+        Agent(id=AGENT_ID, name="Report Generator"), task
+    )
+
+    assert result["output"]["finding_count"] == 1
+    assert "Missing security header: content-security-policy" in (
+        result["output"]["report_markdown"]
+    )
