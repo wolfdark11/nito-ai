@@ -281,3 +281,17 @@ def test_invalid_csp_nonce_or_hash_does_not_suppress_unsafe_inline_warning(sourc
         "Content Security Policy permits inline scripts"
     ]
 
+
+
+
+def test_csp_nonce_and_hash_sources_require_valid_base64_and_digest_lengths():
+    import base64
+
+    valid_nonce = base64.urlsafe_b64encode(b"nonce-bytes").decode().rstrip("=")
+    valid_sha256 = base64.b64encode(b"x" * 32).decode()
+    assert audit._is_valid_csp_nonce_or_hash_source(f"'nonce-{valid_nonce}'")
+    assert audit._is_valid_csp_nonce_or_hash_source(f"'sha256-{valid_sha256}'")
+    assert not audit._is_valid_csp_nonce_or_hash_source("'sha256-a'")
+    assert not audit._is_valid_csp_nonce_or_hash_source("'sha384-YWJj'")
+    assert not audit._is_valid_csp_nonce_or_hash_source("'nonce-a==='")
+    assert not audit._is_valid_csp_nonce_or_hash_source("'nonce-abc='")
