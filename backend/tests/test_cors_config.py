@@ -1,6 +1,9 @@
 import pytest
 
-from fastapi import FastAPI\nfrom fastapi.middleware.cors import CORSMiddleware\n\nfrom app.core.cors import configure_dashboard_cors, get_cors_origins
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.cors import configure_dashboard_cors, get_cors_origins
 
 
 def test_cors_origins_are_normalized_and_deduplicated(monkeypatch):
