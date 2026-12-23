@@ -798,3 +798,21 @@ def test_report_target_normalization_handles_origins_and_idna_domains():
     assert report_agent._normalized_target(
         "XN--BCHER-KVA.EXAMPLE."
     ) == "xn--bcher-kva.example"
+
+
+def test_report_target_rejects_non_https_urls_ports_and_paths():
+    for target in (
+        "http://example.test",
+        "ftp://example.test",
+        "https://example.test:8443",
+        "https://example.test/admin",
+    ):
+        with pytest.raises(ValidationError):
+            report_agent.ReportInput.model_validate(
+                {"target": target, "findings": []}
+            )
+
+
+def test_report_target_accepts_https_origin_with_standard_port():
+    assert report_agent._normalized_target("https://example.test:443/") == "example.test"
+    assert report_agent._normalized_target("example.test") == "example.test"
