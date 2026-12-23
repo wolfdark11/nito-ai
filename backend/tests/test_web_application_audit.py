@@ -295,3 +295,15 @@ def test_csp_nonce_and_hash_sources_require_valid_base64_and_digest_lengths():
     assert not audit._is_valid_csp_nonce_or_hash_source("'sha384-YWJj'")
     assert not audit._is_valid_csp_nonce_or_hash_source("'nonce-a==='")
     assert not audit._is_valid_csp_nonce_or_hash_source("'nonce-abcde'")
+
+
+
+def test_csp_nonce_and_hash_source_prefixes_are_case_sensitive():
+    import base64
+
+    digest = base64.b64encode(b"x" * 32).decode()
+    for source in (f"'NONCE-{digest}'", f"'SHA256-{digest}'"):
+        findings = audit._analyze_csp(f"script-src 'unsafe-inline' {source}")
+        assert [item["title"] for item in findings] == [
+            "Content Security Policy permits inline scripts"
+        ]
