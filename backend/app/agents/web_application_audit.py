@@ -91,7 +91,7 @@ def _analyze_response(result: dict) -> tuple[list[dict], int]:
 
     hsts = headers.get("strict-transport-security")
     if isinstance(hsts, str):
-        match = re.search(r"(?:^|;)\\s*max-age\\s*=\\s*(\\d+)", hsts, re.IGNORECASE)
+        match = re.search(r"(?:^|;)\s*max-age\s*=\s*(\d+)", hsts, re.IGNORECASE)
         if match is None or int(match.group(1)) < MIN_HSTS_MAX_AGE_SECONDS:
             findings.append(
                 _finding(
