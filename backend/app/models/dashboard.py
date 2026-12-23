@@ -36,6 +36,22 @@ class RecentActivityItem(BaseModel):
     created_at: datetime
 
 
+class DashboardTaskItem(BaseModel):
+    """Minimal task metadata for the read-only dashboard; never expose payloads."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: str
+    title: str
+    agent_id: str | None = None
+    status: Literal[
+        "pending", "queued", "running", "completed", "failed", "cancelled"
+    ]
+    created_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+
+
 class AgentPerformanceItem(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
