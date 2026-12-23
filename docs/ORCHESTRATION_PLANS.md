@@ -189,6 +189,28 @@ requests return the current task state instead of failing the orchestration
 run or enqueueing duplicate work. A task assigned by a competing process is
 re-read before dispatch continues.
 
+## Coordinator recovery and failure propagation
+
+Run progress is persisted independently of the coordinator instance. If the
+backend restarts after a step has been dispatched, the next advance request
+re-reads the linked task before taking action:
+
+- A queued or running task remains the active step and is not dispatched again.
+- A completed task is recorded as a completed run step; only then can its
+  dependents become ready.
+- A failed or cancelled task fails the run, marks all remaining steps skipped,
+  and cancels their pending or queued materialized tasks.
+- A ready step whose task is still pending can be dispatched again through the
+  idempotent materialized-task dispatch path.
+
+This recovery behavior prevents a restarted coordinator from duplicating work
+that is already queued or executing. It does not resume an executor coroutine
+that was interrupted by a backend restart: the Execution Engine records that
+task as failed during startup recovery, and the orchestration coordinator then
+propagates that failure through the run. A new approved run is required after
+an orchestration-managed task fails; the generic task retry endpoint is
+intentionally unavailable for those tasks.
+
 ## Action-to-agent capability routing
 
 Every materialized plan action adds a mandatory capability requirement before
