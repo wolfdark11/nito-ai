@@ -48,10 +48,25 @@ class ReportInput(BaseModel):
         return value.strip()
 
 
-def _dependency_findings(dependency_results: dict[str, DependencyResult]) -> list[ReportFinding]:
+def _normalized_target(value: str) -> str:
+    return value.strip().casefold().rstrip(".")
+
+
+def _dependency_findings(
+    dependency_results: dict[str, DependencyResult],
+    report_target: str,
+) -> list[ReportFinding]:
     findings = []
     for step_id, context in dependency_results.items():
         output = context.result.output
+        dependency_target = output.get("target")
+        if dependency_target is not None and (
+            not isinstance(dependency_target, str)
+            or _normalized_target(dependency_target) != _normalized_target(report_target)
+        ):
+            raise ValueError(
+                f"Dependency '{step_id}' target does not match the report target"
+            )
         raw_findings = output.get("findings", [])
         if not isinstance(raw_findings, list):
             raise ValueError(
@@ -139,7 +154,9 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
         raise ValueError("Report input must contain a target and valid findings") from exc
 
     findings = list(report_input.findings)
-    findings.extend(_dependency_findings(report_input.dependency_results))
+    findings.extend(
+        _dependency_findings(report_input.dependency_results, report_input.target)
+    )
     counts = Counter(item.severity for item in findings)
     lines = [
         "# Security Assessment Report",
