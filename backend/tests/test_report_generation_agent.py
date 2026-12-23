@@ -695,3 +695,4 @@ async def test_ai_report_prompt_is_bounded_to_thirty_findings(monkeypatch):
     assert len(prompt_data["findings"]) == 30
     assert len(user_content) < 50000
     assert result["output"]["ai_synthesis_status"] == "generated_with_truncation"
+    assert "only the first 30 findings" in result["output"]["report_markdown"]
