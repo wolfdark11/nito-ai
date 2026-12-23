@@ -165,8 +165,8 @@ def _analyze_response(result: dict) -> tuple[list[dict], int]:
             _finding(
                 "Cookie audit reached its inspection limit",
                 "info",
-                f"Only the first {MAX_AUDITED_COOKIES} Set-Cookie headers were inspected.",
-                "Some Set-Cookie headers exceeded the bounded header-count or value-size inspection limit.",
+                f"At most {MAX_AUDITED_COOKIES} Set-Cookie headers were inspected, and individual values were capped at 2048 characters.",
+                "The Set-Cookie header-count or value-size inspection limit was reached; cookie findings may be incomplete.",
                 "Review the complete cookie inventory separately if the application sets many cookies.",
             )
         )
