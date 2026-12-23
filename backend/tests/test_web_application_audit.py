@@ -207,3 +207,12 @@ def test_response_analysis_reports_bounded_cookie_inspection():
     assert len(findings) == 1
     assert findings[0]["severity"] == "info"
     assert "inspection limit" in findings[0]["title"]
+
+
+
+def test_csp_nonce_or_hash_suppresses_unsafe_inline_warning():
+    findings = audit._analyze_csp(
+        "default-src *; script-src 'self' 'unsafe-inline' 'nonce-test-value'"
+    )
+
+    assert findings == []
