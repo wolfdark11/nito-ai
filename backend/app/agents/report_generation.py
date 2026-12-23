@@ -149,6 +149,13 @@ class AIReportSynthesis(BaseModel):
     executive_summary: str = Field(min_length=20, max_length=1200)
     priority_order: list[int] = Field(default_factory=list, max_length=MAX_AI_FINDINGS)
 
+    @field_validator("executive_summary")
+    @classmethod
+    def validate_summary(cls, value):
+        if not value.strip():
+            raise ValueError("AI executive summary must not be blank")
+        return value.strip()
+
     @model_validator(mode="after")
     def validate_unique_priorities(self):
         if len(self.priority_order) != len(set(self.priority_order)):
