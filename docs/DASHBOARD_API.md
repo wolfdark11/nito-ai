@@ -21,6 +21,37 @@ The summary is computed from SQLite state at request time. It is intended for
 operational visibility, not as a transactional snapshot across all tables.
 
 
+## Dashboard orchestration runs
+
+Authenticated `GET /dashboard/runs` returns a bounded page of run progress.
+The `limit` parameter accepts 1 to 100 records (default 20), and `offset`
+accepts 0 to 10,000 records (default 0). The endpoint includes run/session
+IDs, lifecycle state, timestamps, step positions,
+dependencies, task IDs, and step states. It deliberately omits persisted step
+error details. The read-only console should use this endpoint rather than
+fetching individual `/orchestrator/runs/{run_id}` resources.
+
+## Dashboard plan records
+
+Authenticated `GET /dashboard/plans` returns a bounded page of plan metadata
+and dependency structure. The `limit` parameter accepts 1 to 100 records
+(default 50), and `offset` accepts 0 to 10,000 records (default 0). It includes
+plan ID, goal, declared authorized
+scope, approval state, creation timestamp, and step IDs/titles/actions/
+dependencies. It deliberately omits every step's input payload. The read-only
+console should use this endpoint instead of the full
+`GET /orchestrator/plans` resource when rendering plan summaries.
+
+## Dashboard task records
+
+Authenticated `GET /dashboard/tasks` returns a bounded page of task metadata
+for the read-only console. It supports `limit` from 1 to 100, `offset`
+from 0 to 10,000, and an optional lifecycle `status` filter. The response
+contains only task ID, title, assigned agent ID, status, and lifecycle
+timestamps. It deliberately excludes task inputs, results, and error details;
+the console should use this endpoint instead of the full `GET /tasks/`
+resource when rendering task lists.
+
 ## Recent activity
 
 Authenticated `GET /dashboard/recent-activity` returns a bounded page of
@@ -46,3 +77,25 @@ counts per registered agent, including completed, failed, and cancelled
 attempts, completion ratio, and average duration when completed attempts are
 available. The endpoint supports `limit` from 1 to 100 and `offset` from 0 to
 10,000. It does not return task inputs, execution results, or error messages.
+
+
+## Read-only web console
+
+The initial React dashboard consumes authenticated GET endpoints for operational data, plus the public `/health`, `/ready`, and `/openapi.json` endpoints for liveness, dependency readiness, and version metadata. The header reports the API as ready only when `/health` and `/openapi.json` succeed and `/ready` returns success; a reachable but unready backend is distinguished from an unreachable API:
+
+- `GET /dashboard/summary`, `/dashboard/tasks`, `/dashboard/plans`, `/dashboard/runs`, `/dashboard/recent-activity`, and `/dashboard/agent-performance`.
+- `GET /api/agents/` for agent metadata.
+- `GET /ai/providers` and `/ai/usage`; plan and run lists use their payload-minimized dashboard endpoints.
+
+The browser console does not create, queue, cancel, retry, approve, materialize, dispatch, or advance work. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
+
+
+## Cross-origin dashboard deployments
+
+For a separately hosted dashboard, configure the backend environment variable
+`NITO_CORS_ORIGINS` as a comma-separated allowlist of exact frontend origins,
+for example `https://dashboard.example.com`. The backend rejects wildcard
+origins, URL paths, credentials, and non-loopback plain HTTP origins. When the
+allowlist is empty, cross-origin browser access remains disabled. The CORS
+policy permits only GET requests and the `X-Nito-Approval-Key` request header;
+it does not enable cross-origin state-changing API calls.

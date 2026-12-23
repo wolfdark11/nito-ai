@@ -38,6 +38,7 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     task = tasks.create_task(TaskCreate(
         title="Dashboard summary task",
         agent_id="dashboard-agent",
+        input={"authorization_header": "must-not-appear-in-dashboard"},
     ))
     tasks.update_status(task.id, "queued")
 
@@ -50,6 +51,7 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
             "id": "inventory",
             "title": "Inventory staging assets",
             "action": "asset_inventory",
+            "input": {"authorization_header": "must-not-appear-in-dashboard"},
         }],
     })
     approved_plan = ExecutionPlan.model_validate({
@@ -181,3 +183,48 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
     assert performance[0].completed == 1
     assert performance[0].success_rate == 1.0
     assert performance[0].average_duration_seconds is not None
+
+    dashboard = DashboardSummaryService()
+    dashboard_tasks = dashboard.get_tasks(limit=10)
+    assert len(dashboard_tasks) == 2
+    assert {item.id for item in dashboard_tasks} == {task.id, unicode_task.id}
+    assert all(not hasattr(item, "input") for item in dashboard_tasks)
+    assert all(not hasattr(item, "result") for item in dashboard_tasks)
+    assert all(not hasattr(item, "error") for item in dashboard_tasks)
+    assert "must-not-appear-in-dashboard" not in "".join(
+        item.model_dump_json() for item in dashboard_tasks
+    )
+
+    dashboard_plans = dashboard.get_plans(limit=10)
+    assert {item.plan_id for item in dashboard_plans} == {
+        pending_plan.plan_id,
+        approved_plan.plan_id,
+    }
+    assert all(item.executable is False for item in dashboard_plans)
+    assert all(
+        not hasattr(step, "input")
+        for item in dashboard_plans
+        for step in item.steps
+    )
+    assert "must-not-appear-in-dashboard" not in (
+        dashboard_plans[0].model_dump_json()
+        + dashboard_plans[1].model_dump_json()
+    )
+
+    with database.connect() as conn:
+        conn.execute(
+            "UPDATE orchestration_session_run_steps SET error = ? WHERE run_id = ?",
+            ("must-not-appear-in-dashboard-run", run.run_id),
+        )
+
+    dashboard_runs = dashboard.get_runs(limit=10)
+    assert len(dashboard_runs) == 1
+    assert dashboard_runs[0].run_id == run.run_id
+    assert len(dashboard_runs[0].steps) == 1
+    assert dashboard_runs[0].steps[0].step_id == "inventory"
+    assert dashboard_runs[0].steps[0].status == "ready"
+    assert all(not hasattr(step, "error") for step in dashboard_runs[0].steps)
+    assert "must-not-appear-in-dashboard-run" not in (
+        dashboard_runs[0].model_dump_json()
+    )
+

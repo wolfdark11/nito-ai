@@ -4,15 +4,13 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 
 from app.agents.asset_inventory import register_asset_inventory
-from app.agents.configuration_audit import register_configuration_audit
 from app.agents.web_security_headers import register_web_security_headers
-from app.agents.web_application_audit import register_web_application_audit
-from app.agents.report_generation import register_report_generation
 from app.agents.registry import registry
 
 from app.api.agents import router as agents_router
 from app.api.ai import router as ai_router
 from app.core.approval_auth import operator_auth_is_configured
+from app.core.cors import configure_dashboard_cors
 from app.api.dashboard import router as dashboard_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
@@ -29,10 +27,7 @@ async def lifespan(app: FastAPI):
     test_executor_agent_ids = register_configured_test_executors()
     try:
         register_asset_inventory(registry, execution_engine)
-        register_configuration_audit(registry, execution_engine)
         register_web_security_headers(registry, execution_engine)
-        register_web_application_audit(registry, execution_engine)
-        register_report_generation(registry, execution_engine)
         await execution_engine.start()
         yield
     finally:
@@ -48,6 +43,8 @@ app = FastAPI(
     version="0.5.0",
     lifespan=lifespan
 )
+
+configure_dashboard_cors(app)
 
 
 app.include_router(agents_router)

@@ -92,9 +92,15 @@ class PlanStore:
         with database.connect() as conn:
             rows = conn.execute(
                 """
-                SELECT plan_id
-                FROM orchestration_plans
-                ORDER BY created_at DESC, plan_id DESC
+                SELECT
+                    p.plan_json,
+                    p.created_at,
+                    a.approved_by,
+                    a.approval_note,
+                    a.approved_at
+                FROM orchestration_plans AS p
+                LEFT JOIN plan_approvals AS a ON a.plan_id = p.plan_id
+                ORDER BY p.created_at DESC, p.plan_id DESC
                 LIMIT ? OFFSET ?
                 """,
                 (limit, offset),
@@ -102,9 +108,26 @@ class PlanStore:
 
         plans = []
         for row in rows:
-            plan = self.get(row["plan_id"])
-            if plan is not None:
-                plans.append(plan)
+            approval = None
+            status = "pending_approval"
+            if row["approved_by"] is not None:
+                status = "approved"
+                approval = PlanApprovalRecord(
+                    approved_by=row["approved_by"],
+                    approval_note=row["approval_note"],
+                    approved_at=datetime.fromisoformat(row["approved_at"]),
+                )
+
+            plans.append(
+                StoredExecutionPlan(
+                    plan=ExecutionPlan.model_validate_json(row["plan_json"]),
+                    status=status,
+                    created_at=datetime.fromisoformat(row["created_at"]),
+                    approval=approval,
+                    requires_human_approval=status != "approved",
+                    executable=False,
+                )
+            )
         return plans
 
     def approve(
