@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import binascii
 import re
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import urlsplit
@@ -36,6 +38,39 @@ def _finding(
     }
 
 
+def _is_valid_csp_nonce_or_hash_source(source: str) -> bool:
+    if not (source.startswith("'") and source.endswith("'")):
+        return False
+    token = source[1:-1]
+    if token.startswith("nonce-"):
+        encoded = token[6:]
+        expected_length = None
+    else:
+        match = re.fullmatch(r"(sha256|sha384|sha512)-([A-Za-z0-9+/_-]+={0,2})", token)
+        if match is None:
+            return False
+        algorithm, encoded = match.groups()
+        expected_length = {"sha256": 32, "sha384": 48, "sha512": 64}[algorithm]
+    if not encoded or len(encoded.rstrip("=")) % 4 == 1:
+        return False
+    unpadded = encoded.rstrip("=")
+    supplied_padding = len(encoded) - len(unpadded)
+    required_padding = (-len(unpadded)) % 4
+    if supplied_padding not in (0, required_padding):
+        return False
+    try:
+        decoded = base64.b64decode(
+            unpadded + ("=" * required_padding),
+            altchars=b"-_",
+            validate=True,
+        )
+    except (binascii.Error, ValueError):
+        return False
+    return bool(decoded) and (
+        expected_length is None or len(decoded) == expected_length
+    )
+
+
 def _analyze_csp(value: str) -> list[dict]:
     directives = {}
     for raw_directive in value.split(";"):
@@ -67,11 +102,7 @@ def _analyze_csp(value: str) -> list[dict]:
             )
         )
     has_nonce_or_hash = any(
-        re.fullmatch(r"'nonce-[A-Za-z0-9+/_-]+={0,2}'", source)
-        or re.fullmatch(
-            r"'sha(?:256|384|512)-[A-Za-z0-9+/_-]+={0,2}'",
-            source,
-        )
+        _is_valid_csp_nonce_or_hash_source(source)
         for source in script_element_sources
     )
     if "'unsafe-inline'" in script_element_sources and not has_nonce_or_hash:
