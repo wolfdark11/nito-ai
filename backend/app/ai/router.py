@@ -2,6 +2,7 @@ import asyncio
 import ipaddress
 import os
 from dataclasses import dataclass
+from math import isfinite
 from urllib.parse import urlsplit
 
 from app.ai.config import ProviderConfig, load_provider_configs
@@ -66,6 +67,23 @@ class AIProviderGateway:
         except ValueError:
             return False
 
+    @staticmethod
+    def _configured_budget() -> float | None:
+        raw = os.getenv("NITO_AI_MAX_ESTIMATED_COST_USD")
+        if raw is None or not raw.strip():
+            return None
+        try:
+            budget = float(raw)
+        except ValueError as exc:
+            raise ProviderError(
+                "NITO_AI_MAX_ESTIMATED_COST_USD must be numeric"
+            ) from exc
+        if not isfinite(budget) or budget < 0:
+            raise ProviderError(
+                "NITO_AI_MAX_ESTIMATED_COST_USD must be finite and non-negative"
+            )
+        return budget
+
     async def generate(self, request: AIRequest) -> AIResponse:
         try:
             max_tokens = int(os.getenv("NITO_AI_MAX_OUTPUT_TOKENS", "4096"))
@@ -76,6 +94,7 @@ class AIProviderGateway:
         if request.max_tokens > max_tokens:
             raise ProviderError("Requested output token limit exceeds the configured policy")
 
+        budget = self._configured_budget()
         routes = self._route(request.task_type)
         cloud_enabled = os.getenv("NITO_AI_CLOUD_ENABLED", "false").casefold() in {"1", "true", "yes"}
         last_error = None
@@ -90,44 +109,72 @@ class AIProviderGateway:
                 )
                 continue
 
-            messages = request.messages
-            if not is_local:
-                messages = [
-                    ChatMessage(role=item.role, content=redact_sensitive_text(item.content))
-                    for item in messages
-                ]
-            safe_request = request.model_copy(update={"messages": messages})
-            provider_timeout = (
-                min(config.timeout_seconds, 20.0)
-                if is_reporting
-                else config.timeout_seconds
-            )
-            provider_config = ProviderConfig(
-                **{
-                    **config.__dict__,
-                    "model": route.model,
-                    "timeout_seconds": provider_timeout,
-                }
-            )
-            provider = HTTPProvider(provider_config)
-
-            for attempt in range(max_attempts):
-                try:
-                    result: ProviderResult = await provider.generate(safe_request)
-                    estimated = self.usage.record(route.provider, route.model, result.usage)
-                    return AIResponse(
-                        provider=route.provider,
-                        model=route.model,
-                        content=result.content,
-                        usage=result.usage,
-                        estimated_cost_usd=estimated,
-                        fallback_used=index > 0,
+            reservation = 0.0
+            if not is_local and budget is not None:
+                # A conservative UTF-8 byte-based estimate reserves the requested
+                # output ceiling as well as the prompt before any billable request.
+                input_tokens = max(
+                    1,
+                    sum(len(item.content.encode("utf-8")) for item in request.messages),
+                )
+                estimate = self.usage.estimate_cost(
+                    route.provider, route.model, input_tokens, request.max_tokens
+                )
+                if estimate is None:
+                    last_error = ProviderError(
+                        "AI spend limits require valid input and output prices for every cloud route"
                     )
-                except ProviderError as exc:
-                    last_error = exc
-                    if not exc.retryable or attempt == max_attempts - 1:
-                        break
-                    await asyncio.sleep(0.2 * (attempt + 1))
+                    continue
+                reservation = estimate * max_attempts
+                if not self.usage.reserve_cost(reservation, budget):
+                    last_error = ProviderError(
+                        "Configured AI estimated-spend budget would be exceeded"
+                    )
+                    continue
+
+            try:
+                messages = request.messages
+                if not is_local:
+                    messages = [
+                        ChatMessage(role=item.role, content=redact_sensitive_text(item.content))
+                        for item in messages
+                    ]
+                safe_request = request.model_copy(update={"messages": messages})
+                provider_timeout = (
+                    min(config.timeout_seconds, 20.0)
+                    if is_reporting
+                    else config.timeout_seconds
+                )
+                provider_config = ProviderConfig(
+                    **{
+                        **config.__dict__,
+                        "model": route.model,
+                        "timeout_seconds": provider_timeout,
+                    }
+                )
+                provider = HTTPProvider(provider_config)
+
+                for attempt in range(max_attempts):
+                    try:
+                        result: ProviderResult = await provider.generate(safe_request)
+                        estimated = self.usage.record(route.provider, route.model, result.usage)
+                        return AIResponse(
+                            provider=route.provider,
+                            model=route.model,
+                            content=result.content,
+                            usage=result.usage,
+                            estimated_cost_usd=estimated,
+                            fallback_used=index > 0,
+                        )
+                    except ProviderError as exc:
+                        last_error = exc
+                        if not exc.retryable or attempt == max_attempts - 1:
+                            break
+                        await asyncio.sleep(0.2 * (attempt + 1))
+            finally:
+                if reservation:
+                    self.usage.release_cost(reservation)
+
             if is_reporting:
                 break
 
