@@ -25,7 +25,7 @@ Open http://127.0.0.1:5173. Set VITE_API_BASE_URL in .env if needed.
 
 ## Security
 - Operator key stays in React memory only. It is not persisted to localStorage, sessionStorage, cookies, or URLs. Reloading clears it. Authenticated requests disable browser HTTP caching and omit ambient browser credentials.
-- A configured remote API origin must use HTTPS; plain HTTP is accepted only for loopback development hosts. Invalid origins are rejected before the operator key can be sent.
+- A configured remote API origin must use HTTPS; plain HTTP is accepted only for loopback development hosts. Invalid origins are rejected before the operator key can be sent. For a separately hosted dashboard, the backend must also allowlist the exact frontend origin in `NITO_CORS_ORIGINS`; its CORS policy permits only GET requests and the operator-key header.
 - This initial UI uses GET endpoints only. It cannot create/queue/cancel tasks, approve plans, materialize tasks, dispatch work, or advance runs.
 - AI usage is process-local telemetry, not a billing ledger.
 
