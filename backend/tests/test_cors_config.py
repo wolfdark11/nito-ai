@@ -1,6 +1,6 @@
 import pytest
 
-from app.core.cors import get_cors_origins
+from fastapi import FastAPI\nfrom fastapi.middleware.cors import CORSMiddleware\n\nfrom app.core.cors import configure_dashboard_cors, get_cors_origins
 
 
 def test_cors_origins_are_normalized_and_deduplicated(monkeypatch):
@@ -49,3 +49,29 @@ def test_plain_http_cors_origin_is_restricted_to_loopback(monkeypatch):
 
     with pytest.raises(ValueError, match="loopback"):
         get_cors_origins()
+
+
+def test_dashboard_cors_middleware_is_read_only_and_credential_free(monkeypatch):
+    monkeypatch.setenv("NITO_CORS_ORIGINS", "https://dashboard.example.com")
+    app = FastAPI()
+
+    configure_dashboard_cors(app)
+
+    middleware = next(
+        item for item in app.user_middleware if item.cls is CORSMiddleware
+    )
+    assert middleware.options["allow_origins"] == [
+        "https://dashboard.example.com"
+    ]
+    assert middleware.options["allow_credentials"] is False
+    assert middleware.options["allow_methods"] == ["GET"]
+    assert middleware.options["allow_headers"] == ["X-Nito-Approval-Key"]
+
+
+def test_dashboard_cors_middleware_is_not_installed_without_origins(monkeypatch):
+    monkeypatch.delenv("NITO_CORS_ORIGINS", raising=False)
+    app = FastAPI()
+
+    configure_dashboard_cors(app)
+
+    assert all(item.cls is not CORSMiddleware for item in app.user_middleware)
