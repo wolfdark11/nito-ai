@@ -31,7 +31,7 @@ async def test_cloud_requests_are_redacted_before_provider_transport(monkeypatch
         messages=[ChatMessage(role="user", content=(
             "Review api_key=private-value, secret=secret-value, "
             "NITO_APPROVAL_KEY=operator-secret, client_secret=client-value, "
-            "password=pass-value and Bearer abc.def.token; \\\"secret\\\": \\\"quoted value with spaces\\\", "
+            'password=pass-value and Bearer abc.def.token; "secret": "quoted value with spaces", '
             "client_secret='another spaced value'"
         ))],
         allow_cloud=True,
