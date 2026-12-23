@@ -70,26 +70,20 @@ class ReportInput(BaseModel):
         if not value.strip():
             raise ValueError("Target must not be blank")
         target = value.strip()
-        candidate = target if "://" in target else f"//{target}"
-        try:
-            parsed = urlsplit(candidate)
-            if parsed.username is not None or parsed.password is not None:
-                raise ValueError("Target must not contain URL credentials")
-            if parsed.query or parsed.fragment:
-                raise ValueError("Target must not contain a query or fragment")
-            parsed.port
-        except ValueError as exc:
-            raise ValueError("Target must be a safe domain or origin label") from exc
+        _normalized_target(target)
         return target
 
 
 def _normalized_target(value: str) -> str:
     target = value.strip()
     candidate = target if "://" in target else f"//{target}"
-    try:
-        host = urlsplit(candidate).hostname
-    except ValueError:
-        host = None
+    parsed = urlsplit(candidate)
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Target must not contain URL credentials")
+    if parsed.query or parsed.fragment:
+        raise ValueError("Target must not contain a query or fragment")
+    parsed.port
+    host = parsed.hostname
     if host:
         try:
             return normalize_domain(host)
