@@ -95,3 +95,15 @@ Agent metadata is bounded at the model/API boundary: IDs are limited to 128
 characters, names to 120 characters, descriptions to 2,000 characters, and
 capability lists to the existing 32-item maximum. Individual capability names
 retain the existing 64-character validation.
+
+
+## Built-in production agents
+
+The backend bootstrap registers the following built-in agents and their executors:
+
+- **Asset Inventory** (`asset_inventory`): passive DNS resolution for an exact server-configured domain allowlist. It does not scan ports or exploit services.
+- **Configuration Audit** (`configuration_audit`): static review of a caller-supplied configuration snapshot. It performs no network access, host inspection, command execution, or configuration changes. The current baseline checks debug mode, default credentials, MFA, audit logging, public administrative exposure, encryption at rest, minimum password length, session timeout, and minimum TLS version. Its output distinguishes assessed, unknown, and omitted settings; omitted checks are not treated as passing.
+- **Web Security Headers** (`web_security_headers`): read-only HTTPS response header review restricted to the same server-configured exact-domain scope.
+- **Report Generation** (`report_generation`): deterministic Markdown report generation from supplied findings and validated outputs of direct prerequisite steps. It performs no network activity.
+
+The plan schema also accepts `network_audit` and `web_application_audit` actions, but those actions do not currently have built-in production executors. Dispatch fails closed unless a separately registered executor supports the action's required capability.
