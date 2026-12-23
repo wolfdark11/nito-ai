@@ -7,6 +7,7 @@ from app.core.approval_auth import require_approval_principal
 from app.models.dashboard import (
     AgentPerformanceItem,
     DashboardSummary,
+    DashboardTaskItem,
     RecentActivityItem,
 )
 from app.services.dashboard_summary import dashboard_summary_service
@@ -26,6 +27,31 @@ def get_dashboard_summary(
         raise HTTPException(
             status_code=500,
             detail="Dashboard summary could not be retrieved",
+        ) from exc
+
+
+@router.get("/tasks", response_model=list[DashboardTaskItem])
+def get_dashboard_tasks(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    status: Literal[
+        "pending", "queued", "running", "completed", "failed", "cancelled"
+    ] | None = Query(default=None),
+    principal: str = Depends(require_approval_principal),
+):
+    """Return bounded task metadata without inputs, results, or error details."""
+    try:
+        return dashboard_summary_service.get_tasks(
+            limit=limit,
+            offset=offset,
+            status=status,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Dashboard tasks could not be retrieved",
         ) from exc
 
 
