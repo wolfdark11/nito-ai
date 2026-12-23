@@ -212,3 +212,31 @@ async def test_configuration_audit_rejects_blank_target():
         await execute_configuration_audit(
             Agent(id=AGENT_ID, name="Configuration Auditor"), task
         )
+
+
+@pytest.mark.anyio
+async def test_configuration_audit_normalizes_and_rejects_invalid_target_domains():
+    valid = Task(
+        title="Normalize configuration target",
+        input={
+            "parameters": {
+                "target": "BÜCHER.EXAMPLE.",
+                "settings": {},
+            }
+        },
+    )
+    result = await execute_configuration_audit(
+        Agent(id=AGENT_ID, name="Configuration Auditor"), valid
+    )
+    assert result["output"]["target"] == "xn--bcher-kva.example"
+
+    for target in ("example..test", "127.1", "https://example.test", "   "):
+        task = Task(
+            title="Reject invalid configuration target",
+            input={"parameters": {"target": target, "settings": {}}},
+        )
+        with pytest.raises(ValueError, match="valid settings"):
+            await execute_configuration_audit(
+                Agent(id=AGENT_ID, name="Configuration Auditor"), task
+            )
+
