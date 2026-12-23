@@ -26,7 +26,7 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_ANTHROPIC_MODEL` | Anthropic model |
 | `NITO_AI_GEMINI_API_KEY` | Gemini credential |
 | `NITO_AI_GEMINI_MODEL` | Gemini model |
-| `NITO_AI_OLLAMA_MODEL` | Optional local Ollama model |
+| `NITO_AI_OLLAMA_BASE_URL` | Ollama endpoint; HTTP is restricted to loopback hosts, while remote HTTPS endpoints are treated as cloud providers |\n| `NITO_AI_OLLAMA_MODEL` | Optional Ollama model |
 | `NITO_AI_COMPATIBLE_BASE_URL` | OpenAI-compatible provider base URL |
 | `NITO_AI_COMPATIBLE_API_KEY` | Compatible provider credential |
 | `NITO_AI_COMPATIBLE_MODEL` | Compatible provider model |
@@ -43,7 +43,7 @@ Set provider credentials and current model identifiers only in the backend proce
 
 Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING` or `NITO_AI_ROUTE_REPORTING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback. Reporting synthesis is deliberately more conservative: it uses the first eligible provider, one attempt, and a maximum 20-second provider timeout so the deterministic report can fall back within the execution budget.
 
-Cloud calls require both server-side `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`. Cloud-bound message text is passed through credential redaction. Local Ollama requests do not require cloud consent. Cloud use remains opt-in; a configured API key alone does not enable it.
+Cloud calls require both server-side `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`. Cloud-bound message text is passed through credential redaction. Only Ollama endpoints on `localhost` or a loopback IP are treated as local and exempt from cloud consent. A remote HTTPS Ollama endpoint is treated as a cloud destination and requires both controls; its message text is redacted before transmission. Cloud use remains opt-in; a configured API key alone does not enable it.
 
 ## API
 
