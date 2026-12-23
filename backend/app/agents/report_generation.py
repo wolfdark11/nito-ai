@@ -1,6 +1,7 @@
 import json
 import os
 from collections import Counter
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -17,6 +18,7 @@ from app.ai.router import gateway
 from app.ai.schemas import AIRequest, ChatMessage
 
 from app.agents.registry import Agent
+from app.core.scope import normalize_domain
 from app.models.execution import ExecutionResult
 from app.models.task import Task
 
@@ -67,11 +69,33 @@ class ReportInput(BaseModel):
     def validate_target(cls, value):
         if not value.strip():
             raise ValueError("Target must not be blank")
-        return value.strip()
+        target = value.strip()
+        candidate = target if "://" in target else f"//{target}"
+        try:
+            parsed = urlsplit(candidate)
+            if parsed.username is not None or parsed.password is not None:
+                raise ValueError("Target must not contain URL credentials")
+            if parsed.query or parsed.fragment:
+                raise ValueError("Target must not contain a query or fragment")
+            parsed.port
+        except ValueError as exc:
+            raise ValueError("Target must be a safe domain or origin label") from exc
+        return target
 
 
 def _normalized_target(value: str) -> str:
-    return value.strip().casefold().rstrip(".")
+    target = value.strip()
+    candidate = target if "://" in target else f"//{target}"
+    try:
+        host = urlsplit(candidate).hostname
+    except ValueError:
+        host = None
+    if host:
+        try:
+            return normalize_domain(host)
+        except ValueError:
+            return host.casefold().rstrip(".")
+    return target.casefold().rstrip(".")
 
 
 def _dependency_findings(
