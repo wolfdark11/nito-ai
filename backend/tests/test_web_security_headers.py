@@ -396,3 +396,40 @@ def test_pinned_connection_uses_ip_for_socket_and_hostname_for_tls(monkeypatch):
     assert calls["address"] == ("93.184.216.34", 443)
     assert calls["server_hostname"] == "allowed.example"
     assert connection.sock == "tls-socket"
+
+
+
+def test_https_inspector_collects_bounded_application_metadata_without_reading_body(
+    monkeypatch,
+):
+    cookies = [
+        ( "Set-Cookie", f"cookie{index}=private-value-{index}; Secure; HttpOnly" )
+        for index in range(21)
+    ]
+    response = FakeResponse(
+        200,
+        headers=[
+            ("Access-Control-Allow-Origin", "*"),
+            ("Access-Control-Allow-Credentials", "true"),
+            ("Server", "private-server-version"),
+            ("X-Powered-By", "private-framework-version"),
+            ("Content-Security-Policy", "default-src 'self'"),
+            *cookies,
+        ],
+    )
+    reset_fake_connection(monkeypatch, [response])
+
+    result = agent._inspect_https_target(
+        "https://example.com/",
+        "/",
+        {"example.com"},
+        include_application_headers=True,
+    )
+
+    assert result["headers"]["access-control-allow-origin"] == "*"
+    assert result["headers"]["access-control-allow-credentials"] == "true"
+    assert result["headers"]["server"] == "private-server-version"
+    assert result["headers"]["x-powered-by"] == "private-framework-version"
+    assert len(result["set_cookie_headers"]) == 20
+    assert result["cookie_headers_truncated"] is True
+    assert response.closed is True
