@@ -128,3 +128,39 @@ async def test_local_provider_does_not_require_cloud_consent(monkeypatch):
 
     assert response.provider == "ollama"
     assert response.content == "local result"
+
+
+
+@pytest.mark.anyio
+async def test_reporting_route_uses_one_attempt_and_caps_provider_timeout(monkeypatch):
+    monkeypatch.setenv("NITO_AI_ROUTE_REPORTING", "openai:first-model")
+    monkeypatch.setenv("NITO_AI_FALLBACKS", "anthropic:second-model")
+    monkeypatch.setenv("NITO_AI_CLOUD_ENABLED", "true")
+    calls = []
+
+    class FakeProvider:
+        def __init__(self, config):
+            self.config = config
+
+        async def generate(self, request):
+            calls.append(self.config)
+            raise ProviderError("temporary reporting outage", retryable=True)
+
+    monkeypatch.setattr("app.ai.router.HTTPProvider", FakeProvider)
+    gateway = AIProviderGateway({
+        "openai": _config("openai"),
+        "anthropic": _config("anthropic", "anthropic", "second-model"),
+    })
+    request = AIRequest(
+        task_type="reporting",
+        messages=[ChatMessage(role="user", content="Summarize supplied findings")],
+        max_tokens=100,
+        allow_cloud=True,
+    )
+
+    with pytest.raises(ProviderError, match="temporary reporting outage"):
+        await gateway.generate(request)
+
+    assert len(calls) == 1
+    assert calls[0].name == "openai"
+    assert calls[0].timeout_seconds == 20
