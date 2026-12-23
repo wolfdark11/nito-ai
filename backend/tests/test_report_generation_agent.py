@@ -805,6 +805,7 @@ def test_report_target_rejects_non_https_urls_ports_and_paths():
         "http://example.test",
         "ftp://example.test",
         "https://example.test:8443",
+        "https://example.test:",
         "https://example.test/admin",
     ):
         with pytest.raises(ValidationError):
