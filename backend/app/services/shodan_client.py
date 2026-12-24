@@ -131,6 +131,20 @@ def _search_sync(target: str, api_key: str) -> dict:
     }
 
 
+async def _search_internetdb_fallback(target: str, addresses: list[str] | None) -> dict:
+    from app.services.internetdb_client import search_internetdb_for_domain
+
+    try:
+        return await asyncio.wait_for(
+            search_internetdb_for_domain(target, addresses),
+            timeout=SHODAN_TIMEOUT_SECONDS + 5,
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            f"InternetDB enrichment failed ({type(exc).__name__})"
+        ) from exc
+
+
 async def search_shodan_for_domain(
     target_value: str, addresses: list[str] | None = None
 ) -> dict:
@@ -142,17 +156,7 @@ async def search_shodan_for_domain(
     api_key = os.environ.get(SHODAN_API_KEY_ENV, "").strip()
     if not api_key:
         if os.environ.get(SHODAN_INTERNETDB_ENABLED_ENV, "").strip().casefold() == "true":
-            try:
-                from app.services.internetdb_client import search_internetdb_for_domain
-
-                return await asyncio.wait_for(
-                    search_internetdb_for_domain(target, addresses),
-                    timeout=SHODAN_TIMEOUT_SECONDS + 5,
-                )
-            except Exception as exc:
-                raise RuntimeError(
-                    f"InternetDB enrichment failed ({type(exc).__name__})"
-                ) from exc
+            return await _search_internetdb_fallback(target, addresses)
         return {
             "configured": False,
             "source": "shodan",
@@ -173,6 +177,8 @@ async def search_shodan_for_domain(
         )
     except Exception as exc:
         # Keep credentials and provider response bodies out of task errors.
+        if os.environ.get(SHODAN_INTERNETDB_ENABLED_ENV, "").strip().casefold() == "true":
+            return await _search_internetdb_fallback(target, addresses)
         raise RuntimeError(
             f"Shodan lookup failed ({type(exc).__name__})"
         ) from exc
