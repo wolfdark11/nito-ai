@@ -9,3 +9,5 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 /* Long-form generated reports remain readable without overflowing the task detail panel. */
 .json.report{max-height:560px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.field-label{display:block;color:#9aa9bd;font-size:11px;font-weight:700;margin:12px 0 6px}.plan-input{display:block;width:100%;max-width:760px;background:#0b1220;border:1px solid #29384c;border-radius:8px;color:#e8edf7;padding:10px 12px;font:inherit;font-size:12px;line-height:1.6;resize:vertical}.plan-input:focus{outline:2px solid #4d9d8b;outline-offset:1px}.check-line{display:flex;align-items:flex-start;gap:9px;color:#9aa9bd;font-size:11px;line-height:1.6;margin:13px 0}.check-line input{margin-top:3px;accent-color:#58b79e}.action-button{display:inline-flex;align-items:center;gap:8px;margin:12px 8px 4px 0}.plan details{margin:12px 0}.plan summary{cursor:pointer;color:#9bb4c9;font-size:11px}.plan code{overflow-wrap:anywhere;color:#9adbc8}
