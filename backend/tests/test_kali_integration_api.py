@@ -111,6 +111,32 @@ async def test_kali_intake_task_executes_offline_import_end_to_end():
         assert completed.result["output"]["finding_count"] == 1
         assert completed.result["metadata"]["network_activity"] is False
         assert completed.result["metadata"]["shell_commands_executed"] is False
+
+        from app.agents.registry import Agent
+        from app.agents.report_generation import execute_report_generation
+
+        report_task = Task(
+            title="Generate report from imported Kali evidence",
+            input={
+                "parameters": {
+                    "target": "kali.example.test",
+                    "findings": [],
+                },
+                "dependency_results": {
+                    "kali-import": {
+                        "task_id": completed.id,
+                        "agent_id": AGENT_ID,
+                        "result": completed.result,
+                    }
+                },
+            },
+        )
+        report = await execute_report_generation(
+            Agent(id="nito-report-test", name="Report Generator"),
+            report_task,
+        )
+        assert report["output"]["finding_count"] == 1
+        assert "Audit logging is disabled" in report["output"]["report_markdown"]
     finally:
         await engine.stop()
         executor_registry.unregister(AGENT_ID)
