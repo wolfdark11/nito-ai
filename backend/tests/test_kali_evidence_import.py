@@ -29,8 +29,8 @@ async def test_kali_import_validates_offline_findings_and_redacts_secrets():
                 {
                     "title": "Audit logging is disabled",
                     "severity": "high",
-                    "description": "Configuration contains password=hunter2",
-                    "evidence": "api_key=private-value",
+                    "description": "Configuration contains \"password\": \"hunter two words\"",
+                    "evidence": "api_key=\"private value\"",
                     "recommendation": "Enable protected audit logging.",
                 }
             ],
@@ -46,7 +46,10 @@ async def test_kali_import_validates_offline_findings_and_redacts_secrets():
     assert result["output"]["finding_count"] == 1
     assert result["output"]["severity_counts"]["high"] == 1
     assert "[REDACTED]" in finding["description"]
+    assert "hunter" not in finding["description"]
+    assert "two words" not in finding["description"]
     assert "[REDACTED]" in finding["evidence"]
+    assert "private value" not in finding["evidence"]
     assert result["output"]["evidence_trust"] == "operator_supplied_unverified"
     assert result["metadata"]["network_activity"] is False
     assert result["metadata"]["shell_commands_executed"] is False
