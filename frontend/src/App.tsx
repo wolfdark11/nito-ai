@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from"react";
 import type { ReactNode } from "react";
-import{useQuery,useQueryClient}from"@tanstack/react-query";
+import{useMutation,useQuery,useQueryClient}from"@tanstack/react-query";
 import{Activity,Bot,Boxes,BrainCircuit,CheckCircle2,Cpu,KeyRound,LayoutDashboard,ListTodo,LockKeyhole,LogOut,RefreshCw,ShieldCheck,Workflow}from"lucide-react";
 
 const configuredBase=(import.meta.env.VITE_API_BASE_URL||"").trim();
@@ -8,7 +8,8 @@ let BASE="";
 let API_BASE_ERROR="";
 if(configuredBase){try{const url=new URL(configuredBase);const localHost=["localhost","127.0.0.1","[::1]"].includes(url.hostname);if((url.protocol==="https:"||(url.protocol==="http:"&&localHost))&&!url.username&&!url.password&&!url.search&&!url.hash){BASE=url.origin+url.pathname.replace(/\/+$/,"")}else{API_BASE_ERROR="The API URL must use HTTPS. HTTP is allowed only for localhost."}}catch{API_BASE_ERROR="VITE_API_BASE_URL is not a valid absolute URL."}}
 type AnyRow=Record<string,any>;
-async function get<T>(path:string,key:string):Promise<T>{if(API_BASE_ERROR)throw new Error(API_BASE_ERROR);const r=await fetch(BASE+path,{cache:"no-store",credentials:"omit",headers:{"X-Nito-Approval-Key":key,Accept:"application/json"}});if(!r.ok){let msg="Request failed ("+r.status+")";try{const b=await r.json();if(typeof b.detail==="string")msg=b.detail}catch{}throw new Error(msg)}return r.json()}
+async function request<T>(path:string,key:string,method="GET",body?:unknown):Promise<T>{if(API_BASE_ERROR)throw new Error(API_BASE_ERROR);const r=await fetch(BASE+path,{method,cache:"no-store",credentials:"omit",headers:{"X-Nito-Approval-Key":key,Accept:"application/json","Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});if(!r.ok){let msg="Request failed ("+r.status+")";try{const b=await r.json();if(typeof b.detail==="string")msg=b.detail}catch{}throw new Error(msg)}return r.status===204?undefined as T:r.json()}
+async function get<T>(path:string,key:string):Promise<T>{return request<T>(path,key)}
 const date=(v?:string|null)=>v?new Date(v).toLocaleString():"—";
 const title=(s:string)=>s.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 function Pill({value}:{value:string}){return <span className={"pill "+value.toLowerCase().replaceAll("_","-")}><i/>{title(value)}</span>}
@@ -47,11 +48,33 @@ function Agents({keyValue,search,setSearch}:{keyValue:string;search:string;setSe
  return <><Heading eyebrow="FLEET MANAGEMENT" name="Agents" desc="Registered security agents, capabilities and current state."/><Panel name="Agent registry" sub={(q.data?.total??items.length)+" registered agents · showing "+items.length}><SearchBox value={search} change={setSearch}/>{q.isLoading?<Empty text="Loading agents…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:<Table headers={["Agent","Capabilities","Status","Registered"]} rows={rows.map((x:AnyRow)=>[<><b>{x.name}</b><small className="subline">{x.id}</small></>,(x.capabilities||[]).join(", ")||"—",<Pill value={x.status}/>,date(x.created_at)])}/>}</Panel></>
 }
 function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSearch:(s:string)=>void}){
- const[status,setStatus]=useState("all"),q=useData<AnyRow[]>("tasks","/dashboard/tasks?limit=100",keyValue);
- const rows=(q.data||[]).filter((x:AnyRow)=>(status==="all"||x.status===status)&&(x.title+" "+x.id+" "+(x.agent_id||"")).toLowerCase().includes(search.toLowerCase()));
- return <><Heading eyebrow="WORK QUEUE" name="Tasks" desc="Inspect task records and lifecycle states. Execution controls are intentionally unavailable."/><Panel name="Task registry" sub={(q.data?.length??0)+" tasks loaded"}><div className="toolbar"><SearchBox value={search} change={setSearch}/><select aria-label="Filter tasks by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option>{["pending","queued","running","completed","failed","cancelled"].map(x=><option key={x}>{x}</option>)}</select><span className="tag">READ ONLY</span></div>{q.isLoading?<Empty text="Loading tasks…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:<Table headers={["Task","Agent","Status","Created","Started"]} rows={rows.map((x:AnyRow)=>[<><b>{x.title}</b><small className="subline">{x.id}</small></>,x.agent_id||"Unassigned",<Pill value={x.status}/>,date(x.created_at),date(x.started_at)])}/>}</Panel></>
-}
-function SearchBox({value,change}:{value:string;change:(s:string)=>void}){return <div className="search"><input aria-label="Search records" value={value} onChange={e=>change(e.target.value)} placeholder="Search records…"/></div>}
+ const client=useQueryClient();
+ const[status,setStatus]=useState("all"),[titleValue,setTitleValue]=useState(""),[description,setDescription]=useState(""),[agentId,setAgentId]=useState(""),[inputJson,setInputJson]=useState('{"target":"example.com"}'),[authorized,setAuthorized]=useState(false),[formError,setFormError]=useState("");
+ const q=useData<AnyRow[]>("tasks","/dashboard/tasks?limit=100",keyValue);
+ const agents=useData<AnyRow>("task-create-agents","/api/agents/?limit=100",keyValue);
+ const refresh=()=>{client.invalidateQueries({queryKey:["tasks"]});client.invalidateQueries({queryKey:["summary"]});client.invalidateQueries({queryKey:["activity"]})};
+ const create=useMutation({mutationFn:()=>{let parsed:unknown;try{parsed=JSON.parse(inputJson)}catch{throw new Error("Input must be valid JSON.")}if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Task input must be a JSON object.");return request<AnyRow>("/tasks/",keyValue,"POST",{title:titleValue.trim(),description:description.trim(),agent_id:agentId||null,input:parsed})},onSuccess:()=>{setTitleValue("");setDescription("");setFormError("");refresh()}});
+ const act=useMutation({mutationFn:({id,action}:{id:string;action:"queue"|"cancel"})=>request<AnyRow>("/tasks/"+encodeURIComponent(id)+"/"+action,keyValue,"POST"),onSuccess:refresh});
+ const items=q.data||[];
+ const rows=items.filter((x:AnyRow)=>(status==="all"||x.status===status)&&(x.title+" "+x.id+" "+(x.agent_id||"")).toLowerCase().includes(search.toLowerCase()));
+ const createTask=(e:React.FormEvent)=>{e.preventDefault();setFormError("");if(!authorized){setFormError("Confirm that the target is within the server-configured authorized scope.");return}create.mutate()};
+ return <><Heading eyebrow="WORK QUEUE" name="Tasks" desc="Create pending work, then explicitly queue or cancel tasks. Agent-side scope checks remain authoritative."/>
+ <Panel name="Create task" sub="New tasks are created as pending. Queueing starts execution and requires a separate confirmation.">
+ <form onSubmit={createTask} className="task-form">
+ <label>Task title<input required minLength={3} maxLength={150} value={titleValue} onChange={e=>setTitleValue(e.target.value)} placeholder="e.g. Review security headers"/></label>
+ <label>Description<input maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Purpose and authorized assessment context"/></label>
+ <label>Agent<select required value={agentId} onChange={e=>setAgentId(e.target.value)}><option value="">Select a registered agent</option>{(agents.data?.agents||[]).filter((a:AnyRow)=>a.status!=="disabled").map((a:AnyRow)=><option key={a.id} value={a.id}>{a.name} · {a.id}</option>)}</select></label>
+ <label>Task input (JSON)<textarea required rows={5} value={inputJson} onChange={e=>setInputJson(e.target.value)} spellCheck={false}/></label>
+ <label className="scope-confirm"><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)}/> I confirm this task is limited to systems I own or am explicitly authorized to assess, and its target is within the server-configured scope.</label>
+ {formError&&<div className="problem" role="alert">{formError}</div>}{create.isError&&<Problem error={create.error} retry={()=>create.mutate()}/>}
+ <button className="primary task-submit" disabled={create.isPending||!titleValue.trim()||!agentId||!authorized}>{create.isPending?"Creating…":"Create pending task"}</button>
+ </form></Panel>
+ <Panel name="Task registry" sub={(q.data?.length??0)+" tasks loaded"}>
+ <div className="toolbar"><SearchBox value={search} change={setSearch}/><select aria-label="Filter tasks by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option>{["pending","queued","running","completed","failed","cancelled"].map(x=><option key={x}>{x}</option>)}</select></div>
+ {q.isLoading?<Empty text="Loading tasks…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:<Table headers={["Task","Agent","Status","Created","Actions"]} rows={rows.map((x:AnyRow)=>[<><b>{x.title}</b><small className="subline">{x.id}</small></>,x.agent_id||"Unassigned",<Pill value={x.status}/>,date(x.created_at),<div className="task-actions">{x.status==="pending"&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Queue this task for execution? The selected agent will enforce its server-configured scope."))act.mutate({id:x.id,action:"queue"})}}>Queue</button>}{["pending","queued"].includes(x.status)&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Cancel this task?"))act.mutate({id:x.id,action:"cancel"})}}>Cancel</button>}</div>])}/>}
+ {act.isError&&<Problem error={act.error} retry={()=>act.reset()}/>}
+ </Panel></>
+}function SearchBox({value,change}:{value:string;change:(s:string)=>void}){return <div className="search"><input aria-label="Search records" value={value} onChange={e=>change(e.target.value)} placeholder="Search records…"/></div>}
 function Plans({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("plans","/dashboard/plans?limit=100",keyValue);
  return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Review saved plans, approval state and declared scope."/><Panel name="Saved plans" sub="Plan records are displayed without approval or execution actions">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required; execution remains disabled.":"Approval recorded; execution remains disabled."}</div></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
