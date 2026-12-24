@@ -75,7 +75,7 @@ def get_cors_origins() -> list[str]:
 
 
 def configure_dashboard_cors(app: FastAPI) -> None:
-    """Install the read-only dashboard CORS policy when origins are configured."""
+    """Install the authenticated dashboard CORS policy when origins are configured."""
 
     origins = get_cors_origins()
     if not origins:
