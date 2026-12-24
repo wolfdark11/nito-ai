@@ -19,7 +19,7 @@ To submit an offline export, send this JSON body to `POST /integrations/kali/evi
 
 ```json
 {
-  "target": "local-kali-host",
+  "target": "kali.example.test",
   "source": "kali_offline_export",
   "source_tool": "local-audit-export",
   "collected_at": "2026-12-24T10:00:00Z",
