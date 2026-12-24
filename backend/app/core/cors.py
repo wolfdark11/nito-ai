@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 
 def get_cors_origins() -> list[str]:
-    """Return a strict allowlist of origins for the read-only web console.
+    """Return a strict allowlist of origins for the authenticated web console.
 
     Origins are configured as a comma-separated NITO_CORS_ORIGINS value.
     Wildcards, credentials, paths, query strings, fragments, ambiguous backslash
@@ -85,7 +85,7 @@ def configure_dashboard_cors(app: FastAPI) -> None:
         CORSMiddleware,
         allow_origins=origins,
         allow_credentials=False,
-        allow_methods=["GET"],
+        allow_methods=["GET", "POST"],
         allow_headers=["X-Nito-Approval-Key"],
         max_age=600,
     )
