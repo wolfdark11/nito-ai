@@ -3,6 +3,7 @@ import socket
 
 from app.agents.registry import Agent
 from app.core.scope import (
+    SCOPE_ENV_VAR,
     configured_scope_domains,
     normalize_domain,
 )
