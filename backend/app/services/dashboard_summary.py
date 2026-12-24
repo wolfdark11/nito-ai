@@ -299,10 +299,14 @@ class DashboardSummaryService:
             if status is None:
                 rows = conn.execute(
                     """
-                    SELECT id, title, agent_id, status, created_at,
-                           started_at, completed_at
-                    FROM tasks
-                    ORDER BY created_at DESC, id DESC
+                    SELECT t.id, t.title, t.agent_id, t.status, t.created_at,
+                           t.started_at, t.completed_at,
+                           EXISTS(
+                               SELECT 1 FROM orchestration_step_tasks AS m
+                               WHERE m.task_id = t.id
+                           ) AS orchestration_managed
+                    FROM tasks AS t
+                    ORDER BY t.created_at DESC, t.id DESC
                     LIMIT ? OFFSET ?
                     """,
                     (limit, offset),
@@ -310,11 +314,15 @@ class DashboardSummaryService:
             else:
                 rows = conn.execute(
                     """
-                    SELECT id, title, agent_id, status, created_at,
-                           started_at, completed_at
-                    FROM tasks
-                    WHERE status = ?
-                    ORDER BY created_at DESC, id DESC
+                    SELECT t.id, t.title, t.agent_id, t.status, t.created_at,
+                           t.started_at, t.completed_at,
+                           EXISTS(
+                               SELECT 1 FROM orchestration_step_tasks AS m
+                               WHERE m.task_id = t.id
+                           ) AS orchestration_managed
+                    FROM tasks AS t
+                    WHERE t.status = ?
+                    ORDER BY t.created_at DESC, t.id DESC
                     LIMIT ? OFFSET ?
                     """,
                     (status, limit, offset),
@@ -335,6 +343,7 @@ class DashboardSummaryService:
                     datetime.fromisoformat(row["completed_at"])
                     if row["completed_at"] else None
                 ),
+                orchestration_managed=bool(row["orchestration_managed"]),
             )
             for row in rows
         ]

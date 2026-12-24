@@ -50,6 +50,7 @@ class DashboardTaskItem(BaseModel):
     created_at: datetime
     started_at: datetime | None = None
     completed_at: datetime | None = None
+    orchestration_managed: bool = False
 
 
 class DashboardPlanStep(BaseModel):
