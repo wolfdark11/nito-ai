@@ -27,7 +27,7 @@ AGENT_CAPABILITIES = [
 
 def _report_cell(value) -> str:
     """Escape untrusted values before placing them in a Markdown table."""
-    return str(value if value is not None else "unknown").replace("|", "\\|").replace("\\n", " ").replace("\\r", " ")
+    return str(value if value is not None else "unknown").replace("|", "\\|").replace("\n", " ").replace("\r", " ")
 
 
 def build_inventory_report(output: dict, collected_at: str) -> str:
@@ -123,7 +123,7 @@ def build_inventory_report(output: dict, collected_at: str) -> str:
         "- No active scanning, port probing, HTTP requests, brute forcing, or exploitation was performed.",
         "",
     ])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
