@@ -44,6 +44,7 @@ NITO_SHODAN_INTERNETDB_ENABLED=false
 
 - When `NITO_SHODAN_API_KEY` is set, NITO uses the main Shodan API. Access to specific endpoints and query features depends on the account plan and credits.
 - When the key is empty, InternetDB can be enabled with `NITO_SHODAN_INTERNETDB_ENABLED=true`. InternetDB requires no API key and is described by Shodan as free for non-commercial use. Check Shodan's current terms before enabling it, especially before using NITO commercially.
+- When both providers are enabled, NITO prefers the main Shodan API and falls back to InternetDB if the main API request fails.
 - Both integrations are disabled when no key is present and InternetDB is not explicitly enabled.
 - Never commit real API keys or send them in chat. Restart the backend after changing environment values.
 
