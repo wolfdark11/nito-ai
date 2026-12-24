@@ -137,6 +137,15 @@ async def test_kali_intake_task_executes_offline_import_end_to_end():
         )
         assert report["output"]["finding_count"] == 1
         assert "Audit logging is disabled" in report["output"]["report_markdown"]
+        assert "## Evidence Provenance Warning" in report["output"]["report_markdown"]
+        assert "not been independently verified" in report["output"]["report_markdown"]
+        assert report["output"]["unverified_evidence_sources"] == [
+            {
+                "step_id": "kali-import",
+                "agent_id": AGENT_ID,
+                "source_tool": "local-audit-export",
+            }
+        ]
     finally:
         await engine.stop()
         executor_registry.unregister(AGENT_ID)
