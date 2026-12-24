@@ -146,6 +146,7 @@ function Plans({keyValue}:{keyValue:string}){
   setNotice("Saved workflow restored from backend state. Review its current status before taking another action.");
  });
  const planId=stored?.plan?.plan_id;
+ const allTasksMaterialized=Boolean(run?.steps?.length)&&run.steps.every((step:AnyRow)=>Boolean(step.task_id));
  return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Generate a defensive proposal, review it, explicitly approve it, then control each execution step."/ >
  <Panel name="AI plan proposal" sub="Cloud AI is disabled for this request. A model proposal is never authorization and never starts execution.">
  <form className="task-form" onSubmit={e=>{e.preventDefault();propose()}}>
@@ -164,9 +165,9 @@ function Plans({keyValue}:{keyValue:string}){
  {!session&&<button type="button" disabled={!!busy} onClick={prepare}>Prepare execution session</button>}
  {session&&!run&&<button type="button" disabled={!!busy} onClick={createRun}>Create orchestration run</button>}
  {run&&<><div className="plan"><div className="plan-top"><b>Run status</b><Pill value={run.status}/></div><Table headers={["Step","Status","Task"]} rows={(run.steps||[]).map((s:AnyRow)=>[s.step_id,<Pill value={s.status}/>,s.task_id||"—"])}/></div>
- {!tasks.length&&<button type="button" disabled={!!busy} onClick={materialize}>Materialize pending tasks</button>}
- {tasks.length>0&&<div className="notice">{tasks.length} tasks materialized. Each Advance request dispatches or reconciles at most one orchestration step.</div>}
- <div className="task-actions"><button type="button" disabled={!!busy} onClick={refreshRun}>Refresh run state</button><button type="button" className="primary" disabled={!!busy||!tasks.length||["completed","failed"].includes(run.status)} onClick={advance}>Advance one step</button></div>
+ {!allTasksMaterialized&&<button type="button" disabled={!!busy} onClick={materialize}>Materialize pending tasks</button>}
+ {allTasksMaterialized&&<div className="notice">{tasks.length||run.steps.length} tasks materialized. Each Advance request dispatches or reconciles at most one orchestration step.</div>}
+ <div className="task-actions"><button type="button" disabled={!!busy} onClick={refreshRun}>Refresh run state</button><button type="button" className="primary" disabled={!!busy||!allTasksMaterialized||["completed","failed"].includes(run.status)} onClick={advance}>Advance one step</button></div>
  </>}</>}
  </Panel>}
  {busy&&<div className="empty" role="status">{busy}</div>}{error&&<div className="problem" role="alert">{error}</div>}{notice&&<div className="notice" role="status">{notice}</div>}
