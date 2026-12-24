@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.agents.registry import Agent, registry
 from app.api import dashboard as dashboard_api
@@ -185,3 +186,29 @@ def test_dashboard_reports_endpoint_hides_storage_errors(monkeypatch):
     assert exc.value.status_code == 500
     assert exc.value.detail == "Dashboard reports could not be retrieved"
     assert "secret" not in exc.value.detail
+
+
+
+def test_dashboard_report_schema_rejects_unbounded_content_and_negative_counts():
+    payload = {
+        "task_id": "report-task",
+        "title": "Security report",
+        "created_at": datetime(2026, 12, 24, tzinfo=timezone.utc),
+        "summary": "Report generated",
+        "target": "example.com",
+        "finding_count": 0,
+        "severity_counts": {
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 0,
+            "info": 0,
+        },
+        "report_markdown": "# Security Report",
+        "ai_synthesis_status": "not_requested",
+    }
+
+    with pytest.raises(ValidationError):
+        DashboardReportItem(**{**payload, "report_markdown": "x" * 40001})
+    with pytest.raises(ValidationError):
+        DashboardReportItem(**{**payload, "finding_count": -1})
