@@ -73,6 +73,7 @@ class DashboardPlanItem(BaseModel):
     created_at: datetime
     steps: list[DashboardPlanStep]
     requires_human_approval: bool
+    latest_session_id: str | None = None
     executable: Literal[False] = False
 
 
