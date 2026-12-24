@@ -69,6 +69,8 @@ def _search_sync(target: str, api_key: str) -> dict:
             value for value in (match.get("domains") or [])
             if isinstance(value, str) and _in_scope(value, target)
         }
+        if not hostnames and not domains:
+            continue
         subdomains.update(host for host in hostnames | domains if host != target)
 
         http = match.get("http") if isinstance(match.get("http"), dict) else {}
