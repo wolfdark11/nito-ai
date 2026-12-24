@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timezone
 
+from app.ai.privacy import redact_sensitive_text
 from app.core.database import database
 from app.core.execution_engine import execution_engine
 from app.services.plan_store import plan_store
@@ -10,6 +11,7 @@ from app.models.dashboard import (
     DashboardTaskItem,
     DashboardSummary,
     DashboardPlanItem,
+    DashboardReportItem,
     DashboardPlanStep,
     DashboardRunItem,
     DashboardRunStep,
@@ -174,6 +176,88 @@ class DashboardSummaryService:
             )
             for stored in stored_plans
         ]
+
+    def get_reports(
+        self,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[DashboardReportItem]:
+        """Return bounded, redacted reports from completed report-generation tasks."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Dashboard report limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Dashboard report offset must be between 0 and 10000")
+
+        with database.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, title, created_at, result
+                FROM tasks
+                WHERE agent_id = ?
+                  AND status = 'completed'
+                  AND result IS NOT NULL
+                ORDER BY created_at DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                ("nito-report-generation-001", limit, offset),
+            ).fetchall()
+
+        reports = []
+        for row in rows:
+            try:
+                result = json.loads(row["result"])
+                output = result.get("output") if isinstance(result, dict) else None
+                if not isinstance(output, dict) or output.get("report_type") != "security_assessment":
+                    continue
+
+                raw_markdown = output.get("report_markdown")
+                if not isinstance(raw_markdown, str):
+                    continue
+                safe_markdown = redact_sensitive_text(raw_markdown)
+                truncated = len(safe_markdown) > 40000
+                if truncated:
+                    safe_markdown = safe_markdown[:39980] + "\\n[Report truncated by dashboard limit.]"
+
+                raw_severities = output.get("severity_counts")
+                if not isinstance(raw_severities, dict):
+                    raw_severities = {}
+                severity_counts = {
+                    severity: (
+                        raw_severities.get(severity, 0)
+                        if type(raw_severities.get(severity, 0)) is int
+                        and raw_severities.get(severity, 0) >= 0
+                        else 0
+                    )
+                    for severity in ("critical", "high", "medium", "low", "info")
+                }
+
+                raw_target = output.get("target")
+                raw_summary = result.get("summary")
+                raw_count = output.get("finding_count")
+                raw_ai_status = output.get("ai_synthesis_status")
+                reports.append(
+                    DashboardReportItem(
+                        task_id=row["id"],
+                        title=row["title"],
+                        created_at=datetime.fromisoformat(row["created_at"]),
+                        summary=redact_sensitive_text(raw_summary)[:2000]
+                        if isinstance(raw_summary, str) else "Report generated",
+                        target=redact_sensitive_text(raw_target)[:512]
+                        if isinstance(raw_target, str) else "Not specified",
+                        finding_count=raw_count
+                        if type(raw_count) is int and raw_count >= 0 else 0,
+                        severity_counts=severity_counts,
+                        report_markdown=safe_markdown,
+                        ai_synthesis_status=raw_ai_status
+                        if isinstance(raw_ai_status, str) else "unknown",
+                        truncated=truncated,
+                    )
+                )
+            except (TypeError, ValueError, KeyError):
+                continue
+
+        return reports
 
     def get_tasks(
         self,
