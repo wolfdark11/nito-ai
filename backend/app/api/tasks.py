@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.approval_auth import require_approval_principal
 from app.core.error_sanitizer import sanitize_error_message
+from app.core.task_input_validation import validate_agent_task_input
 from app.core.execution_engine import execution_engine
 from app.models.execution import ExecutionHistoryRecord
 from app.models.task import Task, TaskCreate, TaskStatus
@@ -18,6 +19,7 @@ def create_task(
 ):
     """Create a pending task record for an authenticated operator."""
     try:
+        validate_agent_task_input(task_data.agent_id, task_data.input)
         return task_manager.create_task(task_data)
     except ValueError as exc:
         raise HTTPException(
@@ -141,6 +143,7 @@ def retry_task(
         input=source.input,
     )
     try:
+        validate_agent_task_input(retry_data.agent_id, retry_data.input)
         return task_manager.create_task(retry_data)
     except ValueError as exc:
         raise HTTPException(
