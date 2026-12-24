@@ -8,6 +8,7 @@ from app.core.scope import (
     normalize_domain,
 )
 from app.models.task import Task
+from app.services.certificate_transparency import search_certificate_transparency
 from app.services.shodan_client import search_shodan_for_domain
 
 
@@ -48,9 +49,20 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
     try:
         enrichment_result = await search_shodan_for_domain(target, addresses)
     except RuntimeError as exc:
-        # Preserve DNS inventory and make incomplete enrichment explicit.
         enrichment_error = str(exc)
 
+    ct_result = None
+    ct_error = None
+    try:
+        ct_result = await search_certificate_transparency(target)
+    except RuntimeError as exc:
+        ct_error = str(exc)
+
+    shodan_subdomains = (
+        enrichment_result.get("subdomains", []) if enrichment_result else []
+    )
+    ct_subdomains = ct_result.get("subdomains", []) if ct_result else []
+    subdomains = sorted(set(shodan_subdomains) | set(ct_subdomains))
     enrichment_configured = bool(
         enrichment_result and enrichment_result.get("configured")
     )
@@ -59,7 +71,11 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
         "target": target,
         "addresses": addresses,
         "address_count": len(addresses),
-        "subdomains": enrichment_result.get("subdomains", []) if enrichment_result else [],
+        "subdomains": subdomains,
+        "subdomain_sources": {
+            "shodan_or_internetdb": sorted(set(shodan_subdomains)),
+            "certificate_transparency": sorted(set(ct_subdomains)),
+        },
         "services": enrichment_result.get("services", []) if enrichment_result else [],
         "service_count": len(enrichment_result.get("services", [])) if enrichment_result else 0,
         "technologies": enrichment_result.get("technologies", []) if enrichment_result else [],
@@ -72,20 +88,31 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
             "error": enrichment_error,
             "message": "Third-party index enrichment could not be completed",
         },
+        "certificate_transparency": ct_result or {
+            "enabled": None,
+            "lookup_failed": True,
+            "error": ct_error,
+            "message": "Certificate transparency lookup could not be completed",
+        },
+        "evidence_notes": [
+            "Subdomains are observations from passive third-party datasets, not proof of current control.",
+            "Indexed IP, port, service, technology, and cloud hints may be stale or shared with other tenants.",
+            "Certificate transparency entries show certificate issuance data, not verified live hosts.",
+        ],
         "collection_limits": {
             "dns": "System resolver A/AAAA lookup",
-            "index_enrichment": (
-                "Read-only third-party index lookup; no active probing"
-            ),
+            "index_enrichment": "Read-only third-party index lookup; no active probing",
+            "certificate_transparency": "Read-only crt.sh certificate log query; opt-in",
             "shodan_results_max": 100,
             "internetdb_max_ips": 20,
+            "certificate_transparency_max_records": 5000,
         },
     }
     return {
         "success": True,
         "summary": (
             f"Inventory for {target}: {len(addresses)} DNS address(es), "
-            f"{len(output['subdomains'])} indexed subdomain(s), "
+            f"{len(subdomains)} passive subdomain observation(s), "
             f"{output['service_count']} indexed service record(s)"
         ),
         "output": output,
@@ -94,6 +121,9 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
             "scope_enforced": True,
             "scope_source": "server_configuration",
             "shodan_enrichment_configured": enrichment_configured,
+            "certificate_transparency_enabled": bool(
+                ct_result and ct_result.get("enabled")
+            ),
             "active_scanning_performed": False,
         },
     }
@@ -107,9 +137,9 @@ def register_asset_inventory(registry, execution_engine) -> None:
                 id=AGENT_ID,
                 name=AGENT_NAME,
                 description=(
-                    "Combined passive DNS and optional read-only third-party index "
-                    "asset inventory for exact server-allowlisted domains. "
-                    "No active scanning."
+                    "Combined passive DNS, certificate-transparency and optional "
+                    "read-only third-party index inventory for exact server-allowlisted "
+                    "domains. No active scanning."
                 ),
                 capabilities=AGENT_CAPABILITIES,
             )
