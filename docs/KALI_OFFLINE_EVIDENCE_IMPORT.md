@@ -49,6 +49,20 @@ To submit an offline export, send this JSON body to `POST /integrations/kali/evi
 
 ## Output and reporting
 
-The endpoint returns the created pending task. After an operator separately queues and reviews its result, the execution output contains normalized findings, severity counts, source metadata, and explicit metadata confirming that no network activity, shell commands, or uploaded-file access occurred. The result can be passed as a trusted orchestration dependency to Report Generation.
+The endpoint returns the created pending task. After an operator separately queues and reviews its result, the execution output contains normalized findings, severity counts, source metadata, and explicit metadata confirming that no network activity, shell commands, or uploaded-file access occurred.
+
+## Kali submitter client
+
+A small standard-library-only client is provided at `backend/tools/kali_evidence_submit.py`. It reads at most 64 KiB from a reviewed JSON file, requires the `NITO_APPROVAL_KEY` environment variable, posts only to the exact integration path, disables ambient proxy use and redirects, and prints only the returned task ID/status. It does not invoke Kali tools or inspect the host.
+
+From the `backend` directory on Kali, set `NITO_APPROVAL_KEY` in the current shell environment, then run:
+
+```bash
+python tools/kali_evidence_submit.py \\
+  --url https://nito.example/integrations/kali/evidence \\
+  --input ./reviewed-evidence.json
+```
+
+For a private-network HTTP endpoint during a controlled local development setup, the client requires the explicit `--allow-insecure-private-network` flag. Prefer HTTPS. The endpoint must be reachable from Kali and must use the same operator key configured on the NITO backend. Never paste the key into chat or commit it to the repository. The result can be passed as a trusted orchestration dependency to Report Generation.
 
 Treat imported text as untrusted evidence. Review provenance and timestamps before making operational decisions. The import itself does not authorize follow-on tasks.
