@@ -145,3 +145,18 @@ def test_shodan_agent_registration_is_repeatable():
     assert registry.agent.id == AGENT_ID
     assert registry.agent.capabilities == AGENT_CAPABILITIES
     assert engine.executors[AGENT_ID] is execute_shodan_recon
+
+
+
+@pytest.mark.anyio
+async def test_shodan_agent_rejects_out_of_scope_before_dns(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+
+    def unexpected_dns(*args, **kwargs):
+        raise AssertionError("Out-of-scope targets must be rejected before DNS resolution")
+
+    monkeypatch.setattr("app.agents.shodan_recon.socket.getaddrinfo", unexpected_dns)
+    task = Task(title="Out-of-scope recon", input={"target": "outside.test"})
+
+    with pytest.raises(ValueError, match="outside"):
+        await execute_shodan_recon(Agent(id="test", name="Test"), task)
