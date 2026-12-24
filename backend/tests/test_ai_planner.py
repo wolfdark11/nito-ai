@@ -102,3 +102,29 @@ async def test_planner_cannot_grant_ai_report_or_cloud_consent():
     assert plan.steps[0].action == "report_generation"
     assert plan.steps[0].input["ai_assist"] is False
     assert plan.steps[0].input["allow_cloud"] is False
+
+
+class UnsupportedNetworkAuditGateway:
+    async def generate(self, request):
+        return AIResponse(
+            provider="ollama",
+            model="test-model",
+            content=json.dumps({
+                "steps": [{
+                    "id": "network",
+                    "title": "Network audit",
+                    "action": "network_audit",
+                }],
+            }),
+        )
+
+
+@pytest.mark.anyio
+async def test_planner_rejects_unsupported_network_audit_action():
+    planner = AIPlanner(UnsupportedNetworkAuditGateway())
+
+    with pytest.raises(ValueError, match="valid NITO execution plan"):
+        await planner.propose(
+            goal="Review an authorized environment",
+            authorized_scope="example.test only",
+        )
