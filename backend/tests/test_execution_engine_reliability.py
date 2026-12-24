@@ -206,6 +206,8 @@ async def test_engine_can_restart_after_worker_is_cancelled():
             TaskCreate(title="Persisted task after cancelled worker", agent_id=queued_agent_id)
         )
         task_manager.update_status(queued.id, "queued")
+        # Simulate work already waiting in memory when the only worker dies.
+        await engine.enqueue_task(queued.id)
 
         await engine.stop()
         await engine.start()
