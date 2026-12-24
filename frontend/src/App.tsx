@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from"react";
 import type { FormEvent, ReactNode } from "react";
 import{useMutation,useQuery,useQueryClient}from"@tanstack/react-query";
-import{Activity,Bot,Boxes,BrainCircuit,CheckCircle2,Cpu,KeyRound,LayoutDashboard,ListTodo,LockKeyhole,LogOut,RefreshCw,ShieldCheck,Workflow}from"lucide-react";
+import{Activity,Bot,Boxes,BrainCircuit,CheckCircle2,Cpu,FileText,KeyRound,LayoutDashboard,ListTodo,LockKeyhole,LogOut,RefreshCw,ShieldCheck,Workflow}from"lucide-react";
 
 const configuredBase=(import.meta.env.VITE_API_BASE_URL||"").trim();
 let BASE="";
@@ -22,11 +22,11 @@ export default function App(){
  const[key,setKey]=useState("");const[draft,setDraft]=useState("");const[page,setPage]=useState("Overview");const[search,setSearch]=useState("");const[sessionExpired,setSessionExpired]=useState(false);
  useEffect(()=>{if(!key)return;const inactivityLimit=15*60*1000;let deadline=Date.now()+inactivityLimit;let timeout:ReturnType<typeof setTimeout>;let locked=false;const lock=()=>{if(locked)return;locked=true;clearTimeout(timeout);queryClient.clear();setKey("");setDraft("");setSessionExpired(true)};const arm=()=>{clearTimeout(timeout);timeout=setTimeout(()=>{if(Date.now()>=deadline)lock();else arm()},Math.max(0,deadline-Date.now()))};const activity=()=>{if(Date.now()>=deadline){lock();return}deadline=Date.now()+inactivityLimit;arm()};window.addEventListener("pointerdown",activity,{passive:true});window.addEventListener("keydown",activity);window.addEventListener("touchstart",activity,{passive:true});window.addEventListener("wheel",activity,{passive:true});const visibility=()=>{if(document.visibilityState==="visible"&&Date.now()>=deadline)lock()};document.addEventListener("visibilitychange",visibility);arm();return()=>{clearTimeout(timeout);window.removeEventListener("pointerdown",activity);window.removeEventListener("keydown",activity);window.removeEventListener("touchstart",activity);window.removeEventListener("wheel",activity);document.removeEventListener("visibilitychange",visibility)}},[key,queryClient]);
  if(!key)return <main className="auth"><form className="auth-card" onSubmit={e=>{e.preventDefault();if(draft.trim()){setSessionExpired(false);setKey(draft.trim())}}}><div className="logo"><ShieldCheck size={27}/></div><small className="eyebrow">NITO AI / OPERATOR CONSOLE</small><h1>Secure access</h1><p>Enter the operator key for your local NITO backend. It remains in this tab's memory and is never saved to browser storage.</p>{API_BASE_ERROR&&<div className="notice">{API_BASE_ERROR} No credentials will be sent.</div>}{sessionExpired&&<div className="safe-note">Session locked after 15 minutes of inactivity. Re-enter your operator key.</div>}<label htmlFor="operator-key">Operator key</label><small className="subline">API target: {BASE||"same-origin local proxy"}</small><div className="key-field"><KeyRound size={17}/><input id="operator-key" type="password" disabled={!!API_BASE_ERROR} autoComplete="off" placeholder="Paste operator key" value={draft} onChange={e=>setDraft(e.target.value)}/></div><button className="primary" disabled={!draft.trim()||!!API_BASE_ERROR}>Connect to NITO</button><div className="safe-note"><LockKeyhole size={15}/> Authenticated operator console · Controlled actions</div></form></main>;
- const nav=[["Overview",LayoutDashboard],["Agents",Bot],["Tasks",Boxes],["Plans",Workflow],["Execution Runs",Activity],["AI Providers",BrainCircuit]];
+ const nav=[["Overview",LayoutDashboard],["Agents",Bot],["Tasks",Boxes],["Reports",FileText],["Plans",Workflow],["Execution Runs",Activity],["AI Providers",BrainCircuit]];
  return <div className="shell"><aside className="sidebar"><div className="brand"><div className="logo"><ShieldCheck size={22}/></div><div><b>NITO<span> AI</span></b><small>SECURITY PLATFORM</small></div></div><small className="nav-label">WORKSPACE</small><nav>{nav.map(([name,Icon]:any)=><button key={name} className={page===name?"nav active":"nav"} onClick={()=>{setPage(name);setSearch("")}}><Icon size={18}/>{name}</button>)}</nav><div className="side-bottom"><div className="read-card"><LockKeyhole size={16}/><div><b>Operator mode</b><small>Scoped task controls</small></div></div><button className="disconnect" onClick={()=>{queryClient.clear();setKey("");setDraft("");setSessionExpired(false)}}><LogOut size={14}/> Disconnect key</button></div></aside><main className="main"><header><span>NITO AI <b>/</b> Security operations</span><div className="header-actions"><button className="refresh-all" type="button" onClick={()=>queryClient.invalidateQueries()} aria-label="Refresh dashboard data"><RefreshCw size={14}/> Refresh data</button><BackendMeta/></div></header><div className="content">
  {page==="Overview"&&<Overview keyValue={key}/>}
  {page==="Agents"&&<Agents keyValue={key} search={search} setSearch={setSearch}/>}
- {page==="Tasks"&&<Tasks keyValue={key} search={search} setSearch={setSearch}/>}
+ {page==="Tasks"&&<Tasks keyValue={key} search={search} setSearch={setSearch}/>}{page==="Reports"&&<Reports keyValue={key} search={search} setSearch={setSearch}/>}
  {page==="Plans"&&<Plans keyValue={key}/>}{page==="Execution Runs"&&<Runs keyValue={key}/>}
  {page==="AI Providers"&&<Providers keyValue={key}/>}
  </div></main></div>
@@ -80,6 +80,21 @@ function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSea
  {act.isError&&<Problem error={act.error} retry={()=>act.reset()}/>}
  </Panel></>
 }function SearchBox({value,change}:{value:string;change:(s:string)=>void}){return <div className="search"><input aria-label="Search records" value={value} onChange={e=>change(e.target.value)} placeholder="Search records…"/></div>}
+function Reports({keyValue,search,setSearch}:{keyValue:string;search:string;setSearch:(s:string)=>void}){
+ const[severity,setSeverity]=useState("all");
+ const q=useData<AnyRow[]>("reports","/dashboard/reports?limit=50",keyValue);
+ const reports=q.data||[];
+ const rows=reports.filter((x:AnyRow)=>{
+  const matches=(x.title+" "+x.target+" "+x.summary+" "+x.task_id).toLowerCase().includes(search.toLowerCase());
+  const counts=x.severity_counts||{};
+  return matches&&(severity==="all"||(counts[severity]||0)>0);
+ });
+ return <><Heading eyebrow="INTELLIGENCE" name="Security Reports" desc="Completed security assessment reports with bounded, redacted evidence and severity summaries."/>
+ <Panel name="Report library" sub={(q.data?.length??0)+" completed reports loaded"}>
+ <div className="toolbar"><SearchBox value={search} change={setSearch}/><select aria-label="Filter reports by severity" value={severity} onChange={e=>setSeverity(e.target.value)}><option value="all">All severities</option>{["critical","high","medium","low","info"].map(x=><option key={x} value={x}>{title(x)}</option>)}</select></div>
+ {q.isLoading?<Empty text="Loading reports…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:rows.length?<div className="report-list">{rows.map((x:AnyRow)=><article className="report-card" key={x.task_id}><div className="report-head"><div><b>{x.title}</b><small>{x.target} · {date(x.created_at)}</small><small className="subline">Task {x.task_id}</small></div><Pill value={x.ai_synthesis_status||"unknown"}/></div><p>{x.summary}</p><div className="severity-counts">{["critical","high","medium","low","info"].map(k=><span key={k} className={"severity "+k}><b>{x.severity_counts?.[k]||0}</b> {title(k)}</span>)}</div><details><summary>Read full report</summary><pre className="report-body">{x.report_markdown}</pre></details>{x.truncated&&<div className="notice">The report was shortened to fit the dashboard response limit.</div>}</article>)}</div>:<Empty text="No completed security reports match this filter."/>}
+ </Panel></>;
+}
 function Plans({keyValue}:{keyValue:string}){
  const client=useQueryClient();
  const q=useData<AnyRow[]>("plans","/dashboard/plans?limit=100",keyValue);
