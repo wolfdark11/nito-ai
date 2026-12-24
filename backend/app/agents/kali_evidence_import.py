@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.agents.registry import Agent
+from app.core.scope import normalize_domain
 from app.models.task import Task
 
 
@@ -47,6 +48,14 @@ class KaliEvidenceInput(BaseModel):
     source_tool: str = Field(min_length=1, max_length=80)
     collected_at: str = Field(min_length=1, max_length=64)
     findings: list[OfflineFinding] = Field(max_length=MAX_FINDINGS)
+
+    @field_validator("target")
+    @classmethod
+    def validate_target_domain(cls, value: str) -> str:
+        try:
+            return normalize_domain(value)
+        except ValueError as exc:
+            raise ValueError("Target must be a fully qualified domain name") from exc
 
     @field_validator("target", "source_tool", "collected_at")
     @classmethod
