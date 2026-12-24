@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from app.api import kali_integration as kali_api
 from app.models.task import Task, TaskCreate
@@ -153,3 +153,58 @@ def test_kali_intake_does_not_echo_invalid_secret_values(monkeypatch):
     assert exc.value.status_code == 422
     assert exc.value.detail == "Kali evidence payload is invalid"
     assert "must-not-be-reflected" not in exc.value.detail
+
+
+def _request_with_body(body: bytes, content_type: bytes = b"application/json") -> Request:
+    sent = False
+
+    async def receive():
+        nonlocal sent
+        if sent:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        sent = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/integrations/kali/evidence",
+            "headers": [(b"content-type", content_type)],
+        },
+        receive,
+    )
+
+
+@pytest.mark.anyio
+async def test_kali_intake_rejects_oversized_body_before_json_parsing():
+    request = _request_with_body(
+        b" " * (kali_api.MAX_EVIDENCE_REQUEST_BYTES + 1)
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await kali_api._read_bounded_json(request)
+
+    assert exc.value.status_code == 413
+    assert "size limit" in exc.value.detail
+
+
+@pytest.mark.anyio
+async def test_kali_intake_rejects_non_json_content_type():
+    request = _request_with_body(b"{}", content_type=b"text/plain")
+
+    with pytest.raises(HTTPException) as exc:
+        await kali_api._read_bounded_json(request)
+
+    assert exc.value.status_code == 415
+
+
+@pytest.mark.anyio
+async def test_kali_intake_rejects_malformed_json_without_reflecting_body():
+    request = _request_with_body(b'{"api_key":"do-not-reflect",')
+
+    with pytest.raises(HTTPException) as exc:
+        await kali_api._read_bounded_json(request)
+
+    assert exc.value.status_code == 400
+    assert "do-not-reflect" not in exc.value.detail
