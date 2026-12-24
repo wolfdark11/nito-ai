@@ -90,12 +90,17 @@ class ExecutionEngine:
                     await self._enqueue_task(task.id)
             except BaseException:
                 self.is_running = False
-                await self.queue.join()
-                for _ in self.workers:
-                    await self.queue.put(None)
-                await asyncio.gather(*self.workers, return_exceptions=True)
-                self.workers.clear()
-                self._discard_unconsumed_shutdown_signals()
+                # Startup may itself be cancelled while queued tasks are being
+                # restored. Keep cleanup alive and retain the lifecycle lock
+                # until every worker has exited, even under repeated cancellation.
+                shutdown_task = asyncio.create_task(self._shutdown_workers())
+                while True:
+                    try:
+                        await asyncio.shield(shutdown_task)
+                        break
+                    except asyncio.CancelledError:
+                        continue
+                await shutdown_task
                 raise
 
     async def stop(self):
