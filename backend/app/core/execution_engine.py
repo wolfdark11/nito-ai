@@ -95,6 +95,7 @@ class ExecutionEngine:
                     await self.queue.put(None)
                 await asyncio.gather(*self.workers, return_exceptions=True)
                 self.workers.clear()
+                self._discard_unconsumed_shutdown_signals()
                 raise
 
     async def stop(self):
@@ -107,6 +108,19 @@ class ExecutionEngine:
                 await self.queue.put(None)
             await asyncio.gather(*self.workers, return_exceptions=True)
             self.workers.clear()
+            self._discard_unconsumed_shutdown_signals()
+
+    def _discard_unconsumed_shutdown_signals(self):
+        # A worker may have been cancelled before consuming its shutdown sentinel.
+        # The queue is fully drained before sentinels are added, so any remaining
+        # items here are stale sentinels that must not poison a later start().
+        while True:
+            try:
+                self.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            else:
+                self.queue.task_done()
 
     async def _enqueue_task(self, task_id: str):
         if task_id in self.queued_task_ids:
