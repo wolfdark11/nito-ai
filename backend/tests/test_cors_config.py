@@ -1,8 +1,9 @@
+import asyncio
+
 import pytest
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.testclient import TestClient
 
 from app.core.cors import configure_dashboard_cors, get_cors_origins
 
@@ -85,37 +86,49 @@ def test_dashboard_cors_middleware_is_not_installed_without_origins(monkeypatch)
 
 
 
+def _run_asgi_preflight(app, requested_method):
+    messages = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "OPTIONS",
+        "scheme": "https",
+        "path": "/health",
+        "raw_path": b"/health",
+        "query_string": b"",
+        "headers": [
+            (b"origin", b"https://dashboard.example.com"),
+            (b"access-control-request-method", requested_method.encode()),
+            (b"access-control-request-headers", b"x-nito-approval-key,content-type"),
+        ],
+    }
+
+    asyncio.run(app(scope, receive, send))
+    return next(message for message in messages if message["type"] == "http.response.start")
+
+
 def test_cors_preflight_allows_only_configured_operator_mutation_methods(monkeypatch):
     monkeypatch.setenv("NITO_CORS_ORIGINS", "https://dashboard.example.com")
     app = FastAPI()
     configure_dashboard_cors(app)
+    asgi_app = app.build_middleware_stack()
 
-    @app.get("/health")
-    def health():
-        return {"status": "ok"}
+    allowed = _run_asgi_preflight(asgi_app, "PATCH")
+    allowed_headers = dict(allowed["headers"])
 
-    client = TestClient(app)
-    allowed = client.options(
-        "/health",
-        headers={
-            "Origin": "https://dashboard.example.com",
-            "Access-Control-Request-Method": "PATCH",
-            "Access-Control-Request-Headers": "x-nito-approval-key,content-type",
-        },
-    )
+    assert allowed["status"] == 200
+    assert allowed_headers[b"access-control-allow-origin"] == b"https://dashboard.example.com"
+    assert b"PATCH" in allowed_headers[b"access-control-allow-methods"]
+    assert b"POST" in allowed_headers[b"access-control-allow-methods"]
+    assert b"access-control-allow-credentials" not in allowed_headers
 
-    assert allowed.status_code == 200
-    assert allowed.headers["access-control-allow-origin"] == "https://dashboard.example.com"
-    assert "PATCH" in allowed.headers["access-control-allow-methods"]
-    assert "POST" in allowed.headers["access-control-allow-methods"]
-    assert allowed.headers.get("access-control-allow-credentials") is None
-
-    rejected = client.options(
-        "/health",
-        headers={
-            "Origin": "https://dashboard.example.com",
-            "Access-Control-Request-Method": "PUT",
-            "Access-Control-Request-Headers": "x-nito-approval-key",
-        },
-    )
-    assert rejected.status_code == 400
+    rejected = _run_asgi_preflight(asgi_app, "PUT")
+    assert rejected["status"] == 400
