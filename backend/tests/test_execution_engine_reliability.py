@@ -279,3 +279,47 @@ async def test_stop_does_not_hang_if_last_worker_is_cancelled_while_draining():
             stop_task.cancel()
             await asyncio.gather(stop_task, return_exceptions=True)
         await engine.stop()
+
+@pytest.mark.anyio
+async def test_cancelled_stop_caller_still_finishes_worker_shutdown():
+    agent_id = f"nito-stop-caller-cancel-agent-{uuid4()}"
+    engine = ExecutionEngine(max_workers=1)
+    executor_started = asyncio.Event()
+    release_executor = asyncio.Event()
+
+    async def waiting_executor(agent, task):
+        executor_started.set()
+        await release_executor.wait()
+        return {"success": True, "summary": "Completed during shielded shutdown"}
+
+    try:
+        registry.register(Agent(id=agent_id, name="NITO Stop Caller Cancellation Agent"))
+        engine.register_executor(agent_id, waiting_executor)
+        task = task_manager.create_task(
+            TaskCreate(title="Stop caller cancellation recovery", agent_id=agent_id)
+        )
+        task_manager.update_status(task.id, "queued")
+
+        await engine.start()
+        await asyncio.wait_for(executor_started.wait(), timeout=5)
+
+        stop_task = asyncio.create_task(engine.stop())
+        await asyncio.sleep(0)
+        stop_task.cancel()
+        release_executor.set()
+        result = await asyncio.gather(stop_task, return_exceptions=True)
+
+        assert isinstance(result[0], asyncio.CancelledError)
+        assert engine.is_running is False
+        assert engine.workers == []
+        assert engine.queue.empty()
+        assert task_manager.get_task(task.id).status == "completed"
+
+        # A subsequent start must create exactly one fresh worker pool.
+        await engine.start()
+        assert len(engine.workers) == 1
+        await engine.stop()
+        assert engine.workers == []
+    finally:
+        release_executor.set()
+        await engine.stop()
