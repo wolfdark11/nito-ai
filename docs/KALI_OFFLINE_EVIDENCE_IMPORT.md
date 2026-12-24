@@ -58,7 +58,7 @@ A small standard-library-only client is provided at `backend/tools/kali_evidence
 From the `backend` directory on Kali, set `NITO_APPROVAL_KEY` in the current shell environment, then run:
 
 ```bash
-python tools/kali_evidence_submit.py \\
+python tools/kali_evidence_submit.py \
   --url https://nito.example/integrations/kali/evidence \\
   --input ./reviewed-evidence.json
 ```
