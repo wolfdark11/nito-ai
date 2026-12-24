@@ -1,46 +1,39 @@
-# Asset Inventory Agent v1
+# Asset Inventory Agent
 
-The first NITO inventory agent performs **passive DNS resolution only** and is registered with the capability-aware Agent Orchestrator.
+NITO Asset Inventory combines local DNS resolution with optional passive third-party datasets. It does not actively scan or probe target systems.
 
-## Trusted scope configuration
+## Server-side authorization
 
-The shared security allowlist is configured by the backend operator, not supplied by the task caller. Security agents use the same exact-domain policy.
+The backend operator configures the shared exact-domain allowlist through `NITO_SECURITY_ALLOWED_DOMAINS`:
 
-Set the environment variable `NITO_SECURITY_ALLOWED_DOMAINS` on the backend host to a comma-separated list of exact domains. Example for Windows PowerShell:
-
-```powershell
-$env:NITO_SECURITY_ALLOWED_DOMAINS = "example.com,example.org"
+```env
+NITO_SECURITY_ALLOWED_DOMAINS=example.com,example.org
 ```
 
-The setting applies to the current process environment. Configure it in the backend service's environment for persistent deployments. If it is missing, empty, malformed, or contains more than 100 domains, the agent fails closed and does not resolve the target.
+Only exact fully-qualified domains in this server-side list are accepted. Wildcards, IP literals, malformed names, and task-supplied scope expansion are rejected. The operator must independently verify authorization before adding a domain.
 
-Every task provides only:
-- `target`: one fully-qualified domain name.
+## Passive data sources
 
-The normalized target must exactly match one entry in the server-configured allowlist. Domain names are normalized using IDNA, case folding, and an optional single trailing root dot. Wildcards, IP literals, malformed names, and out-of-scope targets are rejected before DNS resolution. Task-supplied `authorized_domains` is rejected and cannot expand the server allowlist.
+- **System DNS resolver:** A/AAAA address resolution for the exact target.
+- **Shodan / InternetDB:** Optional read-only observations from existing third-party indexes. These may include indexed hostnames, ports, services, technology indicators, and cloud-provider hints. They are not live-confirmed.
+- **Certificate Transparency (crt.sh):** Optional certificate-log observations that can reveal names present in issued certificates. This is passive historical/public log data, not proof that a host is currently online or controlled by the target owner.
 
-The server-side allowlist is an operator-controlled authorization boundary. It does not independently prove legal ownership; the operator must verify permission before adding a domain.
+Enable certificate-transparency enrichment explicitly on the backend:
 
-## Orchestrator integration
-
-The agent is registered at backend startup with the capabilities `asset_inventory` and `passive_dns`. Dispatch it through `POST /orchestrator/dispatch` by requesting the `asset_inventory` capability:
-
-```json
-{
-  "title": "Inventory example.com",
-  "input": {
-    "target": "example.com",
-    "required_capabilities": ["asset_inventory"]
-  }
-}
+```env
+NITO_CERTIFICATE_TRANSPARENCY_ENABLED=true
 ```
 
-The orchestrator selects the registered idle agent and the Execution Engine runs the passive DNS executor.
+It is disabled by default. Queries are restricted to the exact server-allowlisted target and returned names are filtered to that domain and its subdomains. The client has a bounded timeout and response/record limits.
 
-## Behavior
+Shodan and InternetDB configuration is documented in `backend/.env.example`. InternetDB is opt-in and its terms should be reviewed before use.
 
-- Resolves A/AAAA address results through the operating system resolver.
-- Deduplicates and sorts returned addresses.
-- Reports `scope_enforced: true` and `scope_source: "server_configuration"` for successful in-scope lookups.
-- Does not perform port scans, service detection, HTTP requests, exploitation, or subdomain brute forcing.
-- DNS results are observations, not proof of ownership.
+## Interpreting results
+
+The report preserves source attribution in `subdomain_sources` and includes an `evidence_notes` section. Treat:
+- certificate names as certificate-log observations;
+- IP, port, service, and technology details as third-party indexed observations that may be stale;
+- cloud-provider matches as heuristic hints, not verified account ownership;
+- DNS answers as resolver observations, not proof of legal ownership.
+
+No active port scanning, service probing, HTTP fingerprinting, exploitation, or subdomain brute forcing is performed.
