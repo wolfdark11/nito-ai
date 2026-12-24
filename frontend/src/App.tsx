@@ -149,7 +149,7 @@ function Plans({keyValue}:{keyValue:string}){
  {tasks.length>0&&<div className="notice">{tasks.length} tasks materialized. Each Advance request dispatches or reconciles at most one orchestration step.</div>}
  <div className="task-actions"><button type="button" disabled={!!busy} onClick={refreshRun}>Refresh run state</button><button type="button" className="primary" disabled={!!busy||!tasks.length||["completed","failed"].includes(run.status)} onClick={advance}>Advance one step</button></div>
  </>}</>}
- </Panel>)}
+ </Panel>}
  {busy&&<div className="empty" role="status">{busy}</div>}{error&&<div className="problem" role="alert">{error}</div>}{notice&&<div className="notice" role="status">{notice}</div>}
  <Panel name="Saved plans" sub="Recent persisted plans and approval state">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required.":"Approval recorded; execution remains separately controlled."}</div></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
 }
