@@ -333,4 +333,131 @@ class Database:
 
 
 
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS investigation_observations (
+                    observation_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    kind TEXT NOT NULL
+                        CHECK(kind IN ('page', 'feature', 'form')),
+                    target TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    data_json TEXT NOT NULL DEFAULT '{}',
+                    recorded_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id)
+                        REFERENCES orchestration_sessions(session_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_investigation_observations_session
+                ON investigation_observations(
+                    session_id, created_at DESC, observation_id DESC
+                )
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS investigation_hypotheses (
+                    hypothesis_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    category TEXT NOT NULL
+                        CHECK(category IN (
+                            'authentication',
+                            'authorization',
+                            'input_validation',
+                            'file_handling',
+                            'business_logic',
+                            'api_security',
+                            'configuration',
+                            'information_disclosure'
+                        )),
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    rationale TEXT NOT NULL,
+                    required_evidence TEXT NOT NULL DEFAULT '',
+                    confidence INTEGER NOT NULL DEFAULT 0
+                        CHECK(confidence BETWEEN 0 AND 100),
+                    status TEXT NOT NULL DEFAULT 'discovered'
+                        CHECK(status IN (
+                            'discovered',
+                            'under_review',
+                            'needs_evidence',
+                            'verified',
+                            'rejected',
+                            'inconclusive'
+                        )),
+                    created_by TEXT NOT NULL,
+                    updated_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id)
+                        REFERENCES orchestration_sessions(session_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_investigation_hypotheses_session
+                ON investigation_hypotheses(
+                    session_id, created_at DESC, hypothesis_id DESC
+                )
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS investigation_evidence (
+                    evidence_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    hypothesis_id TEXT NOT NULL,
+                    observation_id TEXT,
+                    kind TEXT NOT NULL
+                        CHECK(kind IN (
+                            'http_response',
+                            'configuration_snapshot',
+                            'source_review',
+                            'imported_finding',
+                            'operator_note'
+                        )),
+                    stance TEXT NOT NULL
+                        CHECK(stance IN ('supports', 'contradicts', 'context')),
+                    provenance TEXT NOT NULL
+                        CHECK(provenance IN (
+                            'observed',
+                            'operator_supplied',
+                            'inferred'
+                        )),
+                    summary TEXT NOT NULL,
+                    content_json TEXT NOT NULL DEFAULT '{}',
+                    recorded_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id)
+                        REFERENCES orchestration_sessions(session_id)
+                        ON DELETE RESTRICT,
+                    FOREIGN KEY (hypothesis_id)
+                        REFERENCES investigation_hypotheses(hypothesis_id)
+                        ON DELETE CASCADE,
+                    FOREIGN KEY (observation_id)
+                        REFERENCES investigation_observations(observation_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_investigation_evidence_hypothesis
+                ON investigation_evidence(
+                    hypothesis_id, created_at ASC, evidence_id ASC
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_investigation_evidence_session
+                ON investigation_evidence(session_id)
+            """)
+
+
 database = Database()
