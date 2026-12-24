@@ -27,7 +27,7 @@ export default function App(){
  {page==="Overview"&&<Overview keyValue={key}/>}
  {page==="Agents"&&<Agents keyValue={key} search={search} setSearch={setSearch}/>}
  {page==="Tasks"&&<Tasks keyValue={key} search={search} setSearch={setSearch}/>}
- {page==="Plans"&&<Plans keyValue={key}/>}{page==="Execution Runs"&&<Runs keyValue={key}/>}
+ {page==="Plans"&&<PlanWorkspace keyValue={key}/>}{page==="Execution Runs"&&<Runs keyValue={key}/>}
  {page==="AI Providers"&&<Providers keyValue={key}/>}
  </div></main></div>
 }
@@ -106,6 +106,53 @@ function Plans({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("plans","/dashboard/plans?limit=100",keyValue);
  return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Review saved plans, approval state and declared scope."/><Panel name="Saved plans" sub="Plan records are displayed without approval or execution actions">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required; execution remains disabled.":"Approval recorded; execution remains disabled."}</div></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
 }
+
+function PlanWorkspace({keyValue}:{keyValue:string}){
+ const qc=useQueryClient();
+ const plans=useData<AnyRow[]>("plans","/dashboard/plans?limit=100",keyValue);
+ const[goal,setGoal]=useState("Review the security configuration of my authorized environment");
+ const[scope,setScope]=useState("");
+ const[allowCloud,setAllowCloud]=useState(false);
+ const[proposal,setProposal]=useState<AnyRow|null>(null);
+ const[saved,setSaved]=useState<AnyRow|null>(null);
+ const[approvalNote,setApprovalNote]=useState("I reviewed the proposed steps and confirm this scope is authorized.");
+ const[session,setSession]=useState<AnyRow|null>(null);
+ const[run,setRun]=useState<AnyRow|null>(null);
+ const[feedback,setFeedback]=useState("");
+ const propose=useMutation({mutationFn:()=>request<AnyRow>("/ai/plans/propose",keyValue,"POST",{goal,authorized_scope:scope,allow_cloud:allowCloud}),onSuccess:data=>{setProposal(data);setSaved(null);setSession(null);setRun(null);setFeedback("AI proposal generated. It has not been saved, approved, or executed.")},onError:e=>setFeedback(e instanceof Error?e.message:"AI proposal failed.")});
+ const save=useMutation({mutationFn:()=>request<AnyRow>("/orchestrator/plans",keyValue,"POST",proposal),onSuccess:data=>{setSaved(data);setProposal(data.plan||proposal);setFeedback("Plan saved and awaiting human approval.");qc.invalidateQueries({queryKey:["plans"]})},onError:e=>setFeedback(e instanceof Error?e.message:"Plan could not be saved.")});
+ const approve=useMutation({mutationFn:()=>request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(saved?.plan?.plan_id||"" )+"/approve",keyValue,"POST",{authorization_confirmed:true,approval_note:approvalNote}),onSuccess:data=>{setSaved(data);setFeedback("Human approval recorded. No tasks have been queued.")},onError:e=>setFeedback(e instanceof Error?e.message:"Approval failed.")});
+ const prepare=useMutation({mutationFn:()=>request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(saved?.plan?.plan_id||"")+"/sessions",keyValue,"POST"),onSuccess:data=>{setSession(data);setFeedback("Execution session prepared. No tasks have been queued.")},onError:e=>setFeedback(e instanceof Error?e.message:"Session preparation failed.")});
+ const createRun=useMutation({mutationFn:()=>request<AnyRow>("/orchestrator/sessions/"+encodeURIComponent(session?.session_id||"")+"/runs",keyValue,"POST"),onSuccess:data=>{setRun(data);setFeedback("Run created. Materialize its pending task records before advancing.")},onError:e=>setFeedback(e instanceof Error?e.message:"Run creation failed.")});
+ const materialize=useMutation({mutationFn:()=>request<AnyRow[]>("/orchestrator/runs/"+encodeURIComponent(run?.run_id||"")+"/materialize",keyValue,"POST"),onSuccess:data=>setFeedback(data.length+" pending task records materialized. Nothing has been queued yet."),onError:e=>setFeedback(e instanceof Error?e.message:"Task materialization failed.")});
+ const advance=useMutation({mutationFn:()=>request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run?.run_id||"")+"/advance",keyValue,"POST"),onSuccess:data=>{setRun(data.run||run);setFeedback("Run state: "+(data.action||"updated")+". Review the latest step state before advancing again.");qc.invalidateQueries({queryKey:["tasks"]});qc.invalidateQueries({queryKey:["recent-runs"]})},onError:e=>setFeedback(e instanceof Error?e.message:"Run could not advance.")});
+ const busy=propose.isPending||save.isPending||approve.isPending||prepare.isPending||createRun.isPending||materialize.isPending||advance.isPending;
+ const plan=proposal||saved?.plan;
+ const approved=saved?.status==="approved"||!!saved?.approval;
+ return <><Heading eyebrow="AI-ASSISTED ORCHESTRATION" name="Plan workspace" desc="Generate a bounded proposal, review it, and move through explicit approval and execution gates."/>
+ <Panel name="1 · Define the request" sub="Only provide assets and systems you are authorized to assess. AI output is untrusted until reviewed.">
+ <label className="field-label">Goal</label><textarea className="plan-input" rows={2} maxLength={300} value={goal} onChange={e=>setGoal(e.target.value)}/>
+ <label className="field-label">Authorized scope</label><input className="plan-input" maxLength={500} placeholder="Example: example.com and its subdomains that I own" value={scope} onChange={e=>setScope(e.target.value)}/>
+ <label className="check-line"><input type="checkbox" checked={allowCloud} onChange={e=>setAllowCloud(e.target.checked)}/> Allow this planning request to use a cloud AI provider if configured. This does not grant report-processing consent.</label>
+ <button className="primary action-button" disabled={busy||goal.trim().length<3||scope.trim().length<3} onClick={()=>propose.mutate()}> <BrainCircuit size={15}/> Generate AI proposal</button>
+ </Panel>
+ {feedback&&<div className="notice" role="status">{feedback}</div>}
+ {plan&&<Panel name="2 · Review the proposal" sub="The model cannot confirm authorization, approve plans, or start tasks.">
+ <div className="plan-top"><b>{plan.goal}</b><Pill value={saved?.status||"proposal"}/></div><p><small>DECLARED SCOPE</small><br/>{plan.authorized_scope}</p>
+ <Table headers={["Step","Action","Dependencies"]} rows={(plan.steps||[]).map((step:AnyRow)=>[<><b>{step.title}</b><small className="subline">{step.id}</small></>,step.action,(step.depends_on||[]).join(", ")||"None"])}/>
+ <details><summary>Inspect full proposal JSON</summary><pre className="json">{JSON.stringify(plan,null,2)}</pre></details>
+ {!saved&&<button className="primary action-button" disabled={busy} onClick={()=>save.mutate()}>Save proposal for human review</button>}
+ </Panel>}
+ {saved&&!approved&&<Panel name="3 · Human approval" sub="Approval is a separate operator action and does not execute the plan.">
+ <label className="field-label">Approval note</label><textarea className="plan-input" rows={2} maxLength={500} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/>
+ <button className="primary action-button" disabled={busy||approvalNote.trim().length<10} onClick={()=>approve.mutate()}>Record explicit approval</button>
+ </Panel>}
+ {saved&&approved&&<Panel name="4 · Prepare execution" sub="Session creation and task materialization do not queue work.">
+ {!session?<button className="primary action-button" disabled={busy} onClick={()=>prepare.mutate()}>Prepare session</button>:<><p>Session: <code>{session.session_id}</code></p>{!run?<button className="primary action-button" disabled={busy} onClick={()=>createRun.mutate()}>Create orchestration run</button>:<><p>Run: <code>{run.run_id}</code></p><button className="primary action-button" disabled={busy} onClick={()=>materialize.mutate()}>Materialize pending tasks</button><button className="primary action-button" disabled={busy||!run.run_id} onClick={()=>advance.mutate()}>Advance one orchestration step</button><p className="subline">Each advance handles at most one ready step. Check its result before advancing again.</p></>}</>}
+ </Panel>}
+ <Panel name="Saved plans" sub="Recent read-only plan summaries">{plans.isLoading?<Empty text="Loading plans…"/>:plans.isError?<Problem error={plans.error} retry={()=>plans.refetch()}/>:plans.data?.length?<div className="plan-list">{plans.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><b>{x.goal}</b><Pill value={x.status}/></div><small>{x.plan_id} · {date(x.created_at)}</small><p>{x.authorized_scope}</p><small>{x.steps?.length??0} steps · {x.executable?"Executable":"Approval-gated"}</small></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
+}
+
 function Runs({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("recent-runs","/dashboard/runs?limit=10",keyValue);
  return <><Heading eyebrow="EXECUTION TRACE" name="Execution runs" desc="Recent orchestration runs and dependency states. This page never advances a run."/><Panel name="Recent orchestration runs" sub="Sanitized run progress from the read-only dashboard API">{q.isLoading?<Empty text="Loading run history…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((run:AnyRow)=><article className="plan" key={run.run_id}><div className="plan-top"><div><b>{run.run_id}</b><small>Session {run.session_id} · {date(run.created_at)}</small></div><Pill value={run.status}/></div><p>{run.steps?.length??0} steps · {(run.ready_step_ids||[]).length} ready</p><Table headers={["Step","Position","Status","Task"]} rows={(run.steps||[]).map((step:AnyRow)=>[step.step_id,step.position,<Pill value={step.status}/>,step.task_id||"—"])}/></article>)}</div>:<Empty text="No recent orchestration runs found."/>}</Panel></>
