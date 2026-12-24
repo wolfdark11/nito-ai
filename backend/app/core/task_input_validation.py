@@ -33,6 +33,8 @@ def validate_agent_task_input(agent_id: str | None, task_input: dict[str, Any]) 
         elif agent_id == "nito-configuration-audit-001":
             from app.agents.configuration_audit import ConfigurationAuditInput
 
+            if not parameters.get("settings"):
+                raise ValueError("Configuration Audit requires at least one setting")
             ConfigurationAuditInput.model_validate(parameters)
         elif agent_id == "nito-report-generation-001":
             from app.agents.report_generation import ReportInput
