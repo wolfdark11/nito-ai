@@ -100,7 +100,7 @@ def _search_sync(target: str, api_key: str) -> dict:
             "domains": sorted(domains),
             "observed_at": match.get("timestamp"),
             "http": {
-                key: http.get(key)
+                key: (str(http.get(key))[:500] if key == "html" else http.get(key))
                 for key in ("server", "title", "html")
                 if key in http
             },
