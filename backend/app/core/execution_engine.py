@@ -103,24 +103,45 @@ class ExecutionEngine:
             if not self.is_running:
                 return
             self.is_running = False
-            if self.workers and not any(not worker.done() for worker in self.workers):
-                # If every worker exited unexpectedly, leave queued tasks in SQLite
-                # for the next start() to recover instead of waiting forever.
-                while True:
-                    try:
-                        task_id = self.queue.get_nowait()
-                    except asyncio.QueueEmpty:
-                        break
-                    else:
-                        if task_id is not None:
-                            self.queued_task_ids.discard(task_id)
-                        self.queue.task_done()
-            await self.queue.join()
+            await self._wait_for_queue_drain()
             for _ in self.workers:
                 await self.queue.put(None)
             await asyncio.gather(*self.workers, return_exceptions=True)
             self.workers.clear()
             self._discard_unconsumed_shutdown_signals()
+
+    def _drain_unconsumed_tasks(self):
+        # No worker remains to consume these in-memory queue entries. Their
+        # authoritative queued state stays in SQLite for the next start().
+        while True:
+            try:
+                task_id = self.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            else:
+                if task_id is not None:
+                    self.queued_task_ids.discard(task_id)
+                self.queue.task_done()
+
+    async def _wait_for_queue_drain(self):
+        # Monitor worker exits while waiting: the last worker can be cancelled
+        # after stop() begins, leaving queue.join() with no consumer.
+        join_task = asyncio.create_task(self.queue.join())
+        try:
+            while not join_task.done():
+                live_workers = [worker for worker in self.workers if not worker.done()]
+                if not live_workers:
+                    self._drain_unconsumed_tasks()
+                    break
+                await asyncio.wait(
+                    [join_task, *live_workers],
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            await join_task
+        finally:
+            if not join_task.done():
+                join_task.cancel()
+                await asyncio.gather(join_task, return_exceptions=True)
 
     def _discard_unconsumed_shutdown_signals(self):
         # A worker may have been cancelled before consuming its shutdown sentinel.
