@@ -2,6 +2,7 @@ import pytest
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.testclient import TestClient
 
 from app.core.cors import configure_dashboard_cors, get_cors_origins
 
@@ -81,3 +82,40 @@ def test_dashboard_cors_middleware_is_not_installed_without_origins(monkeypatch)
     configure_dashboard_cors(app)
 
     assert all(item.cls is not CORSMiddleware for item in app.user_middleware)
+
+
+
+def test_cors_preflight_allows_only_configured_operator_mutation_methods(monkeypatch):
+    monkeypatch.setenv("NITO_CORS_ORIGINS", "https://dashboard.example.com")
+    app = FastAPI()
+    configure_dashboard_cors(app)
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    client = TestClient(app)
+    allowed = client.options(
+        "/health",
+        headers={
+            "Origin": "https://dashboard.example.com",
+            "Access-Control-Request-Method": "PATCH",
+            "Access-Control-Request-Headers": "x-nito-approval-key,content-type",
+        },
+    )
+
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == "https://dashboard.example.com"
+    assert "PATCH" in allowed.headers["access-control-allow-methods"]
+    assert "POST" in allowed.headers["access-control-allow-methods"]
+    assert allowed.headers.get("access-control-allow-credentials") is None
+
+    rejected = client.options(
+        "/health",
+        headers={
+            "Origin": "https://dashboard.example.com",
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "x-nito-approval-key",
+        },
+    )
+    assert rejected.status_code == 400
