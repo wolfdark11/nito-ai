@@ -1,8 +1,10 @@
+import asyncio
+
 import pytest
 from fastapi import HTTPException
 
 from app.api import kali_integration as kali_api
-from app.models.task import Task
+from app.models.task import TaskCreate
 
 
 class CapturingTaskManager:
@@ -92,7 +94,7 @@ async def test_kali_intake_task_executes_offline_import_end_to_end():
 
     try:
         task = task_manager.create_task(
-            __import__("app.models.task", fromlist=["TaskCreate"]).TaskCreate(
+            TaskCreate(
                 title="Import reviewed Kali evidence",
                 agent_id=AGENT_ID,
                 input={"parameters": _evidence().model_dump()},
@@ -101,7 +103,7 @@ async def test_kali_intake_task_executes_offline_import_end_to_end():
         task_manager.update_status(task.id, "queued")
         await engine.start()
         await engine.enqueue_task(task.id)
-        await __import__("asyncio").wait_for(engine.queue.join(), timeout=5)
+        await asyncio.wait_for(engine.queue.join(), timeout=5)
 
         completed = task_manager.get_task(task.id)
         assert completed.status == "completed"
