@@ -62,15 +62,18 @@ async def search_internetdb_for_domain(
 
     valid_ips = []
     supplied_addresses = addresses if isinstance(addresses, list) else []
+    truncated = False
     for value in supplied_addresses:
         try:
             ip = str(ipaddress.ip_address(value))
         except (ValueError, TypeError):
             continue
-        if ip not in valid_ips:
-            valid_ips.append(ip)
+        if ip in valid_ips:
+            continue
         if len(valid_ips) >= INTERNETDB_MAX_IPS:
+            truncated = True
             break
+        valid_ips.append(ip)
 
     if not valid_ips:
         return {
@@ -106,6 +109,14 @@ async def search_internetdb_for_domain(
             errors += 1
             continue
         if not isinstance(result, dict):
+            continue
+        try:
+            returned_ip = str(ipaddress.ip_address(result.get("ip")))
+        except (ValueError, TypeError):
+            errors += 1
+            continue
+        if returned_ip != ip:
+            errors += 1
             continue
 
         hostnames = sorted({
@@ -163,7 +174,7 @@ async def search_internetdb_for_domain(
         "queried_ip_count": len(valid_ips),
         "successful_ip_count": len(observations),
         "lookup_errors": errors,
-        "truncated": len(supplied_addresses) > INTERNETDB_MAX_IPS,
+        "truncated": truncated,
         "collection_limits": {
             "max_ips": INTERNETDB_MAX_IPS,
             "max_concurrency": INTERNETDB_MAX_CONCURRENCY,
