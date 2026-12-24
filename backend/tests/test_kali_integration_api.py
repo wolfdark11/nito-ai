@@ -73,3 +73,42 @@ def test_kali_intake_hides_unexpected_storage_errors(monkeypatch):
     assert exc.value.status_code == 500
     assert exc.value.detail == "Kali evidence could not be accepted"
     assert "private-secret" not in exc.value.detail
+
+
+@pytest.mark.anyio
+async def test_kali_intake_task_executes_offline_import_end_to_end():
+    from app.agents.kali_evidence_import import (
+        AGENT_ID,
+        register_kali_evidence_import,
+    )
+    from app.agents.registry import registry
+    from app.core.execution_engine import ExecutionEngine
+    from app.executors.registry import executor_registry
+    from app.services.task_manager import task_manager
+
+    engine = ExecutionEngine(max_workers=1)
+    register_kali_evidence_import(registry, engine)
+    task = None
+
+    try:
+        task = task_manager.create_task(
+            __import__("app.models.task", fromlist=["TaskCreate"]).TaskCreate(
+                title="Import reviewed Kali evidence",
+                agent_id=AGENT_ID,
+                input={"parameters": _evidence().model_dump()},
+            )
+        )
+        task_manager.update_status(task.id, "queued")
+        await engine.start()
+        await engine.enqueue_task(task.id)
+        await __import__("asyncio").wait_for(engine.queue.join(), timeout=5)
+
+        completed = task_manager.get_task(task.id)
+        assert completed.status == "completed"
+        assert completed.result["output"]["audit_type"] == "kali_offline_evidence_import"
+        assert completed.result["output"]["finding_count"] == 1
+        assert completed.result["metadata"]["network_activity"] is False
+        assert completed.result["metadata"]["shell_commands_executed"] is False
+    finally:
+        await engine.stop()
+        executor_registry.unregister(AGENT_ID)
