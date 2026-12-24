@@ -36,8 +36,6 @@ class OfflineFinding(BaseModel):
     @classmethod
     def trim_text(cls, value: str) -> str:
         value = value.strip()
-        if not value and cls.model_fields.get("title"):
-            return value
         return _redact(value)
 
 
