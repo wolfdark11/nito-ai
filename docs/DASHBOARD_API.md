@@ -42,6 +42,18 @@ dependencies. It deliberately omits every step's input payload. The read-only
 console should use this endpoint instead of the full
 `GET /orchestrator/plans` resource when rendering plan summaries.
 
+## Orchestration session recovery
+
+Authenticated `GET /orchestrator/sessions` returns a bounded page of persisted
+prepared sessions for restoring the operator dashboard after a reload. The
+`limit` parameter accepts 1 to 100 records (default 50), and `offset`
+accepts 0 to 10,000 records (default 0). Each item contains its session and
+plan IDs, creation time, step IDs/titles/actions, dependency links, and
+readiness states. It does not expose step input payloads, task results, or
+execution errors. The dashboard combines this endpoint with
+`GET /dashboard/runs` to recover the latest session/run state and avoid
+creating duplicate sessions after a page refresh.
+
 ## Dashboard task records
 
 Authenticated `GET /dashboard/tasks` returns a bounded page of task metadata
@@ -87,7 +99,11 @@ The React operator dashboard consumes authenticated endpoints for operational da
 - `GET /api/agents/` for agent metadata.
 - `GET /ai/providers` and `/ai/usage`; plan and run lists use their payload-minimized dashboard endpoints.
 
-The browser console supports creating pending tasks with a registered, non-disabled agent and an explicit authorization/scope confirmation. Queueing a pending task starts execution and therefore requires a separate browser confirmation; cancellation is available only before execution begins. Failed or cancelled non-orchestration tasks can be retried as a new pending task. Operators can enable or disable idle agents; running status remains execution-engine-managed, and disabling an agent does not interrupt work already running. The selected agent remains responsible for enforcing its server-configured target scope, and task-supplied scope overrides are rejected by the scoped security agents. The console does not yet expose plan approval, materialization, run advancement, agent creation, or AI provider configuration writes. The Reports page reads completed Report Generation tasks through the authenticated `/dashboard/reports` endpoint. Report responses are bounded, limited to the report-generation agent, and redact common credential patterns; raw task inputs, raw results, metadata, and errors are never returned. The report body is rendered as escaped text, not HTML. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
+The browser console supports creating pending tasks with a registered, non-disabled agent and an explicit authorization/scope confirmation. Queueing a pending task starts execution and therefore requires a separate browser confirmation; cancellation is available only before execution begins. Failed or cancelled non-orchestration tasks can be retried as a new pending task. Operators can enable or disable idle agents; running status remains execution-engine-managed, and disabling an agent does not interrupt work already running. The selected agent remains responsible for enforcing its server-configured target scope, and task-supplied scope overrides are rejected by the scoped security agents.
+
+The Plans page supports plan authoring, non-executing validation, persistence, and explicit human approval with an audit note. Approval alone never starts work. For approved plans, the operator can prepare a session, create a run, materialize pending task records, and advance one dependency-ready step at a time with a separate confirmation for each advance. Materialization does not queue tasks. The Plans page restores saved session/run progress after reload using authenticated session history and bounded dashboard run data. Server-side approval checks, executor capability checks, and configured scope enforcement remain authoritative; browser confirmations are workflow safeguards, not security boundaries.
+
+The Reports page reads completed Report Generation tasks through the authenticated `/dashboard/reports` endpoint. Report responses are bounded, limited to the report-generation agent, and redact common credential patterns; raw task inputs, raw results, metadata, and errors are never returned. The report body is rendered as escaped text, not HTML. Agent creation and AI provider configuration writes are not exposed in the console. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through bounded dashboard requests.
 
 
 ## Cross-origin dashboard deployments
