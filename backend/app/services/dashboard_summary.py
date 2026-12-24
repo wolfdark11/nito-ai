@@ -343,6 +343,7 @@ class DashboardSummaryService:
                     datetime.fromisoformat(row["completed_at"])
                     if row["completed_at"] else None
                 ),
+                orchestration_managed=bool(row["orchestration_managed"]),
             )
             for row in rows
         ]
