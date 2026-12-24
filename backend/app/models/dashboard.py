@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ExecutionEngineRuntime(BaseModel):
@@ -123,13 +123,13 @@ class DashboardReportItem(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    task_id: str
-    title: str
+    task_id: str = Field(min_length=1, max_length=128)
+    title: str = Field(min_length=1, max_length=150)
     created_at: datetime
-    summary: str
-    target: str
-    finding_count: int
-    severity_counts: dict[str, int]
-    report_markdown: str
-    ai_synthesis_status: str
+    summary: str = Field(max_length=2000)
+    target: str = Field(max_length=512)
+    finding_count: int = Field(ge=0)
+    severity_counts: dict[str, int] = Field(max_length=5)
+    report_markdown: str = Field(max_length=40000)
+    ai_synthesis_status: str = Field(max_length=64)
     truncated: bool = False
