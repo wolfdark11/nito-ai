@@ -11,7 +11,7 @@ The importer deliberately does **not**:
 - read arbitrary uploaded files or filesystem paths;
 - treat imported evidence as proof of ownership, authorization, or current exposure.
 
-The operator runs any separately approved local audit process outside NITO, reviews its output, and submits a sanitized JSON evidence bundle to the authenticated `POST /integrations/kali/evidence` endpoint using the configured operator key. Only the supplied structured fields are processed. The endpoint creates a **pending** task; it does not queue or execute it. An operator must inspect the task and separately queue it through the normal dashboard/API workflow.
+The operator runs any separately approved local audit process outside NITO, reviews its output, and submits a sanitized JSON evidence bundle to the authenticated `POST /integrations/kali/evidence` endpoint using the configured operator key. Only the supplied structured fields are processed, and the authenticated operator principal is retained in the task input as `submitted_by` for audit context. The endpoint creates a **pending** task; it does not queue or execute it. An operator must inspect the task and separately queue it through the normal dashboard/API workflow.
 
 ## Task input
 
