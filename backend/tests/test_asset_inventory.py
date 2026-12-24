@@ -35,7 +35,7 @@ async def test_asset_inventory_resolves_only_server_scoped_domain(monkeypatch):
     assert result["metadata"]["scope_enforced"] is True
     assert result["metadata"]["scope_source"] == "server_configuration"
     assert result["output"]["addresses"] == ["203.0.113.10"]
-    assert result["output"]["inventory_type"] == "passive_dns"
+    assert result["output"]["inventory_type"] == "combined_passive_asset_inventory"
 
 
 @pytest.mark.anyio
@@ -142,7 +142,14 @@ def test_asset_inventory_registration_is_safe_to_repeat():
 
     assert registry.register_calls == 1
     assert registry.agent.id == AGENT_ID
-    assert registry.agent.capabilities == ["asset_inventory", "passive_dns"]
+    assert registry.agent.capabilities == [
+        "asset_inventory",
+        "passive_dns",
+        "passive_subdomain_discovery",
+        "passive_service_inventory",
+        "technology_fingerprinting",
+        "cloud_asset_hints",
+    ]
     assert registry.update_calls == 0
     assert engine.executors[AGENT_ID] is execute_asset_inventory
 
