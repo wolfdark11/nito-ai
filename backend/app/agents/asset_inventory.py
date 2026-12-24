@@ -65,7 +65,8 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
             shodan_result.get("cloud_provider_hints", []) if shodan_result else []
         ),
         "shodan": shodan_result or {
-            "configured": bool(shodan_error),
+            "configured": None,
+            "lookup_failed": True,
             "error": shodan_error,
             "message": "Shodan enrichment could not be completed",
         },
