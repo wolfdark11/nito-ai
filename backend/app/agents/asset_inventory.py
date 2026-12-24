@@ -31,7 +31,7 @@ def _report_cell(value) -> str:
     return (
         text.replace("\\", "\\\\")
         .replace("|", "\\|")
-        .replace("\`", "\\\`")
+        .replace(chr(96), chr(92) + chr(96))
         .replace("*", "\\*")
         .replace("_", "\\_")
         .replace("[", "\\[")
