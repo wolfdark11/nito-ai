@@ -1,6 +1,9 @@
-"""Dedicated read-only Shodan reconnaissance agent."""
+"""Dedicated read-only Shodan/InternetDB reconnaissance agent."""
+import asyncio
+import socket
+
 from app.agents.registry import Agent
-from app.core.scope import normalize_domain
+from app.core.scope import configured_scope_domains, normalize_domain
 from app.models.task import Task
 from app.services.shodan_client import search_shodan_for_domain
 
@@ -24,18 +27,26 @@ async def execute_shodan_recon(agent: Agent, task: Task) -> dict:
         raise ValueError("Task-supplied authorized_domains are not accepted")
 
     target = normalize_domain(parameters.get("target"))
-    result = await search_shodan_for_domain(target)
+    if target not in configured_scope_domains():
+        raise ValueError("Target is outside the server-configured security scope")
+    records = await asyncio.to_thread(
+        socket.getaddrinfo, target, None, socket.AF_UNSPEC, socket.SOCK_STREAM
+    )
+    addresses = sorted({record[4][0] for record in records})
+    result = await search_shodan_for_domain(target, addresses)
+    source = result.get("source", "shodan")
     return {
         "success": True,
         "summary": (
-            f"Shodan returned {result.get('returned_matches', 0)} indexed service "
-            f"record(s) for {target}"
+            f"{source} returned {result.get('returned_matches', result.get('successful_ip_count', 0))} "
+            f"indexed record(s) for {target}"
             if result.get("configured")
-            else f"Shodan integration is not configured for {target}"
+            else f"Index enrichment is not configured for {target}"
         ),
         "output": {
-            "inventory_type": "shodan_indexed_recon",
+            "inventory_type": "read_only_indexed_recon",
             "target": target,
+            "resolved_addresses": addresses,
             **result,
         },
         "metadata": {
@@ -56,9 +67,10 @@ def register_shodan_recon(registry, execution_engine) -> None:
                 id=AGENT_ID,
                 name=AGENT_NAME,
                 description=(
-                    "Read-only Shodan index search for explicitly allowlisted domains. "
-                    "Returns indexed subdomains, service/port observations, technology "
-                    "fingerprints and cloud-provider hints; performs no active scans."
+                    "Read-only Shodan or optional InternetDB index lookup for "
+                    "explicitly allowlisted domains. Returns indexed hostnames, "
+                    "service/port observations, technology indicators and "
+                    "cloud-provider hints; performs no active scans."
                 ),
                 capabilities=AGENT_CAPABILITIES,
             )
