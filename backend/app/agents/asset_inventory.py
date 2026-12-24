@@ -1,5 +1,6 @@
 import asyncio
 import socket
+from datetime import datetime, timezone
 
 from app.agents.registry import Agent
 from app.core.scope import (
@@ -22,6 +23,107 @@ AGENT_CAPABILITIES = [
     "technology_fingerprinting",
     "cloud_asset_hints",
 ]
+
+
+def _report_cell(value) -> str:
+    """Escape untrusted values before placing them in a Markdown table."""
+    return str(value if value is not None else "unknown").replace("|", "\\|").replace("\\n", " ").replace("\\r", " ")
+
+
+def build_inventory_report(output: dict, collected_at: str) -> str:
+    """Render a concise, provenance-aware report from passive inventory data."""
+    target = _report_cell(output.get("target"))
+    addresses = output.get("addresses") or []
+    subdomains = output.get("subdomains") or []
+    services = output.get("services") or []
+    technologies = output.get("technologies") or []
+    cloud_hints = output.get("cloud_provider_hints") or []
+    sources = output.get("subdomain_sources") or {}
+    shodan = output.get("shodan") or {}
+    ct = output.get("certificate_transparency") or {}
+
+    lines = [
+        "# Passive Asset Inventory Report",
+        "",
+        f"**Target:** {target}",
+        f"**Collection time:** {_report_cell(collected_at)}",
+        "**Collection mode:** Passive DNS and read-only third-party datasets",
+        "",
+        "## Executive Summary",
+        "",
+        f"- DNS address observations: {len(addresses)}",
+        f"- Passive subdomain observations: {len(subdomains)}",
+        f"- Indexed service observations: {len(services)}",
+        f"- Technology indicators: {len(technologies)}",
+        f"- Cloud-provider hints: {len(cloud_hints)}",
+        "",
+        "## DNS Address Observations",
+        "",
+    ]
+    if addresses:
+        lines.extend(f"- {_report_cell(address)}" for address in addresses)
+    else:
+        lines.append("No address observations returned; this is not evidence that assets do not exist.")
+    lines.extend(["", "## Passive Subdomain Observations", ""])
+    if subdomains:
+        lines.extend(["| Hostname | Source | Evidence classification |", "|---|---|---|"])
+        shodan_names = set(sources.get("shodan_or_internetdb") or [])
+        ct_names = set(sources.get("certificate_transparency") or [])
+        for hostname in sorted(set(subdomains)):
+            observed_sources = []
+            if hostname in shodan_names:
+                observed_sources.append("Shodan / InternetDB")
+            if hostname in ct_names:
+                observed_sources.append("Certificate Transparency")
+            lines.append(
+                f"| {_report_cell(hostname)} | {_report_cell(', '.join(observed_sources) or 'Unknown')} | "
+                "Historical/indexed observation; current availability and ownership unverified |"
+            )
+    else:
+        lines.append("No passive subdomain observations returned.")
+    lines.extend(["", "## Indexed Service Observations", ""])
+    if services:
+        lines.extend([
+            "| IP | Port | Transport | Product | Version | Indexed observation time |",
+            "|---|---:|---|---|---|---|",
+        ])
+        for service in services:
+            lines.append(
+                "| " + " | ".join(_report_cell(service.get(key)) for key in (
+                    "ip", "port", "transport", "product", "version", "observed_at"
+                )) + " |"
+            )
+        lines.append("")
+        lines.append("These are third-party index observations, not live-confirmed services.")
+    else:
+        lines.append("No indexed service observations returned.")
+    lines.extend(["", "## Technology Indicators", ""])
+    lines.extend([f"- {_report_cell(item)}" for item in technologies] or ["No technology indicators returned."])
+    lines.extend(["", "## Cloud Provider Hints", ""])
+    lines.extend([f"- {_report_cell(item)} (heuristic; not verified account ownership)" for item in cloud_hints] or ["No cloud-provider hints returned."])
+    lines.extend([
+        "",
+        "## Source and Collection Status",
+        "",
+        f"- DNS: system resolver A/AAAA result at collection time ({_report_cell(collected_at)}).",
+        f"- Shodan / InternetDB: {_report_cell(shodan.get('source', 'not configured'))}; "
+        f"configured={_report_cell(shodan.get('configured', 'unknown'))}; "
+        "third-party indexed data may be stale or reflect shared hosting.",
+        f"- Certificate Transparency: enabled={_report_cell(ct.get('enabled', False))}; "
+        f"matching certificate records={_report_cell(ct.get('records_matching_scope', 0))}; "
+        "historical certificate-log evidence, not proof of a live host.",
+        "",
+        "## Evidence Limitations",
+        "",
+        "- DNS answers are resolver observations and do not prove legal ownership.",
+        "- Certificate Transparency entries are historical certificate-log evidence and do not prove current host availability.",
+        "- Indexed IP, port, service, and technology observations are not live-confirmed.",
+        "- Cloud-provider hints are heuristic matches, not verified cloud-account attribution.",
+        "- Missing observations do not prove that assets do not exist.",
+        "- No active scanning, port probing, HTTP requests, brute forcing, or exploitation was performed.",
+        "",
+    ])
+    return "\\n".join(lines)
 
 
 async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
@@ -66,9 +168,11 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
     enrichment_configured = bool(
         enrichment_result and enrichment_result.get("configured")
     )
+    collected_at = datetime.now(timezone.utc).isoformat()
     output = {
         "inventory_type": "combined_passive_asset_inventory",
         "target": target,
+        "collected_at": collected_at,
         "addresses": addresses,
         "address_count": len(addresses),
         "subdomains": subdomains,
@@ -108,6 +212,7 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
             "certificate_transparency_max_records": 5000,
         },
     }
+    output["report_markdown"] = build_inventory_report(output, collected_at)
     return {
         "success": True,
         "summary": (
