@@ -118,6 +118,22 @@ async def create_plan_session(
 
 
 @router.get(
+    "/sessions",
+    response_model=list[PreparedPlanSession],
+)
+def list_plan_sessions(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    principal: str = Depends(require_approval_principal),
+):
+    """List bounded persisted plan sessions for workflow recovery."""
+    try:
+        return plan_session_store.list(limit=limit, offset=offset)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get(
     "/sessions/{session_id}",
     response_model=PreparedPlanSession,
 )
