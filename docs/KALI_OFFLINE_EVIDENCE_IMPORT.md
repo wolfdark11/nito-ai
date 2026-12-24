@@ -40,6 +40,7 @@ To submit an offline export, send this JSON body to `POST /integrations/kali/evi
 - Only the exact source marker `kali_offline_export` is accepted.
 - Unknown fields are rejected; command, shell, path, and live-scan options are not part of the schema.
 - At most 100 findings are accepted.
+- The API rejects request bodies larger than 640 KiB before JSON parsing; the companion client applies a stricter 64 KiB file limit.
 - Titles are limited to 200 characters; descriptions and evidence to 2,000; recommendations to 1,000.
 - Severity must be one of critical, high, medium, low, or info.
 - Common password, secret, API-key, access-token, and bearer-token values are redacted before persistence.
@@ -61,6 +62,6 @@ python tools/kali_evidence_submit.py \
   --input ./reviewed-evidence.json
 ```
 
-For a private-network HTTP endpoint during a controlled local development setup, the client requires the explicit `--allow-insecure-private-network` flag. Prefer HTTPS. The endpoint must be reachable from Kali and must use the same operator key configured on the NITO backend. Never paste the key into chat or commit it to the repository. The result can be passed as a trusted orchestration dependency to Report Generation.
+For a private-network HTTP endpoint during a controlled local development setup, the client requires the explicit `--allow-insecure-private-network` flag. Prefer HTTPS. The endpoint must be reachable from Kali and must use the same operator key configured on the NITO backend. Never paste the key into chat or commit it to the repository. The completed task result can be passed through the normal orchestration dependency mechanism to Report Generation. The orchestration handoff is trusted as task state, but the imported evidence remains explicitly unverified; generated reports include a provenance warning.
 
 Treat imported text as untrusted evidence. Review provenance and timestamps before making operational decisions. The import itself does not authorize follow-on tasks.
