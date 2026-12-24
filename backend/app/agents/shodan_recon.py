@@ -3,7 +3,7 @@ import asyncio
 import socket
 
 from app.agents.registry import Agent
-from app.core.scope import normalize_domain
+from app.core.scope import configured_scope_domains, normalize_domain
 from app.models.task import Task
 from app.services.shodan_client import search_shodan_for_domain
 
@@ -27,6 +27,8 @@ async def execute_shodan_recon(agent: Agent, task: Task) -> dict:
         raise ValueError("Task-supplied authorized_domains are not accepted")
 
     target = normalize_domain(parameters.get("target"))
+    if target not in configured_scope_domains():
+        raise ValueError("Target is outside the server-configured security scope")
     records = await asyncio.to_thread(
         socket.getaddrinfo, target, None, socket.AF_UNSPEC, socket.SOCK_STREAM
     )
