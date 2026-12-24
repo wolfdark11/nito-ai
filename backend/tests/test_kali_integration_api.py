@@ -39,7 +39,7 @@ def test_kali_intake_creates_pending_task_without_queueing(monkeypatch):
     manager = CapturingTaskManager()
     monkeypatch.setattr(kali_api, "task_manager", manager)
 
-    task = kali_api.import_kali_evidence(_evidence(), principal="operator-1")
+    task = kali_api.import_kali_evidence(_evidence().model_dump(), principal="operator-1")
 
     assert task.status == "pending"
     assert task.agent_id == kali_api.AGENT_ID
@@ -114,3 +114,16 @@ async def test_kali_intake_task_executes_offline_import_end_to_end():
     finally:
         await engine.stop()
         executor_registry.unregister(AGENT_ID)
+
+
+
+def test_kali_intake_does_not_echo_invalid_secret_values(monkeypatch):
+    payload = _evidence().model_dump()
+    payload["unexpected"] = "api_key=must-not-be-reflected"
+
+    with pytest.raises(HTTPException) as exc:
+        kali_api.import_kali_evidence(payload, principal="operator-1")
+
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "Kali evidence payload is invalid"
+    assert "must-not-be-reflected" not in exc.value.detail
