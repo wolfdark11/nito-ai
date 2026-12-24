@@ -27,7 +27,7 @@ def _in_scope(hostname: str, target: str) -> bool:
 
 
 def _lookup_sync(target: str) -> dict:
-    query = "%25." + target
+    query = "%." + target
     url = CT_URL + "?" + urlencode({"q": query, "output": "json"})
     request = Request(url, headers={"Accept": "application/json", "User-Agent": "NITO-AI-passive-inventory"})
     with urlopen(request, timeout=CT_TIMEOUT_SECONDS) as response:
