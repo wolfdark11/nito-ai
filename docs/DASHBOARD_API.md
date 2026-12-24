@@ -28,27 +28,23 @@ The `limit` parameter accepts 1 to 100 records (default 20), and `offset`
 accepts 0 to 10,000 records (default 0). The endpoint includes run/session
 IDs, lifecycle state, timestamps, step positions,
 dependencies, task IDs, and step states. It deliberately omits persisted step
-error details. The read-only console should use this endpoint rather than
-fetching individual `/orchestrator/runs/{run_id}` resources.
+error details. The operator console uses this endpoint to display and resume approved runs without fetching full orchestration resources.
 
 ## Dashboard plan records
 
 Authenticated `GET /dashboard/plans` returns a bounded page of plan metadata
 and dependency structure. The `limit` parameter accepts 1 to 100 records
 (default 50), and `offset` accepts 0 to 10,000 records (default 0). It includes
-plan ID, goal, declared authorized
-scope, approval state, creation timestamp, and step IDs/titles/actions/
-dependencies. It deliberately omits every step's input payload. The read-only
-console should use this endpoint instead of the full
-`GET /orchestrator/plans` resource when rendering plan summaries.
+plan ID, goal, declared authorized scope, approval state, creation timestamp, latest prepared session ID, and step IDs/titles/actions/dependencies. It deliberately omits every step's input payload. The operator console uses this endpoint instead of the full `GET /orchestrator/plans` resource when rendering plan summaries.
 
 ## Dashboard task records
 
 Authenticated `GET /dashboard/tasks` returns a bounded page of task metadata
-for the read-only console. It supports `limit` from 1 to 100, `offset`
+for the operator console. It supports `limit` from 1 to 100, `offset`
 from 0 to 10,000, and an optional lifecycle `status` filter. The response
-contains only task ID, title, assigned agent ID, status, and lifecycle
-timestamps. It deliberately excludes task inputs, results, and error details;
+contains task ID, title, assigned agent ID, status, lifecycle timestamps, and
+an `orchestration_managed` flag. It deliberately excludes task inputs, results,
+and error details;
 the console should use this endpoint instead of the full `GET /tasks/`
 resource when rendering task lists.
 
