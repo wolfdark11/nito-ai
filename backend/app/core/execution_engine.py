@@ -103,6 +103,18 @@ class ExecutionEngine:
             if not self.is_running:
                 return
             self.is_running = False
+            if self.workers and not any(not worker.done() for worker in self.workers):
+                # If every worker exited unexpectedly, leave queued tasks in SQLite
+                # for the next start() to recover instead of waiting forever.
+                while True:
+                    try:
+                        task_id = self.queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                    else:
+                        if task_id is not None:
+                            self.queued_task_ids.discard(task_id)
+                        self.queue.task_done()
             await self.queue.join()
             for _ in self.workers:
                 await self.queue.put(None)
