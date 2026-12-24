@@ -115,11 +115,11 @@ function PlanWorkspace({keyValue}:{keyValue:string}){
  const[allowCloud,setAllowCloud]=useState(false);
  const[proposal,setProposal]=useState<AnyRow|null>(null);
  const[saved,setSaved]=useState<AnyRow|null>(null);
- const[approvalNote,setApprovalNote]=useState("I reviewed the proposed steps and confirm this scope is authorized.");
+ const[approvalNote,setApprovalNote]=useState("I reviewed the proposed steps and confirm this scope is authorized.");const[authorizationConfirmed,setAuthorizationConfirmed]=useState(false);
  const[session,setSession]=useState<AnyRow|null>(null);
  const[run,setRun]=useState<AnyRow|null>(null);const[materialized,setMaterialized]=useState(false);
  const[feedback,setFeedback]=useState("");
- const propose=useMutation({mutationFn:()=>request<AnyRow>("/ai/plans/propose",keyValue,"POST",{goal,authorized_scope:scope,allow_cloud:allowCloud}),onSuccess:data=>{setProposal(data);setSaved(null);setSession(null);setRun(null);setMaterialized(false);setFeedback("AI proposal generated. It has not been saved, approved, or executed.")},onError:e=>setFeedback(e instanceof Error?e.message:"AI proposal failed.")});
+ const propose=useMutation({mutationFn:()=>request<AnyRow>("/ai/plans/propose",keyValue,"POST",{goal,authorized_scope:scope,allow_cloud:allowCloud}),onSuccess:data=>{setProposal(data);setSaved(null);setSession(null);setRun(null);setMaterialized(false);setAuthorizationConfirmed(false);setFeedback("AI proposal generated. It has not been saved, approved, or executed.")},onError:e=>setFeedback(e instanceof Error?e.message:"AI proposal failed.")});
  const save=useMutation({mutationFn:()=>request<AnyRow>("/orchestrator/plans",keyValue,"POST",proposal),onSuccess:data=>{setSaved(data);setProposal(data.plan||proposal);setFeedback("Plan saved and awaiting human approval.");qc.invalidateQueries({queryKey:["plans"]})},onError:e=>setFeedback(e instanceof Error?e.message:"Plan could not be saved.")});
  const approve=useMutation({mutationFn:()=>request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(saved?.plan?.plan_id||"" )+"/approve",keyValue,"POST",{authorization_confirmed:true,approval_note:approvalNote}),onSuccess:data=>{setSaved(data);setFeedback("Human approval recorded. No tasks have been queued.")},onError:e=>setFeedback(e instanceof Error?e.message:"Approval failed.")});
  const prepare=useMutation({mutationFn:()=>request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(saved?.plan?.plan_id||"")+"/sessions",keyValue,"POST"),onSuccess:data=>{setSession(data);setFeedback("Execution session prepared. No tasks have been queued.")},onError:e=>setFeedback(e instanceof Error?e.message:"Session preparation failed.")});
@@ -144,8 +144,8 @@ function PlanWorkspace({keyValue}:{keyValue:string}){
  {!saved&&<button className="primary action-button" disabled={busy} onClick={()=>save.mutate()}>Save proposal for human review</button>}
  </Panel>}
  {saved&&!approved&&<Panel name="3 · Human approval" sub="Approval is a separate operator action and does not execute the plan.">
- <label className="field-label">Approval note</label><textarea className="plan-input" rows={2} maxLength={500} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/>
- <button className="primary action-button" disabled={busy||approvalNote.trim().length<10} onClick={()=>approve.mutate()}>Record explicit approval</button>
+ <label className="check-line"><input type="checkbox" checked={authorizationConfirmed} onChange={e=>setAuthorizationConfirmed(e.target.checked)}/> I have reviewed the full proposal and confirm that I am authorized to assess the declared scope.</label><label className="field-label">Approval note</label><textarea className="plan-input" rows={2} maxLength={500} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/>
+ <button className="primary action-button" disabled={busy||!authorizationConfirmed||approvalNote.trim().length<10} onClick={()=>approve.mutate()}>Record explicit approval</button>
  </Panel>}
  {saved&&approved&&<Panel name="4 · Prepare execution" sub="Session creation and task materialization do not queue work.">
  {!session?<button className="primary action-button" disabled={busy} onClick={()=>prepare.mutate()}>Prepare session</button>:<><p>Session: <code>{session.session_id}</code></p>{!run?<button className="primary action-button" disabled={busy} onClick={()=>createRun.mutate()}>Create orchestration run</button>:<><p>Run: <code>{run.run_id}</code></p><button className="primary action-button" disabled={busy} onClick={()=>materialize.mutate()}>Materialize pending tasks</button><button className="primary action-button" disabled={busy||!run.run_id||!materialized} onClick={()=>advance.mutate()}>Advance one orchestration step</button><p className="subline">Each advance handles at most one ready step. Check its result before advancing again.</p></>}</>}
