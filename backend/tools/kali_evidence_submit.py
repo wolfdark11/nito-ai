@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
 MAX_EXPORT_BYTES = 64 * 1024
@@ -63,7 +63,8 @@ def validate_endpoint(url: str, *, allow_insecure_private_network: bool = False)
 
 
 def load_export(path: str) -> bytes:
-    data = Path(path).read_bytes()
+    with Path(path).open("rb") as source_file:
+        data = source_file.read(MAX_EXPORT_BYTES + 1)
     if not data or len(data) > MAX_EXPORT_BYTES:
         raise ValueError(f"Evidence export must be between 1 and {MAX_EXPORT_BYTES} bytes")
     payload = json.loads(data)
@@ -84,7 +85,7 @@ def submit(endpoint: str, export: bytes, approval_key: str) -> dict:
         },
         method="POST",
     )
-    opener = build_opener(NoRedirectHandler())
+    opener = build_opener(ProxyHandler({}), NoRedirectHandler())
     with opener.open(request, timeout=10) as response:
         response_body = response.read(MAX_RESPONSE_BYTES + 1)
     if len(response_body) > MAX_RESPONSE_BYTES:
