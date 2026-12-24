@@ -49,7 +49,7 @@ function Agents({keyValue,search,setSearch}:{keyValue:string;search:string;setSe
 }
 function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSearch:(s:string)=>void}){
  const client=useQueryClient();
- const[status,setStatus]=useState("all"),[titleValue,setTitleValue]=useState(""),[description,setDescription]=useState(""),[agentId,setAgentId]=useState(""),[inputJson,setInputJson]=useState('{"target":"example.com"}'),[authorized,setAuthorized]=useState(false),[formError,setFormError]=useState("");
+ const[status,setStatus]=useState("all"),[titleValue,setTitleValue]=useState(""),[description,setDescription]=useState(""),[agentId,setAgentId]=useState(""),[inputJson,setInputJson]=useState("{}"),[authorized,setAuthorized]=useState(false),[formError,setFormError]=useState("");
  const q=useData<AnyRow[]>("tasks","/dashboard/tasks?limit=100",keyValue);
  const agents=useData<AnyRow>("task-create-agents","/api/agents/?limit=100",keyValue);
  const refresh=()=>{client.invalidateQueries({queryKey:["tasks"]});client.invalidateQueries({queryKey:["summary"]});client.invalidateQueries({queryKey:["activity"]})};
@@ -64,7 +64,7 @@ function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSea
  <label>Task title<input required minLength={3} maxLength={150} value={titleValue} onChange={e=>setTitleValue(e.target.value)} placeholder="e.g. Review security headers"/></label>
  <label>Description<input maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Purpose and authorized assessment context"/></label>
  <label>Agent<select required value={agentId} onChange={e=>setAgentId(e.target.value)}><option value="">Select a registered agent</option>{(agents.data?.agents||[]).filter((a:AnyRow)=>a.status!=="disabled").map((a:AnyRow)=><option key={a.id} value={a.id}>{a.name} · {a.id}</option>)}</select></label>
- <label>Task input (JSON)<textarea required rows={5} value={inputJson} onChange={e=>setInputJson(e.target.value)} spellCheck={false}/></label>
+ <label>Task input (JSON)<textarea required rows={5} placeholder={'{"target":"your-server-allowlisted-domain"}'} value={inputJson} onChange={e=>setInputJson(e.target.value)} spellCheck={false}/></label>
  <label className="scope-confirm"><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)}/> I confirm this task is limited to systems I own or am explicitly authorized to assess, and its target is within the server-configured scope.</label>
  {formError&&<div className="problem" role="alert">{formError}</div>}{create.isError&&<Problem error={create.error} retry={()=>create.mutate()}/>}
  <button className="primary task-submit" disabled={create.isPending||!titleValue.trim()||!agentId||!authorized}>{create.isPending?"Creating…":"Create pending task"}</button>
