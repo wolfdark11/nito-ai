@@ -58,7 +58,7 @@ From the `backend` directory on Kali, set `NITO_APPROVAL_KEY` in the current she
 
 ```bash
 python tools/kali_evidence_submit.py \
-  --url https://nito.example/integrations/kali/evidence \\
+  --url https://nito.example/integrations/kali/evidence \
   --input ./reviewed-evidence.json
 ```
 
