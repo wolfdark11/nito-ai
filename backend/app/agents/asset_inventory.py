@@ -3,7 +3,6 @@ import socket
 
 from app.agents.registry import Agent
 from app.core.scope import (
-    SCOPE_ENV_VAR,
     configured_scope_domains,
     normalize_domain,
 )
@@ -24,7 +23,7 @@ AGENT_CAPABILITIES = [
 
 
 async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
-    """Build a scoped inventory from DNS and optional read-only Shodan index data."""
+    """Build a scoped inventory from DNS and optional read-only index enrichment."""
     task_parameters = task.input.get("parameters", task.input)
     if not isinstance(task_parameters, dict):
         raise ValueError("Task parameters must be an object")
@@ -43,37 +42,42 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
     )
     addresses = sorted({record[4][0] for record in records})
 
-    shodan_result = None
-    shodan_error = None
+    enrichment_result = None
+    enrichment_error = None
     try:
-        shodan_result = await search_shodan_for_domain(target)
+        enrichment_result = await search_shodan_for_domain(target, addresses)
     except RuntimeError as exc:
-        # Preserve the DNS inventory and make the incomplete enrichment explicit.
-        shodan_error = str(exc)
+        # Preserve DNS inventory and make incomplete enrichment explicit.
+        enrichment_error = str(exc)
 
-    shodan_configured = bool(shodan_result and shodan_result.get("configured"))
+    enrichment_configured = bool(
+        enrichment_result and enrichment_result.get("configured")
+    )
     output = {
         "inventory_type": "combined_passive_asset_inventory",
         "target": target,
         "addresses": addresses,
         "address_count": len(addresses),
-        "subdomains": shodan_result.get("subdomains", []) if shodan_result else [],
-        "services": shodan_result.get("services", []) if shodan_result else [],
-        "service_count": len(shodan_result.get("services", [])) if shodan_result else 0,
-        "technologies": shodan_result.get("technologies", []) if shodan_result else [],
+        "subdomains": enrichment_result.get("subdomains", []) if enrichment_result else [],
+        "services": enrichment_result.get("services", []) if enrichment_result else [],
+        "service_count": len(enrichment_result.get("services", [])) if enrichment_result else 0,
+        "technologies": enrichment_result.get("technologies", []) if enrichment_result else [],
         "cloud_provider_hints": (
-            shodan_result.get("cloud_provider_hints", []) if shodan_result else []
+            enrichment_result.get("cloud_provider_hints", []) if enrichment_result else []
         ),
-        "shodan": shodan_result or {
+        "enrichment": enrichment_result or {
             "configured": None,
             "lookup_failed": True,
-            "error": shodan_error,
-            "message": "Shodan enrichment could not be completed",
+            "error": enrichment_error,
+            "message": "Third-party index enrichment could not be completed",
         },
         "collection_limits": {
             "dns": "System resolver A/AAAA lookup",
-            "shodan": "Read-only query of Shodan's existing index; no active probing",
+            "index_enrichment": (
+                "Read-only third-party index lookup; no active probing"
+            ),
             "shodan_results_max": 100,
+            "internetdb_max_ips": 20,
         },
     }
     return {
@@ -88,7 +92,7 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
             "agent_id": AGENT_ID,
             "scope_enforced": True,
             "scope_source": "server_configuration",
-            "shodan_enrichment_configured": shodan_configured,
+            "index_enrichment_configured": enrichment_configured,
             "active_scanning_performed": False,
         },
     }
@@ -102,8 +106,9 @@ def register_asset_inventory(registry, execution_engine) -> None:
                 id=AGENT_ID,
                 name=AGENT_NAME,
                 description=(
-                    "Combined passive DNS and optional read-only Shodan asset inventory "
-                    "for exact server-allowlisted domains. No active scanning."
+                    "Combined passive DNS and optional read-only third-party index "
+                    "asset inventory for exact server-allowlisted domains. "
+                    "No active scanning."
                 ),
                 capabilities=AGENT_CAPABILITIES,
             )
