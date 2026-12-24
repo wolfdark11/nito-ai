@@ -71,6 +71,12 @@ def test_session_preparation_persists_dependency_readiness(isolated_stores):
         "blocked",
     ]
     assert loaded == prepared
+    assert session_store.list(limit=10) == [prepared]
+
+    with pytest.raises(ValueError, match="limit must be between 1 and 100"):
+        session_store.list(limit=0)
+    with pytest.raises(ValueError, match="offset must be between 0 and 10000"):
+        session_store.list(offset=10001)
 
 
 def test_session_preparation_rejects_unknown_plan(isolated_stores):
