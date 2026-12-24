@@ -106,5 +106,6 @@ The backend bootstrap registers the following built-in agents and their executor
 - **Web Security Headers** (`web_security_headers`): focused read-only HTTPS response header review restricted to the server-configured exact-domain scope.
 - **Web Application Audit** (`web_application_audit`): one scoped HTTPS GET that reviews security headers, HSTS and CSP policy signals, CORS wildcard exposure, cookie security attributes, and technology-disclosure headers. It does not read response bodies or persist cookie values.
 - **Report Generation** (`report_generation`): deterministic Markdown report generation from supplied findings and validated outputs of direct prerequisite steps, with optional server-enabled AI draft synthesis through the provider gateway. It performs no target network activity.
+- **Kali Offline Evidence Import** (`offline_security_evidence_import`): validates a bounded, operator-supplied JSON export from a Kali workstation, redacts common secret values, and normalizes findings for reporting. It executes no commands, accesses no uploaded files, and performs no network activity.
 
 The plan schema also accepts `network_audit`, which does not currently have a built-in production executor. Dispatch fails closed unless a separately registered executor supports its required capability.
