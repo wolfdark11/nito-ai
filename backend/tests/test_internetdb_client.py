@@ -120,3 +120,36 @@ async def test_internetdb_discards_response_for_a_different_ip(monkeypatch):
     assert result["services"] == []
     assert result["ip_observations"] == []
     assert result["lookup_errors"] == 1
+
+
+
+@pytest.mark.anyio
+async def test_shodan_api_failure_falls_back_when_internetdb_is_enabled(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+    monkeypatch.setenv(shodan_client.SHODAN_API_KEY_ENV, "free-account-key")
+    monkeypatch.setenv(shodan_client.SHODAN_INTERNETDB_ENABLED_ENV, "true")
+
+    def fail_shodan(target, api_key):
+        raise PermissionError("membership required")
+
+    async def fake_internetdb(target, addresses):
+        return {
+            "configured": True,
+            "source": "shodan_internetdb",
+            "subdomains": [],
+            "services": [],
+            "technologies": [],
+            "cloud_provider_hints": [],
+        }
+
+    monkeypatch.setattr(shodan_client, "_search_sync", fail_shodan)
+    monkeypatch.setattr(
+        "app.services.internetdb_client.search_internetdb_for_domain",
+        fake_internetdb,
+    )
+    result = await shodan_client.search_shodan_for_domain(
+        "example.com", ["203.0.113.10"]
+    )
+
+    assert result["source"] == "shodan_internetdb"
+    assert result["configured"] is True
