@@ -146,7 +146,7 @@ function Plans({keyValue}:{keyValue:string}){
   setNotice("Saved workflow restored from backend state. Review its current status before taking another action.");
  });
  const planId=stored?.plan?.plan_id;
- const allTasksMaterialized=Boolean(run?.steps?.length)&&run.steps.every((step:AnyRow)=>Boolean(step.task_id));
+ const allTasksMaterialized=Boolean(run?.steps?.length)&&Boolean(run?.steps?.every((step:AnyRow)=>Boolean(step.task_id)));
  return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Generate a defensive proposal, review it, explicitly approve it, then control each execution step."/ >
  <Panel name="AI plan proposal" sub="Cloud AI is disabled for this request. A model proposal is never authorization and never starts execution.">
  <form className="task-form" onSubmit={e=>{e.preventDefault();propose()}}>
