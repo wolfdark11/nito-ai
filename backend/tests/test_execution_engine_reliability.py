@@ -326,6 +326,100 @@ async def test_cancelled_stop_caller_still_finishes_worker_shutdown():
 
 
 @pytest.mark.anyio
+async def test_repeated_startup_cancellation_finishes_worker_cleanup_before_restart():
+    active_agent_id = f"nito-startup-cancel-active-agent-{uuid4()}"
+    queued_agent_id = f"nito-startup-cancel-queued-agent-{uuid4()}"
+    engine = ExecutionEngine(max_workers=1)
+    executor_started = asyncio.Event()
+    release_executor = asyncio.Event()
+    second_enqueue_started = asyncio.Event()
+    enqueue_count = 0
+    startup_task = None
+    restart_task = None
+    original_enqueue = engine._enqueue_task
+
+    async def waiting_executor(agent, task):
+        executor_started.set()
+        await release_executor.wait()
+        return {"success": True, "summary": "Active startup task completed"}
+
+    async def successful_executor(agent, task):
+        executor_started.set()
+        await release_executor.wait()
+        return {"success": True, "summary": "Queued startup task recovered"}
+
+    async def gated_enqueue(task_id):
+        nonlocal enqueue_count
+        enqueue_count += 1
+        if enqueue_count == 2:
+            second_enqueue_started.set()
+            await asyncio.Event().wait()
+        await original_enqueue(task_id)
+
+    try:
+        registry.register(Agent(id=active_agent_id, name="NITO Startup Cancellation Active Agent"))
+        registry.register(Agent(id=queued_agent_id, name="NITO Startup Cancellation Queued Agent"))
+        engine.register_executor(active_agent_id, waiting_executor)
+        engine.register_executor(queued_agent_id, successful_executor)
+
+        active = task_manager.create_task(
+            TaskCreate(title="Active task during startup cancellation", agent_id=active_agent_id)
+        )
+        queued = task_manager.create_task(
+            TaskCreate(title="Queued task during startup cancellation", agent_id=queued_agent_id)
+        )
+        task_manager.update_status(active.id, "queued")
+        task_manager.update_status(queued.id, "queued")
+
+        engine._enqueue_task = gated_enqueue
+        startup_task = asyncio.create_task(engine.start())
+        await asyncio.wait_for(executor_started.wait(), timeout=5)
+        await asyncio.wait_for(second_enqueue_started.wait(), timeout=5)
+
+        startup_task.cancel()
+        await asyncio.sleep(0)
+        startup_task.cancel()
+        await asyncio.sleep(0)
+
+        # A concurrent restart must wait for startup's cancelled worker pool to exit.
+        restart_task = asyncio.create_task(engine.start())
+        await asyncio.sleep(0)
+        assert not startup_task.done()
+        assert not restart_task.done()
+        assert len(engine.workers) == 1
+
+        release_executor.set()
+        startup_result = await asyncio.gather(startup_task, return_exceptions=True)
+        assert isinstance(startup_result[0], asyncio.CancelledError)
+
+        engine._enqueue_task = original_enqueue
+        await asyncio.wait_for(restart_task, timeout=5)
+        await asyncio.wait_for(engine.queue.join(), timeout=5)
+
+        assert engine.is_running is True
+        assert len(engine.workers) == 1
+        assert task_manager.get_task(active.id).status == "completed"
+        assert task_manager.get_task(queued.id).status == "completed"
+    finally:
+        release_executor.set()
+        engine._enqueue_task = original_enqueue
+        for task in (startup_task, restart_task):
+            if task is not None and not task.done():
+                task.cancel()
+        await asyncio.gather(
+            *(task for task in (startup_task, restart_task) if task is not None),
+            return_exceptions=True,
+        )
+        if engine.workers:
+            for worker in engine.workers:
+                if not worker.done():
+                    worker.cancel()
+            await asyncio.gather(*engine.workers, return_exceptions=True)
+            engine.workers.clear()
+        engine._drain_unconsumed_tasks()
+
+
+@pytest.mark.anyio
 async def test_repeated_stop_caller_cancellation_does_not_release_lifecycle_lock():
     agent_id = f"nito-repeated-stop-cancel-agent-{uuid4()}"
     engine = ExecutionEngine(max_workers=1)
