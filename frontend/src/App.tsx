@@ -67,8 +67,9 @@ if(agentId==="nito-report-generation-001"&&!Array.isArray(parameters.findings))t
 };
 function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSearch:(s:string)=>void}){
  const client=useQueryClient();
- const[status,setStatus]=useState("all"),[titleValue,setTitleValue]=useState(""),[description,setDescription]=useState(""),[agentId,setAgentId]=useState(""),[inputJson,setInputJson]=useState(""),[authorized,setAuthorized]=useState(false),[formError,setFormError]=useState("");
+ const[status,setStatus]=useState("all"),[titleValue,setTitleValue]=useState(""),[description,setDescription]=useState(""),[agentId,setAgentId]=useState(""),[inputJson,setInputJson]=useState(""),[authorized,setAuthorized]=useState(false),[formError,setFormError]=useState(""),[selectedTaskId,setSelectedTaskId]=useState<string|null>(null);
  const q=useData<AnyRow[]>("tasks","/dashboard/tasks?limit=100",keyValue);
+ const detail=useQuery({queryKey:["task-detail",selectedTaskId],queryFn:()=>get<AnyRow>("/tasks/"+encodeURIComponent(selectedTaskId!),keyValue),enabled:Boolean(selectedTaskId),retry:0});
  const agents=useData<AnyRow>("task-create-agents","/api/agents/?limit=100",keyValue);
  const refresh=()=>{client.invalidateQueries({queryKey:["tasks"]});client.invalidateQueries({queryKey:["summary"]});client.invalidateQueries({queryKey:["activity"]})};
  const create=useMutation({mutationFn:()=>{let parsed:unknown;try{parsed=JSON.parse(inputJson)}catch{throw new Error("Input must be valid JSON.")}validateAgentInput(agentId,parsed);return request<AnyRow>("/tasks/",keyValue,"POST",{title:titleValue.trim(),description:description.trim(),agent_id:agentId||null,input:parsed})},onSuccess:()=>{setTitleValue("");setDescription("");setInputJson("");setFormError("");refresh()}});
@@ -89,9 +90,17 @@ function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSea
  </form></Panel>
  <Panel name="Task registry" sub={(q.data?.length??0)+" tasks loaded"}>
  <div className="toolbar"><SearchBox value={search} change={setSearch}/><select aria-label="Filter tasks by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option>{["pending","queued","running","completed","failed","cancelled"].map(x=><option key={x}>{x}</option>)}</select></div>
- {q.isLoading?<Empty text="Loading tasks…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:<Table headers={["Task","Agent","Status","Created","Actions"]} rows={rows.map((x:AnyRow)=>[<><b>{x.title}</b><small className="subline">{x.id}</small></>,x.agent_id||"Unassigned",<Pill value={x.status}/>,date(x.created_at),<div className="task-actions">{x.status==="pending"&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Queue this task for execution? The selected agent will enforce its server-configured scope."))act.mutate({id:x.id,action:"queue"})}}>Queue</button>}{["pending","queued"].includes(x.status)&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Cancel this task?"))act.mutate({id:x.id,action:"cancel"})}}>Cancel</button>}</div>])}/>}
+ {q.isLoading?<Empty text="Loading tasks…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:<Table headers={["Task","Agent","Status","Created","Actions"]} rows={rows.map((x:AnyRow)=>[<><b>{x.title}</b><small className="subline">{x.id}</small></>,x.agent_id||"Unassigned",<Pill value={x.status}/>,date(x.created_at),<div className="task-actions"><button type="button" onClick={()=>setSelectedTaskId(x.id)}>Details</button>{x.status==="pending"&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Queue this task for execution? The selected agent will enforce its server-configured scope."))act.mutate({id:x.id,action:"queue"})}}>Queue</button>}{["pending","queued"].includes(x.status)&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Cancel this task?"))act.mutate({id:x.id,action:"cancel"})}}>Cancel</button>}</div>])}/>}
  {act.isError&&<Problem error={act.error} retry={()=>act.reset()}/>}
- </Panel></>
+ </Panel>
+ {selectedTaskId&&<Panel name="Task details and result" sub={"Authenticated full task record · "+selectedTaskId}>
+ <div className="task-actions"><button type="button" onClick={()=>{setSelectedTaskId(null);detail.remove()}}>Close details</button><button type="button" onClick={()=>detail.refetch()} disabled={detail.isFetching}>{detail.isFetching?"Refreshing…":"Refresh result"}</button></div>
+ {detail.isLoading?<Empty text="Loading task result…"/>:detail.isError?<Problem error={detail.error} retry={()=>detail.refetch()}/>:detail.data?<><div className="health"><p><span>Task</span><b>{detail.data.title}</b></p><p><span>Agent</span><b>{detail.data.agent_id||"Unassigned"}</b></p><p><span>Status</span><Pill value={detail.data.status}/></p><p><span>Created</span><b>{date(detail.data.created_at)}</b></p><p><span>Started</span><b>{date(detail.data.started_at)}</b></p><p><span>Completed</span><b>{date(detail.data.completed_at)}</b></p></div>
+ {detail.data.error&&<div className="problem" role="alert"><b>Execution error</b><p>{detail.data.error}</p></div>}
+ <h3>Execution result</h3>{detail.data.result?<pre className="json">{JSON.stringify(detail.data.result,null,2)}</pre>:<Empty text={detail.data.status==="completed"?"Task completed but no result payload was saved.":"No result payload is available yet."}/>}
+ </>:<Empty text="Task details are unavailable."/>}
+ </Panel>}
+ </>
 }function SearchBox({value,change}:{value:string;change:(s:string)=>void}){return <div className="search"><input aria-label="Search records" value={value} onChange={e=>change(e.target.value)} placeholder="Search records…"/></div>}
 function Plans({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("plans","/dashboard/plans?limit=100",keyValue);
