@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api import kali_integration as kali_api
-from app.models.task import TaskCreate
+from app.models.task import Task, TaskCreate
 
 
 class CapturingTaskManager:
