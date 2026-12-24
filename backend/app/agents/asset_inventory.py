@@ -65,7 +65,7 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
         "cloud_provider_hints": (
             enrichment_result.get("cloud_provider_hints", []) if enrichment_result else []
         ),
-        "enrichment": enrichment_result or {
+        "shodan": enrichment_result or {
             "configured": None,
             "lookup_failed": True,
             "error": enrichment_error,
@@ -92,7 +92,7 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
             "agent_id": AGENT_ID,
             "scope_enforced": True,
             "scope_source": "server_configuration",
-            "index_enrichment_configured": enrichment_configured,
+            "shodan_enrichment_configured": enrichment_configured,
             "active_scanning_performed": False,
         },
     }
