@@ -26,9 +26,21 @@ AGENT_CAPABILITIES = [
 
 
 def _report_cell(value) -> str:
-    """Escape untrusted values before placing them in a Markdown table."""
-    return str(value if value is not None else "unknown").replace("|", "\\|").replace("\n", " ").replace("\r", " ")
-
+    """Escape untrusted values before placing them in a Markdown report."""
+    text = str(value if value is not None else "unknown")
+    return (
+        text.replace("\\", "\\\\")
+        .replace("|", "\\|")
+        .replace("\`", "\\\`")
+        .replace("*", "\\*")
+        .replace("_", "\\_")
+        .replace("[", "\\[")
+        .replace("]", "\\]")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\n", " ")
+        .replace("\r", " ")
+    )
 
 def build_inventory_report(output: dict, collected_at: str) -> str:
     """Render a concise, provenance-aware report from passive inventory data."""
