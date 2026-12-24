@@ -73,6 +73,34 @@ def test_session_preparation_persists_dependency_readiness(isolated_stores):
     assert loaded == prepared
 
 
+def test_list_sessions_for_plan_returns_newest_first(isolated_stores):
+    plan_store, session_store = isolated_stores
+    plan = make_plan("session-list-plan")
+    plan_store.create(plan)
+    plan_store.approve(
+        plan.plan_id,
+        approved_by="test-operator",
+        approval_note="Reviewed ownership and authorized scope",
+    )
+
+    first = session_store.create(plan.plan_id)
+    second = session_store.create(plan.plan_id)
+
+    sessions = session_store.list_for_plan(plan.plan_id)
+
+    assert [item.session_id for item in sessions] == [
+        second.session_id,
+        first.session_id,
+    ]
+    assert all(item.plan_id == plan.plan_id for item in sessions)
+
+
+def test_list_sessions_for_plan_distinguishes_unknown_plan(isolated_stores):
+    _, session_store = isolated_stores
+
+    assert session_store.list_for_plan("missing-plan") is None
+
+
 def test_session_preparation_rejects_unknown_plan(isolated_stores):
     _, session_store = isolated_stores
 

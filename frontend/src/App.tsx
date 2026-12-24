@@ -104,7 +104,74 @@ function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSea
 }function SearchBox({value,change}:{value:string;change:(s:string)=>void}){return <div className="search"><input aria-label="Search records" value={value} onChange={e=>change(e.target.value)} placeholder="Search records…"/></div>}
 function Plans({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("plans","/dashboard/plans?limit=100",keyValue);
- return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Review saved plans, approval state and declared scope."/><Panel name="Saved plans" sub="Plan records are displayed without approval or execution actions">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required; execution remains disabled.":"Approval recorded; execution remains disabled."}</div></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
+ const[goal,setGoal]=useState("Review the security posture of an authorized web application");
+ const[scope,setScope]=useState("");
+ const[proposal,setProposal]=useState<AnyRow|null>(null);
+ const[proposalJson,setProposalJson]=useState("");
+ const[authorization,setAuthorization]=useState(false);
+ const[approvalNote,setApprovalNote]=useState("I reviewed the proposed steps and confirm the target is within my authorized scope.");
+ const[stored,setStored]=useState<AnyRow|null>(null);
+ const[session,setSession]=useState<AnyRow|null>(null);
+ const[run,setRun]=useState<AnyRow|null>(null);
+ const[tasks,setTasks]=useState<AnyRow[]>([]);
+ const[busy,setBusy]=useState("");
+ const[error,setError]=useState("");
+ const[notice,setNotice]=useState("");
+ const perform=async(label:string,fn:()=>Promise<void>)=>{setBusy(label);setError("");setNotice("");try{await fn()}catch(e){setError(e instanceof Error?e.message:"Request failed")}finally{setBusy("")}};
+ const propose=()=>perform("Generating proposal…",async()=>{const result=await request<AnyRow>("/ai/plans/propose",keyValue,"POST",{goal:goal.trim(),authorized_scope:scope.trim(),allow_cloud:false});setProposal(result);setProposalJson(JSON.stringify(result,null,2));setAuthorization(false);setStored(null);setSession(null);setRun(null);setTasks([]);setNotice("Proposal generated. Review every step and edit the JSON before saving.");});
+ const persist=()=>perform("Saving plan…",async()=>{let parsed:AnyRow;try{parsed=JSON.parse(proposalJson)}catch{throw new Error("Plan JSON is invalid.")}if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Plan must be a JSON object.");if(!authorization)throw new Error("Explicitly confirm authorization after reviewing the plan.");parsed.authorization_confirmed=true;const result=await request<AnyRow>("/orchestrator/plans",keyValue,"POST",parsed);setStored(result);setProposal(result.plan);setProposalJson(JSON.stringify(result.plan,null,2));setNotice("Plan saved as pending approval. It has not been executed.");q.refetch();});
+ const approve=()=>perform("Recording approval…",async()=>{if(!stored?.plan?.plan_id)throw new Error("Save a plan first.");const result=await request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(stored.plan.plan_id)+"/approve",keyValue,"POST",{authorization_confirmed:true,approval_note:approvalNote.trim()});setStored(result);setNotice("Human approval recorded. No task has been queued yet.");q.refetch();});
+ const prepare=()=>perform("Preparing session…",async()=>{const id=stored?.plan?.plan_id;if(!id)throw new Error("Approved plan is unavailable.");const result=await request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(id)+"/sessions",keyValue,"POST");setSession(result);setNotice("Session prepared. Execution has not started.");});
+ const createRun=()=>perform("Creating run…",async()=>{if(!session?.session_id)throw new Error("Prepare a session first.");const result=await request<AnyRow>("/orchestrator/sessions/"+encodeURIComponent(session.session_id)+"/runs",keyValue,"POST");setRun(result);setNotice("Run created. Tasks are not materialized or queued yet.");});
+ const materialize=()=>perform("Materializing tasks…",async()=>{if(!run?.run_id)throw new Error("Create a run first.");const result=await request<AnyRow[]>("/orchestrator/runs/"+encodeURIComponent(run.run_id)+"/materialize",keyValue,"POST");setTasks(result);const refreshed=await request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run.run_id),keyValue);setRun(refreshed);setNotice(result.length+" pending task records created. No agent has been dispatched yet.");});
+ const advance=()=>perform("Advancing one step…",async()=>{if(!run?.run_id)throw new Error("Create a run first.");const result=await request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run.run_id)+"/advance",keyValue,"POST");setRun(result.run);setNotice("Coordinator action: "+result.action+(result.active_step_id?" · "+result.active_step_id:"")+". Press Advance again only after reviewing the current run state.");});
+ const refreshRun=()=>perform("Refreshing run…",async()=>{if(!run?.run_id)throw new Error("Create a run first.");const result=await request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run.run_id),keyValue);setRun(result);});
+ const resumePlan=(id:string)=>perform("Restoring saved workflow…",async()=>{
+  const saved=await request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(id),keyValue);
+  setStored(saved);setProposal(saved.plan);setProposalJson(JSON.stringify(saved.plan,null,2));
+  setAuthorization(Boolean(saved.plan?.authorization_confirmed));setSession(null);setRun(null);setTasks([]);
+  if(saved.status==="approved"){
+   const sessions=await request<AnyRow[]>("/orchestrator/plans/"+encodeURIComponent(id)+"/sessions?limit=20",keyValue);
+   const latestSession=sessions[0];
+   if(latestSession){
+    setSession(latestSession);
+    const runs=await request<AnyRow[]>("/orchestrator/sessions/"+encodeURIComponent(latestSession.session_id)+"/runs?limit=20",keyValue);
+    const latestRun=runs[0];
+    if(latestRun){
+     setRun(latestRun);
+     setTasks((latestRun.steps||[]).filter((step:AnyRow)=>step.task_id).map((step:AnyRow)=>({id:step.task_id})));
+    }
+   }
+  }
+  setNotice("Saved workflow restored from backend state. Review its current status before taking another action.");
+ });
+ const planId=stored?.plan?.plan_id;
+ const allTasksMaterialized=Boolean(run?.steps?.length)&&Boolean(run?.steps?.every((step:AnyRow)=>Boolean(step.task_id)));
+ return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Generate a defensive proposal, review it, explicitly approve it, then control each execution step."/ >
+ <Panel name="AI plan proposal" sub="Cloud AI is disabled for this request. A model proposal is never authorization and never starts execution.">
+ <form className="task-form" onSubmit={e=>{e.preventDefault();propose()}}>
+ <label>Goal<input required minLength={3} maxLength={300} value={goal} onChange={e=>setGoal(e.target.value)}/></label>
+ <label>Authorized scope<input required minLength={3} maxLength={500} value={scope} onChange={e=>setScope(e.target.value)} placeholder="Exact domain or assets you are authorized to assess"/></label>
+ <button className="primary" disabled={!!busy||!scope.trim()}>{busy==="Generating proposal…"?"Generating…":"Generate AI proposal"}</button>
+ </form>
+ {proposal&&<><h3>Review and edit proposed plan</h3><p className="subline">Check every target, action, dependency and input. The AI cannot confirm authorization. The checkbox below is your explicit confirmation for the approval workflow.</p>
+ <label className="scope-confirm"><input type="checkbox" checked={authorization} onChange={e=>setAuthorization(e.target.checked)}/> I have reviewed this plan and confirm every target is within systems I own or am explicitly authorized to assess.</label>
+ <label>Plan JSON<textarea rows={14} spellCheck={false} value={proposalJson} onChange={e=>setProposalJson(e.target.value)}/></label>
+ <button type="button" className="primary" disabled={!!busy||!authorization||!!stored} onClick={persist}>Save reviewed plan</button></>}
+ </Panel>
+ {stored&&<Panel name="Human approval and controlled execution" sub="Each action is separate. Nothing advances automatically.">
+ <div className="health"><p><span>Plan ID</span><b>{planId}</b></p><p><span>Approval state</span><Pill value={stored.status}/></p><p><span>Session</span><b>{session?.session_id||"Not prepared"}</b></p><p><span>Run</span><b>{run?.run_id||"Not created"}</b></p></div>
+ {stored.status!=="approved"?<><label>Approval note<input minLength={10} maxLength={500} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/></label><button className="primary" type="button" disabled={!!busy||approvalNote.trim().length<10} onClick={approve}>Confirm human approval</button></>:<><div className="notice"><ShieldCheck size={15}/> Approved by an authenticated operator. Approval alone does not execute tasks.</div>
+ {!session&&<button type="button" disabled={!!busy} onClick={prepare}>Prepare execution session</button>}
+ {session&&!run&&<button type="button" disabled={!!busy} onClick={createRun}>Create orchestration run</button>}
+ {run&&<><div className="plan"><div className="plan-top"><b>Run status</b><Pill value={run.status}/></div><Table headers={["Step","Status","Task"]} rows={(run.steps||[]).map((s:AnyRow)=>[s.step_id,<Pill value={s.status}/>,s.task_id||"—"])}/></div>
+ {!allTasksMaterialized&&<button type="button" disabled={!!busy} onClick={materialize}>Materialize pending tasks</button>}
+ {allTasksMaterialized&&<div className="notice">{tasks.length||run.steps.length} tasks materialized. Each Advance request dispatches or reconciles at most one orchestration step.</div>}
+ <div className="task-actions"><button type="button" disabled={!!busy} onClick={refreshRun}>Refresh run state</button><button type="button" className="primary" disabled={!!busy||!allTasksMaterialized||["completed","failed"].includes(run.status)} onClick={advance}>Advance one step</button></div>
+ </>}</>}
+ </Panel>}
+ {busy&&<div className="empty" role="status">{busy}</div>}{error&&<div className="problem" role="alert">{error}</div>}{notice&&<div className="notice" role="status">{notice}</div>}
+ <Panel name="Saved plans" sub="Recent persisted plans and approval state">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required.":"Approval recorded; execution remains separately controlled."}</div><button type="button" disabled={!!busy} onClick={()=>resumePlan(x.plan_id)}>Resume workflow</button></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
 }
 function Runs({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("recent-runs","/dashboard/runs?limit=10",keyValue);
