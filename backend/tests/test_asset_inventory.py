@@ -16,6 +16,7 @@ from app.models.task import Task
 @pytest.mark.anyio
 async def test_asset_inventory_resolves_only_server_scoped_domain(monkeypatch):
     monkeypatch.setenv(SCOPE_ENV_VAR, "example.com, example.org")
+    monkeypatch.delenv("NITO_SHODAN_API_KEY", raising=False)
 
     def fake_getaddrinfo(host, port, family, socktype):
         assert host == "example.com"
@@ -35,7 +36,7 @@ async def test_asset_inventory_resolves_only_server_scoped_domain(monkeypatch):
     assert result["metadata"]["scope_enforced"] is True
     assert result["metadata"]["scope_source"] == "server_configuration"
     assert result["output"]["addresses"] == ["203.0.113.10"]
-    assert result["output"]["inventory_type"] == "passive_dns"
+    assert result["output"]["inventory_type"] == "combined_passive_asset_inventory"
 
 
 @pytest.mark.anyio
@@ -90,6 +91,7 @@ async def test_asset_inventory_rejects_invalid_domain_forms(monkeypatch):
 @pytest.mark.anyio
 async def test_asset_inventory_normalizes_idna_server_scope(monkeypatch):
     monkeypatch.setenv(SCOPE_ENV_VAR, "xn--bcher-kva.example")
+    monkeypatch.delenv("NITO_SHODAN_API_KEY", raising=False)
     resolved = []
 
     def fake_getaddrinfo(host, port, family, socktype):
@@ -142,7 +144,14 @@ def test_asset_inventory_registration_is_safe_to_repeat():
 
     assert registry.register_calls == 1
     assert registry.agent.id == AGENT_ID
-    assert registry.agent.capabilities == ["asset_inventory", "passive_dns"]
+    assert registry.agent.capabilities == [
+        "asset_inventory",
+        "passive_dns",
+        "passive_subdomain_discovery",
+        "passive_service_inventory",
+        "technology_fingerprinting",
+        "cloud_asset_hints",
+    ]
     assert registry.update_calls == 0
     assert engine.executors[AGENT_ID] is execute_asset_inventory
 
@@ -154,7 +163,14 @@ def test_asset_inventory_registration_is_safe_to_repeat():
 
     assert legacy_registry.register_calls == 0
     assert legacy_registry.update_calls == 1
-    assert legacy_registry.agent.capabilities == ["asset_inventory", "passive_dns"]
+    assert legacy_registry.agent.capabilities == [
+        "asset_inventory",
+        "passive_dns",
+        "passive_subdomain_discovery",
+        "passive_service_inventory",
+        "technology_fingerprinting",
+        "cloud_asset_hints",
+    ]
 
 
 @pytest.mark.anyio
@@ -185,6 +201,7 @@ async def test_asset_inventory_rejects_empty_server_scope_entries(monkeypatch):
 @pytest.mark.anyio
 async def test_asset_inventory_reads_target_from_materialized_plan_parameters(monkeypatch):
     monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+    monkeypatch.delenv("NITO_SHODAN_API_KEY", raising=False)
 
     def fake_getaddrinfo(host, port, family, socktype):
         assert host == "example.com"

@@ -15,6 +15,7 @@ def validate_agent_task_input(agent_id: str | None, task_input: dict[str, Any]) 
     target = parameters.get("target")
     target_required = {
         "nito-asset-inventory-001": "Asset Inventory",
+        "nito-shodan-recon-001": "Shodan Recon",
         "nito-web-application-audit-001": "Web Application Audit",
         "nito-web-security-headers-001": "Web Security Headers",
         "nito-configuration-audit-001": "Configuration Audit",
@@ -26,7 +27,7 @@ def validate_agent_task_input(agent_id: str | None, task_input: dict[str, Any]) 
         raise ValueError(f"{target_required[agent_id]} requires a non-empty target")
 
     try:
-        if agent_id == "nito-asset-inventory-001":
+        if agent_id in {"nito-asset-inventory-001", "nito-shodan-recon-001"}:
             from app.core.scope import normalize_domain
 
             normalize_domain(target)

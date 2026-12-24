@@ -8,15 +8,23 @@ from app.core.scope import (
     normalize_domain,
 )
 from app.models.task import Task
+from app.services.shodan_client import search_shodan_for_domain
 
 
 AGENT_ID = "nito-asset-inventory-001"
 AGENT_NAME = "NITO Asset Inventory"
-AGENT_CAPABILITIES = ["asset_inventory", "passive_dns"]
+AGENT_CAPABILITIES = [
+    "asset_inventory",
+    "passive_dns",
+    "passive_subdomain_discovery",
+    "passive_service_inventory",
+    "technology_fingerprinting",
+    "cloud_asset_hints",
+]
 
 
 async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
-    """Perform passive DNS resolution within the server-configured domain scope."""
+    """Build a scoped inventory from DNS and optional read-only Shodan index data."""
     task_parameters = task.input.get("parameters", task.input)
     if not isinstance(task_parameters, dict):
         raise ValueError("Task parameters must be an object")
@@ -34,19 +42,54 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
         socket.getaddrinfo, target, None, socket.AF_UNSPEC, socket.SOCK_STREAM
     )
     addresses = sorted({record[4][0] for record in records})
+
+    shodan_result = None
+    shodan_error = None
+    try:
+        shodan_result = await search_shodan_for_domain(target)
+    except RuntimeError as exc:
+        # Preserve the DNS inventory and make the incomplete enrichment explicit.
+        shodan_error = str(exc)
+
+    shodan_configured = bool(shodan_result and shodan_result.get("configured"))
+    output = {
+        "inventory_type": "combined_passive_asset_inventory",
+        "target": target,
+        "addresses": addresses,
+        "address_count": len(addresses),
+        "subdomains": shodan_result.get("subdomains", []) if shodan_result else [],
+        "services": shodan_result.get("services", []) if shodan_result else [],
+        "service_count": len(shodan_result.get("services", [])) if shodan_result else 0,
+        "technologies": shodan_result.get("technologies", []) if shodan_result else [],
+        "cloud_provider_hints": (
+            shodan_result.get("cloud_provider_hints", []) if shodan_result else []
+        ),
+        "shodan": shodan_result or {
+            "configured": None,
+            "lookup_failed": True,
+            "error": shodan_error,
+            "message": "Shodan enrichment could not be completed",
+        },
+        "collection_limits": {
+            "dns": "System resolver A/AAAA lookup",
+            "shodan": "Read-only query of Shodan's existing index; no active probing",
+            "shodan_results_max": 100,
+        },
+    }
     return {
         "success": True,
-        "summary": f"Resolved {len(addresses)} address(es) for {target}",
-        "output": {
-            "inventory_type": "passive_dns",
-            "target": target,
-            "addresses": addresses,
-            "address_count": len(addresses),
-        },
+        "summary": (
+            f"Inventory for {target}: {len(addresses)} DNS address(es), "
+            f"{len(output['subdomains'])} indexed subdomain(s), "
+            f"{output['service_count']} indexed service record(s)"
+        ),
+        "output": output,
         "metadata": {
             "agent_id": AGENT_ID,
             "scope_enforced": True,
             "scope_source": "server_configuration",
+            "shodan_enrichment_configured": shodan_configured,
+            "active_scanning_performed": False,
         },
     }
 
@@ -59,8 +102,8 @@ def register_asset_inventory(registry, execution_engine) -> None:
                 id=AGENT_ID,
                 name=AGENT_NAME,
                 description=(
-                    "Passive DNS asset inventory restricted to an exact "
-                    "server-configured domain allowlist. No port scanning or exploitation."
+                    "Combined passive DNS and optional read-only Shodan asset inventory "
+                    "for exact server-allowlisted domains. No active scanning."
                 ),
                 capabilities=AGENT_CAPABILITIES,
             )
