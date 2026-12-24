@@ -153,5 +153,3 @@ async def test_real_orchestrator_hands_inventory_result_to_report(monkeypatch):
         await engine.stop()
         executor_registry.unregister(asset_inventory.AGENT_ID)
         executor_registry.unregister(REPORT_AGENT_ID)
-        registry.unregister(asset_inventory.AGENT_ID)
-        registry.unregister(REPORT_AGENT_ID)
