@@ -94,7 +94,7 @@ function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSea
  {act.isError&&<Problem error={act.error} retry={()=>act.reset()}/>}
  </Panel>
  {selectedTaskId&&<Panel name="Task details and result" sub={"Authenticated full task record · "+selectedTaskId}>
- <div className="task-actions"><button type="button" onClick={()=>{setSelectedTaskId(null);detail.remove()}}>Close details</button><button type="button" onClick={()=>detail.refetch()} disabled={detail.isFetching}>{detail.isFetching?"Refreshing…":"Refresh result"}</button></div>
+ <div className="task-actions"><button type="button" onClick={()=>{setSelectedTaskId(null)}}>Close details</button><button type="button" onClick={()=>detail.refetch()} disabled={detail.isFetching}>{detail.isFetching?"Refreshing…":"Refresh result"}</button></div>
  {detail.isLoading?<Empty text="Loading task result…"/>:detail.isError?<Problem error={detail.error} retry={()=>detail.refetch()}/>:detail.data?<><div className="health"><p><span>Task</span><b>{detail.data.title}</b></p><p><span>Agent</span><b>{detail.data.agent_id||"Unassigned"}</b></p><p><span>Status</span><Pill value={detail.data.status}/></p><p><span>Created</span><b>{date(detail.data.created_at)}</b></p><p><span>Started</span><b>{date(detail.data.started_at)}</b></p><p><span>Completed</span><b>{date(detail.data.completed_at)}</b></p></div>
  {detail.data.error&&<div className="problem" role="alert"><b>Execution error</b><p>{detail.data.error}</p></div>}
  <h3>Execution result</h3>{detail.data.result?<pre className="json">{JSON.stringify(detail.data.result,null,2)}</pre>:<Empty text={detail.data.status==="completed"?"Task completed but no result payload was saved.":"No result payload is available yet."}/>}
