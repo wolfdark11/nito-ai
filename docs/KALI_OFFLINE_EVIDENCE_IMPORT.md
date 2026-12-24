@@ -19,21 +19,19 @@ To submit an offline export, send this JSON body to `POST /integrations/kali/evi
 
 ```json
 {
-  "parameters": {
-    "target": "local-kali-host",
+  "target": "local-kali-host",
     "source": "kali_offline_export",
     "source_tool": "local-audit-export",
     "collected_at": "2026-12-24T10:00:00Z",
-    "findings": [
-      {
-        "title": "Audit logging is disabled",
-        "severity": "high",
-        "description": "The supplied configuration snapshot reports audit logging disabled.",
-        "evidence": "audit_logging_enabled=false",
-        "recommendation": "Enable and protect security-relevant audit logging."
-      }
-    ]
-  }
+  "findings": [
+    {
+      "title": "Audit logging is disabled",
+      "severity": "high",
+      "description": "The supplied configuration snapshot reports audit logging disabled.",
+      "evidence": "audit_logging_enabled=false",
+      "recommendation": "Enable and protect security-relevant audit logging."
+    }
+  ]
 }
 ```
 
