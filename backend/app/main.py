@@ -9,6 +9,7 @@ from app.agents.configuration_audit import register_configuration_audit
 from app.agents.web_security_headers import register_web_security_headers
 from app.agents.web_application_audit import register_web_application_audit
 from app.agents.report_generation import register_report_generation
+from app.agents.kali_evidence_import import register_kali_evidence_import
 from app.agents.registry import registry
 
 from app.api.agents import router as agents_router
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
         register_web_security_headers(registry, execution_engine)
         register_web_application_audit(registry, execution_engine)
         register_report_generation(registry, execution_engine)
+        register_kali_evidence_import(registry, execution_engine)
         await execution_engine.start()
         yield
     finally:
