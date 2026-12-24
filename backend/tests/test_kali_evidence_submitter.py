@@ -52,7 +52,7 @@ def test_submitter_loads_only_bounded_offline_json(tmp_path):
         json.dumps(
             {
                 "source": "kali_offline_export",
-                "target": "local-kali-host",
+                "target": "kali.example.test",
                 "source_tool": "manual-export",
                 "collected_at": "2026-12-24T10:00:00Z",
                 "findings": [],
