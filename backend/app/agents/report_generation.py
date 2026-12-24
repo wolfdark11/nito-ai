@@ -325,6 +325,23 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
     except ValidationError as exc:
         raise ValueError("Report input must contain a target and valid findings") from exc
 
+    unverified_dependency_sources = []
+    for step_id, context in report_input.dependency_results.items():
+        output = context.result.output
+        if output.get("evidence_trust") == "operator_supplied_unverified":
+            source_tool = output.get("source_tool")
+            unverified_dependency_sources.append(
+                {
+                    "step_id": step_id,
+                    "agent_id": context.agent_id or "unknown",
+                    "source_tool": (
+                        source_tool[:80]
+                        if isinstance(source_tool, str)
+                        else "unknown"
+                    ),
+                }
+            )
+
     findings = list(report_input.findings)
     findings.extend(
         _dependency_findings(report_input.dependency_results, report_input.target)
@@ -355,6 +372,27 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
         f"- **{severity.title()}:** {counts.get(severity, 0)}"
         for severity in SEVERITIES
     )
+    if unverified_dependency_sources:
+        lines.extend(
+            [
+                "",
+                "## Evidence Provenance Warning",
+                "",
+                (
+                    "The following evidence was supplied by an operator and has not "
+                    "been independently verified. Treat related findings as leads "
+                    "for human validation, not confirmed facts."
+                ),
+                "",
+            ]
+        )
+        for source in unverified_dependency_sources:
+            lines.append(
+                f"- Step {_markdown_text(source['step_id'])}: "
+                f"{_markdown_text(source['source_tool'])} "
+                f"(agent: {_markdown_text(source['agent_id'])})"
+            )
+
     lines.extend(["", "## Findings", ""])
 
     if not findings:
@@ -445,6 +483,7 @@ async def execute_report_generation(agent: Agent, task: Task) -> dict:
             "severity_counts": {key: counts.get(key, 0) for key in SEVERITIES},
             "report_markdown": report,
             "ai_synthesis_status": ai_synthesis_status["status"],
+            "unverified_evidence_sources": unverified_dependency_sources,
         },
         "metadata": {
             "agent_id": AGENT_ID,
