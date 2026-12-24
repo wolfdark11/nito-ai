@@ -61,7 +61,7 @@ const parameters=root.parameters&&typeof root.parameters==="object"&&!Array.isAr
 if(!Object.keys(parameters).length)throw new Error("Task input is empty. Select an agent and provide its required fields.");
 const known=["nito-asset-inventory-001","nito-web-application-audit-001","nito-web-security-headers-001","nito-report-generation-001","nito-configuration-audit-001"];
 if(known.includes(agentId)&&(typeof parameters.target!=="string"||!parameters.target.trim()))throw new Error((TASK_INPUT_EXAMPLES[agentId]?.label||"Selected agent")+" requires a non-empty target.");
-if(agentId==="nito-configuration-audit-001"&&(!parameters.settings||typeof parameters.settings!=="object"||Array.isArray(parameters.settings)))throw new Error("Configuration Audit requires a settings object.");
+if(agentId==="nito-configuration-audit-001"&&(!parameters.settings||typeof parameters.settings!=="object"||Array.isArray(parameters.settings)||Object.keys(parameters.settings).length===0))throw new Error("Configuration Audit requires a settings object with at least one setting.");
 if(agentId==="nito-report-generation-001"&&!Array.isArray(parameters.findings))throw new Error("Report Generation requires a findings array (use [] when there are no findings).");
 };
 function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSearch:(s:string)=>void}){
