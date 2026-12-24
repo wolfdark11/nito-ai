@@ -20,7 +20,7 @@ def test_inventory_report_labels_sources_and_unverified_observations():
                 "observed_at": "2026-12-01T10:00:00",
             }
         ],
-        "technologies": ["Example Server"],
+        "technologies": ["Example Server", "<script>|*unsafe*"],
         "cloud_provider_hints": ["AWS"],
         "certificate_transparency": {
             "enabled": True,
@@ -41,6 +41,9 @@ def test_inventory_report_labels_sources_and_unverified_observations():
     assert "historical certificate-log evidence" in report
     assert "not live-confirmed" in report
     assert "AWS" in report
+    assert "<script>" not in report
+    assert "\\|" in report
+    assert "\\*unsafe\\*" in report
     assert "2026-12-01T10:00:00" in report
 
 
