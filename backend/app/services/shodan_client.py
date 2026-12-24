@@ -31,6 +31,7 @@ def _cloud_provider_hint(match: dict) -> str | None:
         for key in ("org", "isp", "asn", "cloud")
     ).casefold()
     hints = (
+        ("aws", "AWS"),
         ("amazon", "AWS"),
         ("amazon web services", "AWS"),
         ("microsoft", "Azure"),
