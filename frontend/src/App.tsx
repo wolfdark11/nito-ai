@@ -49,7 +49,7 @@ function Agents({keyValue,search,setSearch}:{keyValue:string;search:string;setSe
 }
 function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSearch:(s:string)=>void}){
  const client=useQueryClient();
- const[status,setStatus]=useState("all"),[titleValue,setTitleValue]=useState(""),[description,setDescription]=useState(""),[agentId,setAgentId]=useState(""),[inputJson,setInputJson]=useState("{}"),[authorized,setAuthorized]=useState(false),[formError,setFormError]=useState("");
+ const[status,setStatus]=useState("all"),[titleValue,setTitleValue]=useState(""),[description,setDescription]=useState(""),[agentId,setAgentId]=useState(""),[inputJson,setInputJson]=useState(""),[authorized,setAuthorized]=useState(false),[formError,setFormError]=useState("");
  const q=useData<AnyRow[]>("tasks","/dashboard/tasks?limit=100",keyValue);
  const agents=useData<AnyRow>("task-create-agents","/api/agents/?limit=100",keyValue);
  const refresh=()=>{client.invalidateQueries({queryKey:["tasks"]});client.invalidateQueries({queryKey:["summary"]});client.invalidateQueries({queryKey:["activity"]})};
