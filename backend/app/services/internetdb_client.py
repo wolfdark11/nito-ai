@@ -27,6 +27,16 @@ def _in_scope(hostname: str, target: str) -> bool:
     return normalized == target or normalized.endswith("." + target)
 
 
+def _string_list(value, limit: int, max_length: int) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [
+        item[:max_length]
+        for item in value[:limit]
+        if isinstance(item, str) and item.strip()
+    ]
+
+
 def _lookup_sync(ip: str) -> dict | None:
     request = Request(
         INTERNETDB_URL + ip,
@@ -39,19 +49,20 @@ def _lookup_sync(ip: str) -> dict | None:
         if exc.code == 404:
             return None
         raise
-    if not isinstance(payload, dict):
-        return None
-    return payload
+    return payload if isinstance(payload, dict) else None
 
 
-async def search_internetdb_for_domain(target_value: str, addresses: list[str] | None = None) -> dict:
+async def search_internetdb_for_domain(
+    target_value: str, addresses: list[str] | None = None
+) -> dict:
     """Enrich DNS-resolved IPs from InternetDB after exact server-scope validation."""
     target = normalize_domain(target_value)
     if target not in configured_scope_domains():
         raise ValueError("Target is outside the server-configured security scope")
 
     valid_ips = []
-    for value in addresses or []:
+    supplied_addresses = addresses if isinstance(addresses, list) else []
+    for value in supplied_addresses:
         try:
             ip = str(ipaddress.ip_address(value))
         except (ValueError, TypeError):
@@ -81,7 +92,9 @@ async def search_internetdb_for_domain(target_value: str, addresses: list[str] |
         async with semaphore:
             return await asyncio.to_thread(_lookup_sync, ip)
 
-    results = await asyncio.gather(*(lookup(ip) for ip in valid_ips), return_exceptions=True)
+    results = await asyncio.gather(
+        *(lookup(ip) for ip in valid_ips), return_exceptions=True
+    )
     observations = []
     services = []
     subdomains = set()
@@ -96,33 +109,36 @@ async def search_internetdb_for_domain(target_value: str, addresses: list[str] |
             continue
 
         hostnames = sorted({
-            value for value in (result.get("hostnames") or [])
-            if isinstance(value, str) and _in_scope(value, target)
+            value
+            for value in _string_list(result.get("hostnames"), 100, 253)
+            if _in_scope(value, target)
         })
         subdomains.update(name for name in hostnames if name != target)
 
+        raw_ports = result.get("ports")
         ports = []
-        for port in result.get("ports", [])[:64]:
-            if isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535:
-                ports.append(port)
-                services.append({
-                    "ip": ip,
-                    "port": port,
-                    "transport": None,
-                    "product": None,
-                    "version": None,
-                    "organization": None,
-                    "isp": None,
-                    "hostnames": hostnames,
-                    "domains": hostnames,
-                    "observed_at": None,
-                    "source": "shodan_internetdb",
-                    "attribution": "ip_level_observation_shared_hosting_possible",
-                })
+        if isinstance(raw_ports, list):
+            for port in raw_ports[:64]:
+                if isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535:
+                    ports.append(port)
+                    services.append({
+                        "ip": ip,
+                        "port": port,
+                        "transport": None,
+                        "product": None,
+                        "version": None,
+                        "organization": None,
+                        "isp": None,
+                        "hostnames": hostnames,
+                        "domains": hostnames,
+                        "observed_at": None,
+                        "source": "shodan_internetdb",
+                        "attribution": "ip_level_observation_shared_hosting_possible",
+                    })
 
-        cpes = [value[:200] for value in result.get("cpes", [])[:100] if isinstance(value, str)]
-        tags = [value[:100] for value in result.get("tags", [])[:50] if isinstance(value, str)]
-        vulns = [value[:40] for value in result.get("vulns", [])[:100] if isinstance(value, str)]
+        cpes = _string_list(result.get("cpes"), 100, 200)
+        tags = _string_list(result.get("tags"), 50, 100)
+        vulns = _string_list(result.get("vulns"), 100, 40)
         technologies.update(cpes)
         observations.append({
             "ip": ip,
@@ -147,11 +163,14 @@ async def search_internetdb_for_domain(target_value: str, addresses: list[str] |
         "queried_ip_count": len(valid_ips),
         "successful_ip_count": len(observations),
         "lookup_errors": errors,
-        "truncated": len(addresses or []) > INTERNETDB_MAX_IPS,
+        "truncated": len(supplied_addresses) > INTERNETDB_MAX_IPS,
         "collection_limits": {
             "max_ips": INTERNETDB_MAX_IPS,
             "max_concurrency": INTERNETDB_MAX_CONCURRENCY,
             "active_scanning_performed": False,
         },
-        "attribution_note": "Ports, CPEs and vulnerability entries describe the IP, not necessarily the named domain.",
+        "attribution_note": (
+            "Ports, CPEs and vulnerability entries describe the IP, "
+            "not necessarily the named domain."
+        ),
     }
