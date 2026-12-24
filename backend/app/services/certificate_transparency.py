@@ -31,7 +31,10 @@ def _lookup_sync(target: str) -> dict:
     url = CT_URL + "?" + urlencode({"q": query, "output": "json"})
     request = Request(url, headers={"Accept": "application/json", "User-Agent": "NITO-AI-passive-inventory"})
     with urlopen(request, timeout=CT_TIMEOUT_SECONDS) as response:
-        payload = json.loads(response.read(CT_MAX_RESPONSE_BYTES + 1))
+        raw_payload = response.read(CT_MAX_RESPONSE_BYTES + 1)
+    if len(raw_payload) > CT_MAX_RESPONSE_BYTES:
+        raise ValueError("Certificate transparency response exceeded the size limit")
+    payload = json.loads(raw_payload)
     if not isinstance(payload, list):
         raise ValueError("Certificate transparency provider returned an invalid response")
     if len(payload) > CT_MAX_RECORDS:
