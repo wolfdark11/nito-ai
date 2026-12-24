@@ -15,6 +15,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 MAX_EXPORT_BYTES = 64 * 1024
+MAX_RESPONSE_BYTES = 128 * 1024
 ENDPOINT_PATH = "/integrations/kali/evidence"
 
 
@@ -32,7 +33,7 @@ def validate_endpoint(url: str, *, allow_insecure_private_network: bool = False)
         or parsed.password is not None
         or parsed.query
         or parsed.fragment
-        or parsed.path.rstrip("/") != ENDPOINT_PATH
+        or parsed.path != ENDPOINT_PATH
     ):
         raise ValueError("Endpoint must be an HTTPS URL ending in /integrations/kali/evidence")
 
@@ -85,7 +86,10 @@ def submit(endpoint: str, export: bytes, approval_key: str) -> dict:
     )
     opener = build_opener(NoRedirectHandler())
     with opener.open(request, timeout=10) as response:
-        result = json.loads(response.read(64 * 1024 + 1))
+        response_body = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(response_body) > MAX_RESPONSE_BYTES:
+        raise ValueError("NITO response exceeded the configured size limit")
+    result = json.loads(response_body)
     if not isinstance(result, dict) or not result.get("id"):
         raise ValueError("NITO returned an unexpected task response")
     return result
