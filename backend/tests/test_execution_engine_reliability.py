@@ -166,3 +166,54 @@ async def test_start_requeues_persisted_queued_task_after_restart():
         assert recovered_agent.status == "idle"
     finally:
         await engine.stop()
+
+
+@pytest.mark.anyio
+async def test_engine_can_restart_after_worker_is_cancelled():
+    cancelled_agent_id = f"nito-restart-cancelled-agent-{uuid4()}"
+    queued_agent_id = f"nito-restart-queued-agent-{uuid4()}"
+    engine = ExecutionEngine(max_workers=1)
+    executor_started = asyncio.Event()
+    never_release = asyncio.Event()
+
+    async def waiting_executor(agent, task):
+        executor_started.set()
+        await never_release.wait()
+        return {"success": True}
+
+    async def successful_executor(agent, task):
+        return {"success": True, "summary": "Task completed after engine restart"}
+
+    try:
+        registry.register(Agent(id=cancelled_agent_id, name="NITO Restart Cancellation Agent"))
+        engine.register_executor(cancelled_agent_id, waiting_executor)
+        cancelled = task_manager.create_task(
+            TaskCreate(title="Cancel worker before engine restart", agent_id=cancelled_agent_id)
+        )
+        task_manager.update_status(cancelled.id, "queued")
+
+        await engine.start()
+        await asyncio.wait_for(executor_started.wait(), timeout=5)
+        worker = engine.workers[0]
+        worker.cancel()
+        result = await asyncio.gather(worker, return_exceptions=True)
+        assert isinstance(result[0], asyncio.CancelledError)
+        assert task_manager.get_task(cancelled.id).status == "cancelled"
+
+        registry.register(Agent(id=queued_agent_id, name="NITO Restart Queued Agent"))
+        engine.register_executor(queued_agent_id, successful_executor)
+        queued = task_manager.create_task(
+            TaskCreate(title="Persisted task after cancelled worker", agent_id=queued_agent_id)
+        )
+        task_manager.update_status(queued.id, "queued")
+
+        await engine.stop()
+        await engine.start()
+        await asyncio.wait_for(engine.queue.join(), timeout=5)
+
+        recovered = task_manager.get_task(queued.id)
+        assert recovered.status == "completed"
+        assert recovered.result["summary"] == "Task completed after engine restart"
+    finally:
+        never_release.set()
+        await engine.stop()
