@@ -73,3 +73,58 @@ def test_wrapped_parameters_are_validated():
 
 def test_unassigned_task_input_is_not_agent_validated():
     validate_agent_task_input(None, {})
+
+
+def test_create_task_rejects_invalid_agent_input_before_persistence(monkeypatch):
+    from fastapi import HTTPException
+
+    from app.api import tasks as tasks_api
+    from app.models.task import TaskCreate
+
+    class NeverPersistTaskManager:
+        def create_task(self, data):
+            raise AssertionError("Invalid task must not be persisted")
+
+    monkeypatch.setattr(tasks_api, "task_manager", NeverPersistTaskManager())
+    payload = TaskCreate(
+        title="Missing target task",
+        agent_id="nito-web-security-headers-001",
+        input={},
+    )
+    with pytest.raises(HTTPException) as error:
+        tasks_api.create_task(payload)
+
+    assert error.value.status_code == 400
+    assert "requires a non-empty target" in error.value.detail
+
+
+def test_retry_rejects_legacy_invalid_agent_input_before_persistence(monkeypatch):
+    from fastapi import HTTPException
+
+    from app.api import tasks as tasks_api
+    from app.models.task import Task
+
+    source = Task(
+        id="legacy-invalid-task",
+        title="Legacy invalid task",
+        agent_id="nito-report-generation-001",
+        status="failed",
+        input={},
+    )
+
+    class NeverPersistTaskManager:
+        def get_task(self, task_id):
+            return source if task_id == source.id else None
+
+        def is_orchestration_managed(self, task_id):
+            return False
+
+        def create_task(self, data):
+            raise AssertionError("Invalid retry must not be persisted")
+
+    monkeypatch.setattr(tasks_api, "task_manager", NeverPersistTaskManager())
+    with pytest.raises(HTTPException) as error:
+        tasks_api.retry_task(source.id)
+
+    assert error.value.status_code == 400
+    assert "requires a non-empty target" in error.value.detail
