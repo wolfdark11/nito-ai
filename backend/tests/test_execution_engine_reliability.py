@@ -333,6 +333,7 @@ async def test_repeated_startup_cancellation_finishes_worker_cleanup_before_rest
     executor_started = asyncio.Event()
     release_executor = asyncio.Event()
     second_enqueue_started = asyncio.Event()
+    enqueue_count = 0
     startup_task = None
     restart_task = None
     original_enqueue = engine._enqueue_task
@@ -343,10 +344,14 @@ async def test_repeated_startup_cancellation_finishes_worker_cleanup_before_rest
         return {"success": True, "summary": "Active startup task completed"}
 
     async def successful_executor(agent, task):
+        executor_started.set()
+        await release_executor.wait()
         return {"success": True, "summary": "Queued startup task recovered"}
 
     async def gated_enqueue(task_id):
-        if task_id == queued.id:
+        nonlocal enqueue_count
+        enqueue_count += 1
+        if enqueue_count == 2:
             second_enqueue_started.set()
             await asyncio.Event().wait()
         await original_enqueue(task_id)
