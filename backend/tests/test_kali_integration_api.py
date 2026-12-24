@@ -20,7 +20,7 @@ class CapturingTaskManager:
 def _evidence():
     return kali_api.KaliEvidenceInput.model_validate(
         {
-            "target": "local-kali-host",
+            "target": "kali.example.test",
             "source": "kali_offline_export",
             "source_tool": "local-audit-export",
             "collected_at": "2026-12-24T10:00:00Z",
