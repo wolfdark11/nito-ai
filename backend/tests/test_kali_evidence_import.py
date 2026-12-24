@@ -21,7 +21,7 @@ def _task(parameters):
 async def test_kali_import_validates_offline_findings_and_redacts_secrets():
     task = _task(
         {
-            "target": "local-kali-host",
+            "target": "kali.example.test",
             "source": "kali_offline_export",
             "source_tool": "local-audit-export",
             "collected_at": "2026-12-24T10:00:00Z",
@@ -59,7 +59,7 @@ async def test_kali_import_validates_offline_findings_and_redacts_secrets():
 @pytest.mark.anyio
 async def test_kali_import_rejects_unknown_fields_and_non_offline_sources():
     base = {
-        "target": "local-kali-host",
+        "target": "kali.example.test",
         "source": "kali_offline_export",
         "source_tool": "local-audit-export",
         "collected_at": "2026-12-24T10:00:00Z",
@@ -79,7 +79,7 @@ async def test_kali_import_rejects_unknown_fields_and_non_offline_sources():
 @pytest.mark.anyio
 async def test_kali_import_bounds_findings_and_field_sizes():
     base = {
-        "target": "local-kali-host",
+        "target": "kali.example.test",
         "source": "kali_offline_export",
         "source_tool": "local-audit-export",
         "collected_at": "2026-12-24T10:00:00Z",
