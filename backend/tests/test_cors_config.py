@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from fastapi import FastAPI
@@ -81,3 +83,52 @@ def test_dashboard_cors_middleware_is_not_installed_without_origins(monkeypatch)
     configure_dashboard_cors(app)
 
     assert all(item.cls is not CORSMiddleware for item in app.user_middleware)
+
+
+
+def _run_asgi_preflight(app, requested_method):
+    messages = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "OPTIONS",
+        "scheme": "https",
+        "path": "/health",
+        "raw_path": b"/health",
+        "query_string": b"",
+        "headers": [
+            (b"origin", b"https://dashboard.example.com"),
+            (b"access-control-request-method", requested_method.encode()),
+            (b"access-control-request-headers", b"x-nito-approval-key,content-type"),
+        ],
+    }
+
+    asyncio.run(app(scope, receive, send))
+    return next(message for message in messages if message["type"] == "http.response.start")
+
+
+def test_cors_preflight_allows_only_configured_operator_mutation_methods(monkeypatch):
+    monkeypatch.setenv("NITO_CORS_ORIGINS", "https://dashboard.example.com")
+    app = FastAPI()
+    configure_dashboard_cors(app)
+    asgi_app = app.build_middleware_stack()
+
+    allowed = _run_asgi_preflight(asgi_app, "PATCH")
+    allowed_headers = dict(allowed["headers"])
+
+    assert allowed["status"] == 200
+    assert allowed_headers[b"access-control-allow-origin"] == b"https://dashboard.example.com"
+    assert b"PATCH" in allowed_headers[b"access-control-allow-methods"]
+    assert b"POST" in allowed_headers[b"access-control-allow-methods"]
+    assert b"access-control-allow-credentials" not in allowed_headers
+
+    rejected = _run_asgi_preflight(asgi_app, "PUT")
+    assert rejected["status"] == 400
