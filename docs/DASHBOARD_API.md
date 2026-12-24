@@ -79,7 +79,7 @@ available. The endpoint supports `limit` from 1 to 100 and `offset` from 0 to
 10,000. It does not return task inputs, execution results, or error messages.
 
 
-## Read-only web console
+## Operator web console
 
 The React operator dashboard consumes authenticated endpoints for operational data and controlled task lifecycle actions, plus the public `/health`, `/ready`, and `/openapi.json` endpoints for liveness, dependency readiness, and version metadata. The header reports the API as ready only when `/health` and `/openapi.json` succeed and `/ready` returns success; a reachable but unready backend is distinguished from an unreachable API:
 
