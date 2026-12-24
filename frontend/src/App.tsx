@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from"react";
-import type { ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 import{useMutation,useQuery,useQueryClient}from"@tanstack/react-query";
 import{Activity,Bot,Boxes,BrainCircuit,CheckCircle2,Cpu,KeyRound,LayoutDashboard,ListTodo,LockKeyhole,LogOut,RefreshCw,ShieldCheck,Workflow}from"lucide-react";
 
@@ -57,7 +57,7 @@ function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSea
  const act=useMutation({mutationFn:({id,action}:{id:string;action:"queue"|"cancel"})=>request<AnyRow>("/tasks/"+encodeURIComponent(id)+"/"+action,keyValue,"POST"),onSuccess:refresh});
  const items=q.data||[];
  const rows=items.filter((x:AnyRow)=>(status==="all"||x.status===status)&&(x.title+" "+x.id+" "+(x.agent_id||"")).toLowerCase().includes(search.toLowerCase()));
- const createTask=(e:React.FormEvent)=>{e.preventDefault();setFormError("");if(!authorized){setFormError("Confirm that the target is within the server-configured authorized scope.");return}create.mutate()};
+ const createTask=(e:FormEvent)=>{e.preventDefault();setFormError("");if(!authorized){setFormError("Confirm that the target is within the server-configured authorized scope.");return}create.mutate()};
  return <><Heading eyebrow="WORK QUEUE" name="Tasks" desc="Create pending work, then explicitly queue or cancel tasks. Agent-side scope checks remain authoritative."/>
  <Panel name="Create task" sub="New tasks are created as pending. Queueing starts execution and requires a separate confirmation.">
  <form onSubmit={createTask} className="task-form">
