@@ -45,6 +45,7 @@ def test_kali_intake_creates_pending_task_without_queueing(monkeypatch):
     assert task.agent_id == kali_api.AGENT_ID
     assert len(manager.created) == 1
     assert manager.created[0].input["parameters"]["source"] == "kali_offline_export"
+    assert manager.created[0].input["submitted_by"] == "operator-1"
 
 
 def test_kali_intake_sanitizes_task_validation_errors(monkeypatch):
