@@ -12,6 +12,7 @@ from app.core.scope import configured_scope_domains, normalize_domain
 
 
 SHODAN_API_KEY_ENV = "NITO_SHODAN_API_KEY"
+SHODAN_INTERNETDB_ENABLED_ENV = "NITO_SHODAN_INTERNETDB_ENABLED"
 SHODAN_TIMEOUT_SECONDS = 15
 SHODAN_MAX_RESULTS = 100
 SHODAN_API_URL = "https://api.shodan.io/shodan/host/search"
@@ -32,7 +33,6 @@ def _cloud_provider_hint(match: dict) -> str | None:
     ).casefold()
     hints = (
         ("amazon", "AWS"),
-        ("amazon web services", "AWS"),
         ("microsoft", "Azure"),
         ("azure", "Azure"),
         ("google", "Google Cloud"),
@@ -130,18 +130,35 @@ def _search_sync(target: str, api_key: str) -> dict:
     }
 
 
-async def search_shodan_for_domain(target_value: str) -> dict:
-    """Search indexed Shodan data for one exact server-allowlisted domain."""
+async def search_shodan_for_domain(
+    target_value: str, addresses: list[str] | None = None
+) -> dict:
+    """Use paid Shodan search when configured, otherwise optional InternetDB."""
     target = normalize_domain(target_value)
     if target not in configured_scope_domains():
         raise ValueError("Target is outside the server-configured security scope")
 
     api_key = os.environ.get(SHODAN_API_KEY_ENV, "").strip()
     if not api_key:
+        if os.environ.get(SHODAN_INTERNETDB_ENABLED_ENV, "").strip().casefold() == "true":
+            try:
+                from app.services.internetdb_client import search_internetdb_for_domain
+
+                return await asyncio.wait_for(
+                    search_internetdb_for_domain(target, addresses),
+                    timeout=SHODAN_TIMEOUT_SECONDS + 5,
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    f"InternetDB enrichment failed ({type(exc).__name__})"
+                ) from exc
         return {
             "configured": False,
             "source": "shodan",
-            "message": f"{SHODAN_API_KEY_ENV} is not configured",
+            "message": (
+                f"{SHODAN_API_KEY_ENV} is not configured and "
+                f"{SHODAN_INTERNETDB_ENABLED_ENV} is not enabled"
+            ),
             "subdomains": [],
             "services": [],
             "technologies": [],
