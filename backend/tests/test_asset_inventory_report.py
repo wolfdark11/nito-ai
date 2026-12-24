@@ -36,7 +36,7 @@ def test_inventory_report_labels_sources_and_unverified_observations():
 
     report = build_inventory_report(output, "2026-12-24T10:00:00+00:00")
 
-    assert "Collection time: 2026-12-24T10:00:00+00:00" in report
+    assert "**Collection time:** 2026-12-24T10:00:00+00:00" in report
     assert "Certificate Transparency" in report
     assert "historical certificate-log evidence" in report
     assert "not live-confirmed" in report
