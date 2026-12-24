@@ -59,6 +59,45 @@ async def test_session_creation_returns_prepared_non_executing_session(monkeypat
     assert captured["plan_id"] == "plan-1"
 
 
+def test_list_plan_sessions_returns_persisted_sessions(monkeypatch):
+    from app.api import orchestrator as orchestrator_api
+
+    expected = [object()]
+    captured = {}
+
+    class FakeSessionStore:
+        def list_for_plan(self, plan_id, *, limit, offset):
+            captured.update(plan_id=plan_id, limit=limit, offset=offset)
+            return expected
+
+    monkeypatch.setattr(orchestrator_api, "plan_session_store", FakeSessionStore())
+
+    result = orchestrator_api.list_plan_sessions(
+        "plan-1",
+        limit=10,
+        offset=20,
+        principal="operator",
+    )
+
+    assert result == expected
+    assert captured == {"plan_id": "plan-1", "limit": 10, "offset": 20}
+
+
+def test_list_plan_sessions_returns_404_for_unknown_plan(monkeypatch):
+    from app.api import orchestrator as orchestrator_api
+
+    class FakeSessionStore:
+        def list_for_plan(self, *_args, **_kwargs):
+            return None
+
+    monkeypatch.setattr(orchestrator_api, "plan_session_store", FakeSessionStore())
+
+    with pytest.raises(HTTPException) as exc:
+        orchestrator_api.list_plan_sessions("missing", principal="operator")
+
+    assert exc.value.status_code == 404
+
+
 @pytest.mark.anyio
 async def test_get_session_returns_404_when_missing(monkeypatch):
     monkeypatch.setattr(plan_session_store, "get", lambda _session_id: None)
