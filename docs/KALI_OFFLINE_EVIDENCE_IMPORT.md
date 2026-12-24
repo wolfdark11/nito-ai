@@ -11,11 +11,11 @@ The importer deliberately does **not**:
 - read arbitrary uploaded files or filesystem paths;
 - treat imported evidence as proof of ownership, authorization, or current exposure.
 
-The operator runs any separately approved local audit process outside NITO, reviews its output, and submits a sanitized JSON evidence bundle through the normal authenticated task workflow. Only the supplied structured fields are processed.
+The operator runs any separately approved local audit process outside NITO, reviews its output, and submits a sanitized JSON evidence bundle to the authenticated `POST /integrations/kali/evidence` endpoint using the configured operator key. Only the supplied structured fields are processed. The endpoint creates a **pending** task; it does not queue or execute it. An operator must inspect the task and separately queue it through the normal dashboard/API workflow.
 
 ## Task input
 
-Assign a task to agent `nito-kali-evidence-import-001` with this input:
+To submit an offline export, send this JSON body to `POST /integrations/kali/evidence`:
 
 ```json
 {
@@ -49,6 +49,6 @@ Assign a task to agent `nito-kali-evidence-import-001` with this input:
 
 ## Output and reporting
 
-The result contains normalized findings, severity counts, source metadata, and explicit metadata confirming that no network activity, shell commands, or uploaded-file access occurred. The result can be passed as a trusted orchestration dependency to Report Generation.
+The endpoint returns the created pending task. After an operator separately queues and reviews its result, the execution output contains normalized findings, severity counts, source metadata, and explicit metadata confirming that no network activity, shell commands, or uploaded-file access occurred. The result can be passed as a trusted orchestration dependency to Report Generation.
 
 Treat imported text as untrusted evidence. Review provenance and timestamps before making operational decisions. The import itself does not authorize follow-on tasks.
