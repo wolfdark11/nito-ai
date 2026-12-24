@@ -57,3 +57,50 @@ async def test_orchestrator_api_maps_invalid_dispatch_to_400(monkeypatch):
 
     assert error.value.status_code == 400
     assert error.value.detail == "Invalid dispatch data"
+
+
+
+def test_list_plan_sessions_endpoint_returns_persisted_sessions(monkeypatch):
+    sessions = [{"session_id": "session-1", "plan_id": "plan-1"}]
+
+    class FakeSessionStore:
+        def list(self, *, limit=50, offset=0):
+            assert limit == 10
+            assert offset == 0
+            return sessions
+
+    monkeypatch.setattr(
+        orchestrator_api,
+        "plan_session_store",
+        FakeSessionStore(),
+    )
+
+    result = orchestrator_api.list_plan_sessions(
+        limit=10,
+        offset=0,
+        principal="operator",
+    )
+
+    assert result == sessions
+
+
+def test_list_plan_sessions_endpoint_maps_invalid_bounds_to_422(monkeypatch):
+    class FakeSessionStore:
+        def list(self, *, limit=50, offset=0):
+            raise ValueError("Session list limit must be between 1 and 100")
+
+    monkeypatch.setattr(
+        orchestrator_api,
+        "plan_session_store",
+        FakeSessionStore(),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        orchestrator_api.list_plan_sessions(
+            limit=0,
+            offset=0,
+            principal="operator",
+        )
+
+    assert error.value.status_code == 422
+    assert error.value.detail == "Session list limit must be between 1 and 100"
