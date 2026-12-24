@@ -1,6 +1,6 @@
 # Operator Dashboard API
 
-The dashboard exposes an authenticated read-only summary endpoint:
+The dashboard exposes authenticated, payload-minimized operational APIs. The summary endpoint is:
 
 - `GET /dashboard/summary`
 
@@ -28,27 +28,23 @@ The `limit` parameter accepts 1 to 100 records (default 20), and `offset`
 accepts 0 to 10,000 records (default 0). The endpoint includes run/session
 IDs, lifecycle state, timestamps, step positions,
 dependencies, task IDs, and step states. It deliberately omits persisted step
-error details. The read-only console should use this endpoint rather than
-fetching individual `/orchestrator/runs/{run_id}` resources.
+error details. The operator console uses this endpoint to display and resume approved runs without fetching full orchestration resources.
 
 ## Dashboard plan records
 
 Authenticated `GET /dashboard/plans` returns a bounded page of plan metadata
 and dependency structure. The `limit` parameter accepts 1 to 100 records
 (default 50), and `offset` accepts 0 to 10,000 records (default 0). It includes
-plan ID, goal, declared authorized
-scope, approval state, creation timestamp, and step IDs/titles/actions/
-dependencies. It deliberately omits every step's input payload. The read-only
-console should use this endpoint instead of the full
-`GET /orchestrator/plans` resource when rendering plan summaries.
+plan ID, goal, declared authorized scope, approval state, creation timestamp, latest prepared session ID, and step IDs/titles/actions/dependencies. It deliberately omits every step's input payload. The operator console uses this endpoint instead of the full `GET /orchestrator/plans` resource when rendering plan summaries.
 
 ## Dashboard task records
 
 Authenticated `GET /dashboard/tasks` returns a bounded page of task metadata
-for the read-only console. It supports `limit` from 1 to 100, `offset`
+for the operator console. It supports `limit` from 1 to 100, `offset`
 from 0 to 10,000, and an optional lifecycle `status` filter. The response
-contains only task ID, title, assigned agent ID, status, and lifecycle
-timestamps. It deliberately excludes task inputs, results, and error details;
+contains task ID, title, assigned agent ID, status, lifecycle timestamps, and
+an `orchestration_managed` flag. It deliberately excludes task inputs, results,
+and error details;
 the console should use this endpoint instead of the full `GET /tasks/`
 resource when rendering task lists.
 
@@ -87,7 +83,15 @@ The React operator dashboard consumes authenticated endpoints for operational da
 - `GET /api/agents/` for agent metadata.
 - `GET /ai/providers` and `/ai/usage`; plan and run lists use their payload-minimized dashboard endpoints.
 
-The browser console supports creating pending tasks with a registered, non-disabled agent and an explicit authorization/scope confirmation. The task list identifies orchestration-managed tasks so the generic retry control is not offered for those records; they must be retried through a new approved plan run. Queueing a pending task starts execution and therefore requires a separate browser confirmation; cancellation is available only before execution begins. Failed or cancelled non-orchestration tasks can be retried as a new pending task. Operators can enable or disable idle agents; running status remains execution-engine-managed, and disabling an agent does not interrupt work already running. Queued tasks assigned to an agent that is disabled before dequeue fail closed rather than executing. The selected agent remains responsible for enforcing its server-configured target scope, and task-supplied scope overrides are rejected by the scoped security agents. The console does not yet expose plan approval, materialization, run advancement, agent creation, or AI provider configuration writes. The Reports page reads completed Report Generation tasks through the authenticated `/dashboard/reports` endpoint. Report responses are bounded, limited to the report-generation agent, and redact common credential patterns; raw task inputs, raw results, metadata, and errors are never returned. The report body is rendered as escaped text, not HTML. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
+State-changing operator actions use these authenticated endpoints:
+
+- `POST /tasks/`, `POST /tasks/{task_id}/queue`, `POST /tasks/{task_id}/cancel`, and `POST /tasks/{task_id}/retry`.
+- `PATCH /api/agents/{agent_id}/status` for idle/disabled transitions only.
+- `POST /orchestrator/plans/validate` and `POST /orchestrator/plans`.
+- `POST /orchestrator/plans/{plan_id}/approve` and `POST /orchestrator/plans/{plan_id}/sessions`.
+- `POST /orchestrator/sessions/{session_id}/runs`, `POST /orchestrator/runs/{run_id}/materialize`, and `POST /orchestrator/runs/{run_id}/advance`.
+
+The browser console supports creating pending tasks with a registered, non-disabled agent and an explicit authorization/scope confirmation. Queueing a pending task starts execution and therefore requires a separate browser confirmation; cancellation is available only before execution begins. Failed or cancelled non-orchestration tasks can be retried as a new pending task. Orchestration-managed tasks must be retried through a new approved plan run. Operators can enable or disable idle agents; running status remains execution-engine-managed, and disabling an agent does not interrupt work already running. Queued tasks assigned to an agent that is disabled before dequeue fail closed rather than executing.\n\nThe Plans page supports plan validation, persistence, human approval with an audit note, session preparation, run creation, pending-task materialization, and one-step-at-a-time run advancement. Each state-changing orchestration action requires a separate confirmation. Materialization creates pending tasks only; it does not queue them. Each advance can dispatch at most one dependency-ready task. The Execution Runs page also exposes materialization and stepwise advancement for existing runs. The latest session reference and bounded run history let operators resume after a page reload.\n\nThe selected agent remains responsible for enforcing its server-configured target scope, and task-supplied scope overrides are rejected by the scoped security agents. The plan's declared scope is still an operator assertion, not proof of asset ownership; operators must configure `NITO_SECURITY_ALLOWED_DOMAINS` only with domains they own or are explicitly authorized to assess.\n\nThe Reports page reads completed Report Generation tasks through the authenticated `/dashboard/reports` endpoint. Report responses are bounded, limited to the report-generation agent, and redact common credential patterns; raw task inputs, raw results, metadata, and errors are never returned. Redaction is best-effort, and the report body is rendered as escaped text, not HTML.\n\nThe dashboard does not support arbitrary executable agent registration, run cancellation, or AI provider configuration writes. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and bounded operational queries.
 
 
 ## Cross-origin dashboard deployments
