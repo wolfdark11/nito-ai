@@ -67,6 +67,31 @@ class PlanSessionStore:
             raise RuntimeError("Prepared session could not be reloaded")
         return session
 
+    def list(self, *, limit: int = 50, offset: int = 0) -> list[PreparedPlanSession]:
+        """Return a bounded page of persisted sessions, newest first."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Session list limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Session list offset must be between 0 and 10000")
+
+        with database.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT session_id
+                FROM orchestration_sessions
+                ORDER BY created_at DESC, session_id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+
+        sessions = []
+        for row in rows:
+            session = self.get(row["session_id"])
+            if session is not None:
+                sessions.append(session)
+        return sessions
+
     def get(self, session_id: str) -> PreparedPlanSession | None:
         with database.connect() as conn:
             session_row = conn.execute(
