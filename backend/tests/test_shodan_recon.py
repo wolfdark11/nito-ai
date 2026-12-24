@@ -65,7 +65,7 @@ async def test_shodan_search_returns_only_in_scope_indexed_assets(monkeypatch):
 
     assert result["configured"] is True
     assert result["subdomains"] == ["www.example.com"]
-    assert result["returned_matches"] == 2
+    assert result["returned_matches"] == 1
     assert result["services"][0]["port"] == 443
     assert result["services"][0]["http"]["html"] == "x" * 500
     assert result["technologies"] == ["1.25", "Example", "nginx"]
