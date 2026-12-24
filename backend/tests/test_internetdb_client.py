@@ -97,3 +97,26 @@ async def test_shodan_client_keeps_internetdb_disabled_by_default(monkeypatch):
 
     assert result["configured"] is False
     assert "not enabled" in result["message"]
+
+
+
+@pytest.mark.anyio
+async def test_internetdb_discards_response_for_a_different_ip(monkeypatch):
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+
+    monkeypatch.setattr(
+        internetdb_client,
+        "_lookup_sync",
+        lambda requested_ip: {
+            "ip": "203.0.113.99",
+            "ports": [443],
+            "hostnames": ["api.example.com"],
+        },
+    )
+    result = await internetdb_client.search_internetdb_for_domain(
+        "example.com", ["203.0.113.10"]
+    )
+
+    assert result["services"] == []
+    assert result["ip_observations"] == []
+    assert result["lookup_errors"] == 1
