@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import ValidationError
 
 from app.agents.kali_evidence_import import AGENT_ID, KaliEvidenceInput
@@ -16,7 +16,7 @@ router = APIRouter(prefix="/integrations/kali", tags=["Kali Integration"])
 
 @router.post("/evidence", response_model=Task, status_code=201)
 def import_kali_evidence(
-    payload: Any,
+    payload: Any = Body(...),
     principal: str = Depends(require_approval_principal),
 ):
     """Create a pending import task from an authenticated offline evidence export."""
