@@ -13,7 +13,7 @@ AGENT_NAME = "NITO Kali Offline Evidence Import"
 AGENT_CAPABILITIES = ["offline_security_evidence_import", "static_audit_evidence_review"]
 MAX_FINDINGS = 100
 SECRET_PATTERNS = (
-    re.compile(r"(?i)(\b(?:api[_-]?key|access[_-]?token|password|passwd|secret)\b\s*[:=]\s*)([^\s,;]+)"),
+    re.compile(r'''(?i)(["']?(?:api[_-]?key|access[_-]?token|password|passwd|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)'''),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*"),
 )
 
