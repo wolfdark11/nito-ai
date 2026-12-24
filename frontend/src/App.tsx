@@ -126,6 +126,25 @@ function Plans({keyValue}:{keyValue:string}){
  const materialize=()=>perform("Materializing tasks…",async()=>{if(!run?.run_id)throw new Error("Create a run first.");const result=await request<AnyRow[]>("/orchestrator/runs/"+encodeURIComponent(run.run_id)+"/materialize",keyValue,"POST");setTasks(result);const refreshed=await request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run.run_id),keyValue);setRun(refreshed);setNotice(result.length+" pending task records created. No agent has been dispatched yet.");});
  const advance=()=>perform("Advancing one step…",async()=>{if(!run?.run_id)throw new Error("Create a run first.");const result=await request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run.run_id)+"/advance",keyValue,"POST");setRun(result.run);setNotice("Coordinator action: "+result.action+(result.active_step_id?" · "+result.active_step_id:"")+". Press Advance again only after reviewing the current run state.");});
  const refreshRun=()=>perform("Refreshing run…",async()=>{if(!run?.run_id)throw new Error("Create a run first.");const result=await request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run.run_id),keyValue);setRun(result);});
+ const resumePlan=(id:string)=>perform("Restoring saved workflow…",async()=>{
+  const saved=await request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(id),keyValue);
+  setStored(saved);setProposal(saved.plan);setProposalJson(JSON.stringify(saved.plan,null,2));
+  setAuthorization(Boolean(saved.plan?.authorization_confirmed));setSession(null);setRun(null);setTasks([]);
+  if(saved.status==="approved"){
+   const sessions=await request<AnyRow[]>("/orchestrator/plans/"+encodeURIComponent(id)+"/sessions?limit=20",keyValue);
+   const latestSession=sessions[0];
+   if(latestSession){
+    setSession(latestSession);
+    const runs=await request<AnyRow[]>("/orchestrator/sessions/"+encodeURIComponent(latestSession.session_id)+"/runs?limit=20",keyValue);
+    const latestRun=runs[0];
+    if(latestRun){
+     setRun(latestRun);
+     setTasks((latestRun.steps||[]).filter((step:AnyRow)=>step.task_id).map((step:AnyRow)=>({id:step.task_id})));
+    }
+   }
+  }
+  setNotice("Saved workflow restored from backend state. Review its current status before taking another action.");
+ });
  const planId=stored?.plan?.plan_id;
  return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Generate a defensive proposal, review it, explicitly approve it, then control each execution step."/ >
  <Panel name="AI plan proposal" sub="Cloud AI is disabled for this request. A model proposal is never authorization and never starts execution.">
@@ -151,7 +170,7 @@ function Plans({keyValue}:{keyValue:string}){
  </>}</>}
  </Panel>}
  {busy&&<div className="empty" role="status">{busy}</div>}{error&&<div className="problem" role="alert">{error}</div>}{notice&&<div className="notice" role="status">{notice}</div>}
- <Panel name="Saved plans" sub="Recent persisted plans and approval state">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required.":"Approval recorded; execution remains separately controlled."}</div></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
+ <Panel name="Saved plans" sub="Recent persisted plans and approval state">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required.":"Approval recorded; execution remains separately controlled."}</div><button type="button" disabled={!!busy} onClick={()=>resumePlan(x.plan_id)}>Resume workflow</button></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
 }
 function Runs({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("recent-runs","/dashboard/runs?limit=10",keyValue);
