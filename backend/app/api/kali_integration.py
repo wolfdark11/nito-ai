@@ -59,7 +59,10 @@ def import_kali_evidence(
             "This task does not execute Kali tools or contact targets."
         ),
         agent_id=AGENT_ID,
-        input={"parameters": evidence.model_dump()},
+        input={
+            "parameters": evidence.model_dump(),
+            "submitted_by": principal,
+        },
     )
     try:
         validate_agent_task_input(task_data.agent_id, task_data.input)
