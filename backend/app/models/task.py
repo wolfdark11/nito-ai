@@ -3,7 +3,9 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.core.payload_validation import validate_json_payload
 
 
 TaskStatus = Literal[
@@ -23,6 +25,11 @@ class TaskCreate(BaseModel):
     description: str = ""
     agent_id: str | None = None
     input: dict = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_input_payload(self):
+        validate_json_payload(self.input, label="Task input")
+        return self
 
 
 class TaskStatusUpdate(BaseModel):
