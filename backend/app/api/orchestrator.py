@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.approval_auth import require_approval_principal
+from app.core.error_sanitizer import sanitize_error_message
 from app.models.task import Task, TaskCreate
 from app.services.orchestrator import OrchestrationError, orchestrator
 from app.models.plan import (
@@ -31,9 +32,9 @@ async def dispatch_task(
     try:
         return await orchestrator.dispatch(data)
     except OrchestrationError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=sanitize_error_message(exc)) from exc
     except (ValueError, RuntimeError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=sanitize_error_message(exc)) from exc
 
 
 @router.post("/plans/validate", response_model=PlanValidationResult)
