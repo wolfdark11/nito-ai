@@ -1,4 +1,6 @@
 import json
+from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -56,3 +58,18 @@ class ExecutionResult(BaseModel):
             )
 
         return self
+
+
+class ExecutionHistoryRecord(BaseModel):
+    """Read-only execution audit record exposed to authenticated operators."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: int
+    task_id: str
+    agent_id: str
+    status: Literal["running", "completed", "failed", "cancelled"]
+    started_at: datetime
+    completed_at: datetime | None = None
+    result: dict | None = None
+    error: str | None = Field(default=None, max_length=2000)
