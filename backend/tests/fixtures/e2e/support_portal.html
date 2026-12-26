@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Support Portal</title>
+  </head>
+  <body>
+    <h1>Support</h1>
+    <a href="/login">Sign in</a>
+    <a href="/search?query=refund">Search</a>
+    <a href="/.env">Configuration</a>
+    <form action="/support/upload" method="POST">
+      <input type="file" name="receipt">
+      <input type="text" name="order_reference">
+      <input type="hidden" name="csrf_token" value="fixture-token">
+    </form>
+  </body>
+</html>
