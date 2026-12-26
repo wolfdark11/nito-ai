@@ -3,9 +3,10 @@ from collections.abc import Awaitable, Callable
 
 from app.agents.registry import Agent
 from app.models.task import Task
+from app.models.execution import ExecutionResult
 
 
-AgentExecutor = Callable[[Agent, Task], Awaitable[dict]]
+AgentExecutor = Callable[[Agent, Task], Awaitable[dict | ExecutionResult]]
 
 
 class ExecutorRegistry:
