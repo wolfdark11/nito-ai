@@ -102,6 +102,9 @@ simulated success must never be interpreted as a completed security audit.
 
 ## Controlled execution
 
+Authenticated operators can retrieve persisted run status and per-step progress
+with `GET /orchestrator/runs/{run_id}`. Unknown run IDs return `404`.
+
 The run advance endpoint dispatches at most one dependency-ready task at a
 time through the existing Agent Orchestrator and Execution Engine. A later
 call synchronizes the prior task result, advances the dependency graph, and
