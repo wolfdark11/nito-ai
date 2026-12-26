@@ -12,13 +12,23 @@ generation. Unsupported actions and invalid dependency graphs are rejected.
 - `POST /orchestrator/plans` stores it in SQLite as `pending_approval`.
 - `GET /orchestrator/plans/{plan_id}` retrieves the plan.
 
-## Authenticated approval
+## Authenticated approval and dispatch
 
-`POST /orchestrator/plans/{plan_id}/approve` requires `NITO_APPROVAL_KEY`
-and `NITO_APPROVAL_PRINCIPAL` server configuration, plus explicit
-authorization confirmation and an approval note. The key uses constant-time
+The operator credential is configured with `NITO_APPROVAL_KEY` and
+`NITO_APPROVAL_PRINCIPAL`. The key is compared using a constant-time
 comparison. Approval records are inserted once into an immutable SQLite
 audit table.
+
+Every endpoint that can queue or dispatch work requires the same
+`x-nito-approval-key` header:
+
+- `POST /orchestrator/dispatch`
+- `POST /orchestrator/runs/{run_id}/advance`
+- `POST /tasks/{task_id}/queue`
+
+The task creation endpoint only creates a pending record. It does not queue
+or execute that task. Plan validation and plan creation also remain
+non-executing operations.
 
 ## Sessions, runs, and task materialization
 
@@ -63,11 +73,11 @@ simulated success must never be interpreted as a completed security audit.
 
 ## Controlled execution
 
-`POST /orchestrator/runs/{run_id}/advance` requires the approval credential.
-It dispatches at most one dependency-ready task at a time through the existing
-Agent Orchestrator and Execution Engine. A later call synchronizes the prior
-task result, advances the dependency graph, and dispatches the next eligible
-step. A failed task fails the run and skips remaining steps.
+The run advance endpoint dispatches at most one dependency-ready task at a
+time through the existing Agent Orchestrator and Execution Engine. A later
+call synchronizes the prior task result, advances the dependency graph, and
+dispatches the next eligible step. A failed task fails the run and skips
+remaining steps.
 
 The supported plan action set remains limited to defensive inventory, audit,
 and reporting categories. The declared authorized scope is passed to the
