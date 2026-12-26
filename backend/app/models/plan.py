@@ -87,11 +87,27 @@ class PlanValidationResult(BaseModel):
     executable: Literal[False] = False
 
 
+class ApprovalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    authorization_confirmed: Literal[True]
+    approval_note: str = Field(min_length=10, max_length=500)
+
+
+class PlanApprovalRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    approved_by: str
+    approval_note: str
+    approved_at: datetime
+
+
 class StoredExecutionPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     plan: ExecutionPlan
-    status: Literal["pending_approval"]
+    status: Literal["pending_approval", "approved"]
     created_at: datetime
-    requires_human_approval: Literal[True] = True
+    approval: PlanApprovalRecord | None = None
+    requires_human_approval: bool = True
     executable: Literal[False] = False
