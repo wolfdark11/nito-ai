@@ -34,3 +34,12 @@ class OrchestrationRun(BaseModel):
     updated_at: datetime
     steps: list[OrchestrationRunStep]
     ready_step_ids: list[str]
+
+
+class PlanExecutionProgress(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    action: Literal["dispatched", "waiting", "completed", "failed"]
+    run: OrchestrationRun
+    active_step_id: str | None = None
+    task_id: str | None = None

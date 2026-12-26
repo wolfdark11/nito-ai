@@ -9,11 +9,14 @@ from app.models.plan import (
     PlanValidationResult,
     StoredExecutionPlan,
 )
+from app.models.run import OrchestrationRun, PlanExecutionProgress
 from app.models.session import PreparedPlanSession
 from app.services.plan_validator import validate_execution_plan
 from app.services.plan_store import plan_store
 from app.services.plan_session_store import plan_session_store
 from app.services.plan_task_materializer import plan_task_materializer
+from app.services.orchestration_scheduler import orchestration_scheduler
+from app.services.plan_execution_coordinator import plan_execution_coordinator
 
 
 router = APIRouter(prefix="/orchestrator", tags=["Orchestrator"])
@@ -107,6 +110,22 @@ async def get_plan_session(
     return session
 
 
+@router.post(
+    "/sessions/{session_id}/runs",
+    response_model=OrchestrationRun,
+    status_code=201,
+)
+async def create_orchestration_run(
+    session_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return orchestration_scheduler.create_run(session_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
 
 @router.post(
     "/runs/{run_id}/materialize",
@@ -123,5 +142,21 @@ async def materialize_plan_tasks(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post(
+    "/runs/{run_id}/advance",
+    response_model=PlanExecutionProgress,
+)
+async def advance_orchestration_run(
+    run_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return await plan_execution_coordinator.advance(run_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

@@ -1,4 +1,3 @@
-
 import json
 import sqlite3
 
@@ -86,6 +85,38 @@ class TaskManager:
             ).fetchone()
 
         return self._row_to_task(row)
+
+    def assign_agent(self, task_id: str, agent_id: str) -> Task | None:
+        """Assign an agent only while a task is still pending."""
+        with database.connect() as conn:
+            row = conn.execute(
+                "SELECT status, agent_id FROM tasks WHERE id = ?",
+                (task_id,),
+            ).fetchone()
+
+            if row is None:
+                return None
+            if row["status"] != "pending":
+                raise ValueError("Only pending tasks can be assigned")
+            if row["agent_id"] not in (None, agent_id):
+                raise ValueError("Task is already assigned to a different agent")
+
+            cursor = conn.execute(
+                """
+                UPDATE tasks
+                SET agent_id = ?
+                WHERE id = ? AND status = 'pending'
+                """,
+                (agent_id, task_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Task changed before agent assignment")
+            updated = conn.execute(
+                "SELECT * FROM tasks WHERE id = ?",
+                (task_id,),
+            ).fetchone()
+
+        return self._row_to_task(updated)
 
     def list_tasks(
         self,

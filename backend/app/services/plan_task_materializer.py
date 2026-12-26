@@ -116,5 +116,17 @@ class PlanTaskMaterializer:
 
         return created_tasks
 
+    def get_task_id(self, run_id: str, step_id: str) -> str | None:
+        with database.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT task_id
+                FROM orchestration_step_tasks
+                WHERE run_id = ? AND step_id = ?
+                """,
+                (run_id, step_id),
+            ).fetchone()
+        return row["task_id"] if row is not None else None
+
 
 plan_task_materializer = PlanTaskMaterializer()
