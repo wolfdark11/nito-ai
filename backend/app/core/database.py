@@ -1,4 +1,3 @@
-
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -128,6 +127,22 @@ class Database:
                 CREATE INDEX IF NOT EXISTS
                 idx_execution_history_agent_id
                 ON execution_history(agent_id)
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS orchestration_plans (
+                    plan_id TEXT PRIMARY KEY,
+                    plan_json TEXT NOT NULL,
+                    status TEXT NOT NULL
+                        CHECK(status IN ('pending_approval')),
+                    created_at TEXT NOT NULL
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_orchestration_plans_created_at
+                ON orchestration_plans(created_at)
             """)
 
 
