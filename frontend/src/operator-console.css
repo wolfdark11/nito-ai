@@ -1,0 +1,24 @@
+/* Operator console interaction fixes validated in docs/DASHBOARD_UI_VALIDATION.md. */
+
+/* Bare workflow and saved-plan actions otherwise fall back to browser-default buttons. */
+.panel>button,.plan>button{cursor:pointer;background:#172a2b;color:#9adbc8;border:1px solid #285047;border-radius:7px;padding:7px 12px;font-size:11px;font-weight:700}
+.panel>button{margin-top:12px}
+.plan>button{margin-top:10px}
+.panel>button:hover:not(:disabled),.plan>button:hover:not(:disabled){background:#1b3a38}
+.panel>button:disabled,.plan>button:disabled{cursor:not-allowed;opacity:.5}
+
+/* Restored plan review fields live outside the task form. */
+.panel>.scope-confirm{display:flex;align-items:flex-start;gap:9px;line-height:1.6;color:#aebdd0;font-size:11px;margin:12px 0 0}
+.panel>label:has(>textarea){display:grid;gap:7px;margin-top:12px;color:#aebdd0;font-size:11px}
+.panel textarea{width:100%;min-width:0;background:#0b121d;color:#e4edf7;border:1px solid #2d3b50;border-radius:7px;padding:10px;font:10px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}
+
+/* Research session and Kali inputs include a sibling action button. */
+.search:has(>button.primary){height:auto;max-width:720px;padding:0;border:0;background:none;gap:8px;flex-wrap:wrap}
+.search:has(>button.primary)>input{width:auto;flex:1;min-width:220px;height:34px;padding:0 10px;border:1px solid #2a3749;border-radius:7px;background:#0d1521;color:#e3ebf6;font-size:11px}
+.search:has(>button.primary)>button.primary{width:auto;height:34px;margin-top:0;padding:0 14px;border-radius:7px;display:inline-flex;align-items:center}
+.search:has(>button.primary)+.header-actions{margin-top:12px}
+
+/* Advance is the primary workflow action, not the destructive last action. */
+.task-actions{align-items:center}
+.task-actions button:last-child:not(.primary){background:#2c2025;color:#e6a3a8;border-color:#56363d}
+.task-actions button.primary{width:auto;margin-top:0;padding:6px 10px;border:0;border-radius:6px;background:#61c5a5;color:#092019;font-size:10px}
