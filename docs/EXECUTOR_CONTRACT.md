@@ -24,3 +24,24 @@ The Execution Engine validates every executor response before persisting it.
 Malformed responses and responses with `success: false` are recorded as failed
 task executions; successful validated responses are stored in task results and
 execution history.
+
+
+## Execution timeout
+
+The Execution Engine applies a configurable timeout to every executor call.
+The default is 60 seconds; tests and controlled deployments can set a shorter
+or longer finite positive value when constructing the engine. Timed-out
+executor coroutines are cancelled, and the task and execution-history record
+are marked failed. The agent runtime status is returned to `idle` by the
+engine's normal cleanup path.
+
+
+## Retry policy
+
+Retries are disabled by default. An engine may be configured with up to ten
+retries, a non-negative initial delay, a backoff factor, and a maximum delay.
+Only exceptions explicitly raised as `RetryableExecutionError` and executor
+timeouts are retried; validation errors and ordinary executor exceptions fail
+immediately. Each attempt receives its own execution-history record. Earlier
+failed attempts remain visible if a later attempt succeeds, and exhausting the
+retry budget marks the task failed.
