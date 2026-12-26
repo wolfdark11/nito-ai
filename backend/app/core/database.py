@@ -175,5 +175,40 @@ class Database:
                 END
             """)
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS orchestration_sessions (
+                    session_id TEXT PRIMARY KEY,
+                    plan_id TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('prepared')),
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (plan_id)
+                        REFERENCES orchestration_plans(plan_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_orchestration_sessions_plan_id
+                ON orchestration_sessions(plan_id)
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS orchestration_session_steps (
+                    session_id TEXT NOT NULL,
+                    step_id TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    depends_on_json TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('ready', 'blocked')),
+                    PRIMARY KEY (session_id, step_id),
+                    UNIQUE (session_id, position),
+                    FOREIGN KEY (session_id)
+                        REFERENCES orchestration_sessions(session_id)
+                        ON DELETE CASCADE
+                )
+            """)
+
 
 database = Database()
