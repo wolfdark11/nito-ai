@@ -1,0 +1,15 @@
+{
+  "target": "app.example.test",
+  "source": "kali_offline_export",
+  "source_tool": "nmap-fixture",
+  "collected_at": "2026-12-20T10:00:00Z",
+  "findings": [
+    {
+      "title": "Exposed administrative login panel",
+      "severity": "medium",
+      "description": "Offline fixture noted an administrative login panel.",
+      "evidence": "path=/admin login password=local-test-secret",
+      "recommendation": "Verify access control on the administrative panel."
+    }
+  ]
+}
