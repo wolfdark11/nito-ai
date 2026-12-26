@@ -90,6 +90,24 @@ The React operator dashboard consumes authenticated endpoints for operational da
 The browser console supports creating pending tasks with a registered, non-disabled agent and an explicit authorization/scope confirmation. Queueing a pending task starts execution and therefore requires a separate browser confirmation; cancellation is available only before execution begins. The Plans page supports generating an AI plan proposal with cloud use disabled, reviewing and editing the proposal JSON, explicitly confirming authorization, saving the plan, recording human approval, preparing a session, creating a run, materializing pending tasks, advancing one orchestration step at a time, and restoring a saved plan with its latest session and run. The Research page shows the discovery map, hypotheses, evidence provenance, verification summary, and research loop preview, and provides explicit actions to generate hypotheses, run specialist critique, step the research loop, and link a completed Kali import task. The selected agent remains responsible for enforcing its server-configured target scope, and task-supplied scope overrides are rejected by the scoped security agents. AI provider configuration writes and direct hypothesis status changes are not exposed in the console; verification uses the Investigation Memory evidence gate through the API. The operator key is held in React memory only; disconnect or 15 minutes of inactivity clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
 
 
+## Local dashboard development
+
+Run the backend on `127.0.0.1:8000` with the operator key and allowed scope
+environment variables, then run the Vite dev server from `frontend/` (default
+`http://127.0.0.1:5173`). With `VITE_API_BASE_URL` unset, the console uses the
+same origin and Vite proxies `/api`, `/ai`, `/tasks`, `/dashboard`,
+`/orchestrator`, `/investigations`, `/openapi.json`, `/health`, and `/ready` to
+the backend. `backend/tests/test_frontend_proxy_contract.py` verifies that every
+API prefix used by the dashboard is present in the Vite proxy list.
+
+To develop against a separate origin, start Vite with
+`VITE_API_BASE_URL=http://127.0.0.1:8000` and add the exact frontend origin to
+`NITO_CORS_ORIGINS` on the backend. Because requests include the custom
+`X-Nito-Approval-Key` header and JSON content type, the browser performs a CORS
+preflight; the backend allows `Content-Type` and `X-Nito-Approval-Key`.
+
+See `docs/DASHBOARD_UI_VALIDATION.md` for the real-browser validation record.
+
 ## Cross-origin dashboard deployments
 
 For a separately hosted dashboard, configure the backend environment variable
