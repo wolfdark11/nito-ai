@@ -1,0 +1,36 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+
+RunStepStatus = Literal[
+    "ready",
+    "blocked",
+    "running",
+    "completed",
+    "failed",
+    "skipped",
+]
+
+
+class OrchestrationRunStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    step_id: str
+    position: int
+    depends_on: list[str]
+    status: RunStepStatus
+    error: str | None = None
+
+
+class OrchestrationRun(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    run_id: str
+    session_id: str
+    status: Literal["ready", "running", "completed", "failed"]
+    created_at: datetime
+    updated_at: datetime
+    steps: list[OrchestrationRunStep]
+    ready_step_ids: list[str]
