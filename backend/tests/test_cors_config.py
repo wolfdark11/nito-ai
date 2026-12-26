@@ -1,7 +1,7 @@
 import pytest
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.datastructures import Headers
 
 from app.core.cors import configure_dashboard_cors, get_cors_origins
 
@@ -71,7 +71,68 @@ def test_dashboard_cors_middleware_allows_authenticated_actions_without_credenti
     ]
     assert middleware.kwargs["allow_credentials"] is False
     assert middleware.kwargs["allow_methods"] == ["GET", "POST"]
-    assert middleware.kwargs["allow_headers"] == ["X-Nito-Approval-Key"]
+    assert middleware.kwargs["allow_headers"] == [
+        "Content-Type",
+        "X-Nito-Approval-Key",
+    ]
+
+
+def _configured_cors_middleware(monkeypatch) -> CORSMiddleware:
+    monkeypatch.setenv("NITO_CORS_ORIGINS", "https://dashboard.example.com")
+    app = FastAPI()
+    configure_dashboard_cors(app)
+    item = next(
+        entry for entry in app.user_middleware if entry.cls is CORSMiddleware
+    )
+    return CORSMiddleware(lambda scope, receive, send: None, **item.kwargs)
+
+
+def _preflight_headers(
+    *,
+    origin: str = "https://dashboard.example.com",
+    method: str = "POST",
+    headers: str = "content-type, x-nito-approval-key",
+) -> Headers:
+    return Headers(
+        {
+            "origin": origin,
+            "access-control-request-method": method,
+            "access-control-request-headers": headers,
+        }
+    )
+
+
+def test_cors_preflight_allows_dashboard_json_requests(monkeypatch):
+    middleware = _configured_cors_middleware(monkeypatch)
+
+    response = middleware.preflight_response(_preflight_headers())
+
+    assert response.status_code == 200
+    allowed = response.headers["access-control-allow-headers"].lower()
+    assert "content-type" in allowed
+    assert "x-nito-approval-key" in allowed
+    assert response.headers["access-control-allow-origin"] == (
+        "https://dashboard.example.com"
+    )
+    assert "access-control-allow-credentials" not in response.headers
+
+
+def test_cors_preflight_rejects_unlisted_headers_methods_and_origins(monkeypatch):
+    middleware = _configured_cors_middleware(monkeypatch)
+
+    unexpected_header = middleware.preflight_response(
+        _preflight_headers(headers="authorization")
+    )
+    unexpected_method = middleware.preflight_response(
+        _preflight_headers(method="DELETE")
+    )
+    unexpected_origin = middleware.preflight_response(
+        _preflight_headers(origin="https://evil.example.com")
+    )
+
+    assert unexpected_header.status_code == 400
+    assert unexpected_method.status_code == 400
+    assert unexpected_origin.status_code == 400
 
 
 def test_dashboard_cors_middleware_is_not_installed_without_origins(monkeypatch):

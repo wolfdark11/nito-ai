@@ -86,6 +86,6 @@ def configure_dashboard_cors(app: FastAPI) -> None:
         allow_origins=origins,
         allow_credentials=False,
         allow_methods=["GET", "POST"],
-        allow_headers=["X-Nito-Approval-Key"],
+        allow_headers=["Content-Type", "X-Nito-Approval-Key"],
         max_age=600,
     )
