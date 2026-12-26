@@ -74,7 +74,7 @@ class ExecutionEngine:
         async with self._lifecycle_lock:
             if self.is_running:
                 return
-            running_tasks = await self._db(task_manager.list_tasks, "running")
+            running_tasks = await self._db(task_manager.list_all_tasks, "running")
             for task in running_tasks:
                 await self._db(
                     execution_history.recover_interrupted_task,
@@ -90,7 +90,7 @@ class ExecutionEngine:
             ]
             self.is_running = True
             try:
-                for task in await self._db(task_manager.list_tasks, "queued"):
+                for task in await self._db(task_manager.list_all_tasks, "queued"):
                     await self._enqueue_task(task.id)
             except BaseException:
                 self.is_running = False

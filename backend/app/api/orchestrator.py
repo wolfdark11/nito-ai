@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.approval_auth import require_approval_principal
 from app.core.error_sanitizer import sanitize_error_message
@@ -41,6 +41,16 @@ async def dispatch_task(
 async def validate_plan(data: ExecutionPlan):
     """Validate a bounded orchestration DAG without dispatching any tasks."""
     return validate_execution_plan(data)
+
+
+@router.get("/plans", response_model=list[StoredExecutionPlan])
+def list_plans(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    principal: str = Depends(require_approval_principal),
+):
+    """List recent persisted orchestration plans for an authenticated operator."""
+    return plan_store.list(limit=limit, offset=offset)
 
 
 @router.post("/plans", response_model=StoredExecutionPlan, status_code=201)
@@ -119,6 +129,27 @@ async def get_plan_session(
     if session is None:
         raise HTTPException(status_code=404, detail="Session not found")
     return session
+
+
+@router.get(
+    "/sessions/{session_id}/runs",
+    response_model=list[OrchestrationRun],
+)
+def list_session_runs(
+    session_id: str,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    principal: str = Depends(require_approval_principal),
+):
+    """List recent persisted runs for an authenticated session."""
+    session = plan_session_store.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return orchestration_scheduler.list_runs_for_session(
+        session_id,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post(

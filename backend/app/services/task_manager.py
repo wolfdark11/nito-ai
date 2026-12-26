@@ -121,29 +121,58 @@ class TaskManager:
 
     def list_tasks(
         self,
-        status: TaskStatus | None = None
+        status: TaskStatus | None = None,
+        *,
+        limit: int = 50,
+        offset: int = 0,
     ) -> list[Task]:
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Task list limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Task list offset must be between 0 and 10000")
 
         with database.connect() as conn:
-
             if status:
                 rows = conn.execute(
                     """
                     SELECT * FROM tasks
                     WHERE status = ?
-                    ORDER BY created_at DESC
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT ? OFFSET ?
                     """,
-                    (status,)
+                    (status, limit, offset),
                 ).fetchall()
-
             else:
                 rows = conn.execute(
                     """
                     SELECT * FROM tasks
-                    ORDER BY created_at DESC
-                    """
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT ? OFFSET ?
+                    """,
+                    (limit, offset),
                 ).fetchall()
 
+        return [self._row_to_task(row) for row in rows]
+
+    def list_all_tasks(self, status: TaskStatus | None = None) -> list[Task]:
+        """Return all matching tasks for trusted internal engine workflows."""
+        with database.connect() as conn:
+            if status:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM tasks
+                    WHERE status = ?
+                    ORDER BY created_at DESC, id DESC
+                    """,
+                    (status,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM tasks
+                    ORDER BY created_at DESC, id DESC
+                    """
+                ).fetchall()
         return [self._row_to_task(row) for row in rows]
 
     def update_status(
@@ -253,6 +282,15 @@ class TaskManager:
             if row["status"] == "running":
                 raise ValueError(
                     "Cannot delete a running task"
+                )
+
+            history_count = conn.execute(
+                "SELECT COUNT(*) AS count FROM execution_history WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()["count"]
+            if history_count:
+                raise ValueError(
+                    "Cannot delete a task with execution history"
                 )
 
             conn.execute(

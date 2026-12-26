@@ -3,6 +3,11 @@ from types import SimpleNamespace
 import pytest
 
 from app.agents.registry import Agent
+from app.agents.asset_inventory import (
+    AGENT_ID as ASSET_INVENTORY_AGENT_ID,
+    execute_asset_inventory,
+    register_asset_inventory,
+)
 from app.models.task import Task, TaskCreate
 from app.services.orchestrator import AgentOrchestrator, OrchestrationError
 
@@ -30,6 +35,9 @@ class FakeTasks:
         self.statuses = {}
 
     def list_tasks(self, status=None):
+        return self.queued if status == "queued" else []
+
+    def list_all_tasks(self, status=None):
         return self.queued if status == "queued" else []
 
     def create_task(self, data):
@@ -269,13 +277,105 @@ async def test_dispatch_existing_task_assigns_and_queues_pending_task():
 
 
 @pytest.mark.anyio
-async def test_dispatch_existing_task_rejects_non_pending_task():
+async def test_dispatch_existing_task_is_idempotent_for_queued_task():
     ready = Agent(id="agent-ready-existing", name="Ready Existing")
     tasks = FakeTasks()
     existing = Task(id="existing-task-02", title="Existing plan task")
     tasks.created.append(existing)
     tasks.statuses[existing.id] = "queued"
-    service = make_orchestrator([ready], [ready.id], tasks, FakeEngine())
+    engine = FakeEngine()
+    service = make_orchestrator([ready], [ready.id], tasks, engine)
 
-    with pytest.raises(OrchestrationError, match="Only pending"):
-        await service.dispatch_existing_task(existing.id)
+    result = await service.dispatch_existing_task(existing.id)
+
+    assert result.status == "queued"
+    assert engine.enqueued == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_existing_task_is_idempotent_for_running_task():
+    ready = Agent(id="agent-ready-existing", name="Ready Existing")
+    tasks = FakeTasks()
+    existing = Task(id="existing-task-03", title="Existing plan task")
+    tasks.created.append(existing)
+    tasks.statuses[existing.id] = "running"
+    engine = FakeEngine()
+    service = make_orchestrator([ready], [ready.id], tasks, engine)
+
+    result = await service.dispatch_existing_task(existing.id)
+
+    assert result.status == "running"
+    assert engine.enqueued == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_existing_task_accepts_concurrent_dispatch_winner():
+    ready = Agent(id="agent-ready-existing", name="Ready Existing")
+
+    class RacingTasks(FakeTasks):
+        def assign_agent(self, task_id, agent_id):
+            super().assign_agent(task_id, agent_id)
+            self.statuses[task_id] = "queued"
+            raise ValueError("Task was queued by another process")
+
+    tasks = RacingTasks()
+    existing = Task(id="existing-task-04", title="Existing plan task")
+    tasks.created.append(existing)
+    tasks.statuses[existing.id] = "pending"
+    engine = FakeEngine()
+    service = make_orchestrator([ready], [ready.id], tasks, engine)
+
+    result = await service.dispatch_existing_task(existing.id)
+
+    assert result.status == "queued"
+    assert engine.enqueued == []
+
+
+
+@pytest.mark.anyio
+async def test_orchestrator_dispatches_to_registered_asset_inventory_agent():
+    class FakeRegistry:
+        def __init__(self):
+            self.agent = None
+
+        def get(self, agent_id):
+            assert agent_id == ASSET_INVENTORY_AGENT_ID
+            return self.agent
+
+        def register(self, agent):
+            self.agent = agent
+
+    class FakeRegistrationEngine:
+        def __init__(self):
+            self.executors = {}
+
+        def register_executor(self, agent_id, executor):
+            self.executors[agent_id] = executor
+
+    registration_registry = FakeRegistry()
+    registration_engine = FakeRegistrationEngine()
+    register_asset_inventory(registration_registry, registration_engine)
+
+    tasks = FakeTasks()
+    dispatch_engine = FakeEngine()
+    service = AgentOrchestrator(
+        agent_registry=FakeAgents([registration_registry.agent]),
+        executors=FakeExecutors(registration_engine.executors),
+        tasks=tasks,
+        engine=dispatch_engine,
+    )
+
+    result = await service.dispatch(
+        TaskCreate(
+            title="Asset inventory orchestration",
+            input={
+                "target": "example.com",
+                "required_capabilities": ["asset_inventory"],
+            },
+        )
+    )
+
+    assert result.agent_id == ASSET_INVENTORY_AGENT_ID
+    assert result.status == "queued"
+    assert dispatch_engine.enqueued == [result.id]
+    assert registration_engine.executors[ASSET_INVENTORY_AGENT_ID] is execute_asset_inventory

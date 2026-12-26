@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from app.core.database import database
+from app.core.error_sanitizer import sanitize_error_message
 from app.models.run import OrchestrationRun, OrchestrationRunStep
 
 
@@ -91,10 +92,18 @@ class OrchestrationScheduler:
 
             step_rows = conn.execute(
                 """
-                SELECT step_id, position, depends_on_json, status, error
-                FROM orchestration_session_run_steps
-                WHERE run_id = ?
-                ORDER BY position
+                SELECT
+                    s.step_id,
+                    s.position,
+                    s.depends_on_json,
+                    s.status,
+                    s.error,
+                    m.task_id
+                FROM orchestration_session_run_steps AS s
+                LEFT JOIN orchestration_step_tasks AS m
+                    ON m.run_id = s.run_id AND m.step_id = s.step_id
+                WHERE s.run_id = ?
+                ORDER BY s.position
                 """,
                 (run_id,),
             ).fetchall()
@@ -103,9 +112,14 @@ class OrchestrationScheduler:
             OrchestrationRunStep(
                 step_id=row["step_id"],
                 position=row["position"],
+                task_id=row["task_id"],
                 depends_on=json.loads(row["depends_on_json"]),
                 status=row["status"],
-                error=row["error"],
+                error=(
+                    sanitize_error_message(row["error"])
+                    if row["error"] is not None
+                    else None
+                ),
             )
             for row in step_rows
         ]
@@ -119,6 +133,38 @@ class OrchestrationScheduler:
             steps=steps,
             ready_step_ids=[step.step_id for step in steps if step.status == "ready"],
         )
+
+    def list_runs_for_session(
+        self,
+        session_id: str,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[OrchestrationRun]:
+        """Return a bounded page of persisted runs for a session."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Run list limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Run list offset must be between 0 and 10000")
+
+        with database.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT run_id
+                FROM orchestration_session_runs
+                WHERE session_id = ?
+                ORDER BY created_at DESC, run_id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (session_id, limit, offset),
+            ).fetchall()
+
+        runs = []
+        for row in rows:
+            run = self.get_run(row["run_id"])
+            if run is not None:
+                runs.append(run)
+        return runs
 
     def claim_next_ready_step(self, run_id: str) -> OrchestrationRunStep | None:
         now = datetime.now(timezone.utc).isoformat()
@@ -183,6 +229,7 @@ class OrchestrationScheduler:
     def complete_step(self, run_id: str, step_id: str) -> OrchestrationRun:
         now = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             cursor = conn.execute(
                 """
                 UPDATE orchestration_session_run_steps
@@ -244,13 +291,14 @@ class OrchestrationScheduler:
     def fail_step(self, run_id: str, step_id: str, error: str) -> OrchestrationRun:
         now = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             cursor = conn.execute(
                 """
                 UPDATE orchestration_session_run_steps
                 SET status = 'failed', error = ?
                 WHERE run_id = ? AND step_id = ? AND status = 'running'
                 """,
-                (error, run_id, step_id),
+                (sanitize_error_message(error), run_id, step_id),
             )
             if cursor.rowcount != 1:
                 raise ValueError("Only a running step can be failed")

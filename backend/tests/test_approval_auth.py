@@ -1,7 +1,10 @@
 import pytest
 from fastapi import HTTPException
 
-from app.core.approval_auth import require_approval_principal
+from app.core.approval_auth import (
+    operator_auth_is_configured,
+    require_approval_principal,
+)
 
 
 STRONG_KEY = "nito-test-operator-key-32-bytes-minimum"
@@ -73,3 +76,13 @@ def test_approval_auth_rejects_non_ascii_supplied_key(monkeypatch):
         require_approval_principal("nito-operator-🔐-credential")
 
     assert exc.value.status_code == 401
+
+
+
+def test_operator_auth_configuration_probe_matches_key_requirements(monkeypatch):
+    monkeypatch.setenv("NITO_APPROVAL_KEY", STRONG_KEY)
+    monkeypatch.setenv("NITO_APPROVAL_PRINCIPAL", "operator-1")
+    assert operator_auth_is_configured() is True
+
+    monkeypatch.setenv("NITO_APPROVAL_KEY", "short")
+    assert operator_auth_is_configured() is False

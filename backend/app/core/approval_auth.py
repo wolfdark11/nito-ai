@@ -7,20 +7,24 @@ from fastapi import Header, HTTPException
 MIN_APPROVAL_KEY_BYTES = 32
 
 
+def operator_auth_is_configured() -> bool:
+    """Return whether the operator authentication environment is valid."""
+    expected_key = os.getenv("NITO_APPROVAL_KEY")
+    principal = os.getenv("NITO_APPROVAL_PRINCIPAL")
+    return bool(
+        expected_key
+        and expected_key.isascii()
+        and len(expected_key.encode("ascii")) >= MIN_APPROVAL_KEY_BYTES
+        and principal
+        and principal.strip()
+    )
+
+
 def require_approval_principal(
     x_nito_approval_key: str | None = Header(default=None),
 ) -> str:
     """Authenticate the operator allowed to approve orchestration plans."""
-    expected_key = os.getenv("NITO_APPROVAL_KEY")
-    principal = os.getenv("NITO_APPROVAL_PRINCIPAL")
-
-    if (
-        not expected_key
-        or not expected_key.isascii()
-        or len(expected_key.encode("ascii")) < MIN_APPROVAL_KEY_BYTES
-        or not principal
-        or not principal.strip()
-    ):
+    if not operator_auth_is_configured():
         raise HTTPException(
             status_code=503,
             detail=(
@@ -30,6 +34,8 @@ def require_approval_principal(
             ),
         )
 
+    expected_key = os.getenv("NITO_APPROVAL_KEY")
+    principal = os.getenv("NITO_APPROVAL_PRINCIPAL")
     supplied_key = x_nito_approval_key
     if (
         supplied_key is None

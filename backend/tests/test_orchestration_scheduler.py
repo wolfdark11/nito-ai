@@ -1,4 +1,5 @@
 import pytest
+from concurrent.futures import ThreadPoolExecutor
 
 from app.core.database import database
 from app.models.plan import ExecutionPlan
@@ -117,3 +118,83 @@ def test_scheduler_rejects_completing_non_running_step(prepared_run):
 
     with pytest.raises(ValueError, match="running step"):
         scheduler.complete_step(run.run_id, "configuration")
+
+
+
+def test_scheduler_lists_recent_runs_for_session(prepared_run):
+    scheduler, first_run = prepared_run
+    second_run = scheduler.create_run(first_run.session_id)
+
+    runs = scheduler.list_runs_for_session(first_run.session_id)
+    limited = scheduler.list_runs_for_session(first_run.session_id, limit=1)
+    second_page = scheduler.list_runs_for_session(first_run.session_id, limit=1, offset=1)
+
+    assert {run.run_id for run in runs} == {
+        first_run.run_id,
+        second_run.run_id,
+    }
+    assert len(limited) == 1
+    assert len(second_page) == 1
+    assert limited[0].run_id != second_page[0].run_id
+    assert all(run.session_id == first_run.session_id for run in runs)
+
+
+def test_scheduler_rejects_invalid_run_list_limit(prepared_run):
+    scheduler, run = prepared_run
+
+    with pytest.raises(ValueError, match="between 1 and 100"):
+        scheduler.list_runs_for_session(run.session_id, limit=101)
+
+
+
+def test_scheduler_rejects_invalid_run_list_offset(prepared_run):
+    scheduler, run = prepared_run
+
+    with pytest.raises(ValueError, match="between 0 and 10000"):
+        scheduler.list_runs_for_session(run.session_id, offset=10001)
+
+
+
+def test_scheduler_sanitizes_and_bounds_step_errors(prepared_run):
+    scheduler, run = prepared_run
+    step = scheduler.claim_next_ready_step(run.run_id)
+    error = "Executor failed api_key=private-value " + ("x" * 3000)
+
+    failed = scheduler.fail_step(run.run_id, step.step_id, error)
+    loaded = scheduler.get_run(run.run_id)
+    persisted_error = loaded.steps[0].error
+
+    assert failed.status == "failed"
+    assert "private-value" not in persisted_error
+    assert "[REDACTED]" in persisted_error
+    assert len(persisted_error) <= 2000
+
+
+
+def test_concurrent_run_step_completion_and_failure_allow_one_winner(prepared_run):
+    scheduler, run = prepared_run
+    step = scheduler.claim_next_ready_step(run.run_id)
+
+    def complete():
+        try:
+            scheduler.complete_step(run.run_id, step.step_id)
+            return "success"
+        except ValueError:
+            return "conflict"
+
+    def fail():
+        try:
+            scheduler.fail_step(run.run_id, step.step_id, "Concurrent failure")
+            return "success"
+        except ValueError:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda fn: fn(), [complete, fail]))
+
+    assert sorted(outcomes) == ["conflict", "success"]
+    final_run = scheduler.get_run(run.run_id)
+    final_step = next(item for item in final_run.steps if item.step_id == step.step_id)
+    assert final_step.status in {"completed", "failed"}
+    if final_step.status == "failed":
+        assert final_run.status == "failed"

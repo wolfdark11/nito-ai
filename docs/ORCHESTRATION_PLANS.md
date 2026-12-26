@@ -7,6 +7,11 @@ generation. Unsupported actions and invalid dependency graphs are rejected.
 
 ## Validation and persistence
 
+Authenticated operators can list recent persisted plans with
+`GET /orchestrator/plans`. The endpoint accepts a bounded `limit` from 1 to
+100 (default 50) and `offset` from 0 to 10,000, and includes each plan's
+current approval state.
+
 - `POST /orchestrator/plans/validate` validates a plan and returns its
   deterministic topological order. This stateless operation does not persist
   data or dispatch work.
@@ -102,8 +107,15 @@ simulated success must never be interpreted as a completed security audit.
 
 ## Controlled execution
 
+Authenticated operators can list recent runs for a prepared session with
+`GET /orchestrator/sessions/{session_id}/runs`. The endpoint accepts a bounded
+`limit` from 1 to 100 (default 50) and `offset` from 0 to 10,000, and returns
+an empty list when the session has no runs.
+
 Authenticated operators can retrieve persisted run status and per-step progress
-with `GET /orchestrator/runs/{run_id}`. Unknown run IDs return `404`.
+with `GET /orchestrator/runs/{run_id}`. After task materialization, each step
+includes its linked task ID; before materialization that field is `null`.
+Unknown run IDs return `404`.
 
 The run advance endpoint dispatches at most one dependency-ready task at a
 time through the existing Agent Orchestrator and Execution Engine. A later
@@ -117,3 +129,54 @@ executor as context; the API does not independently verify asset ownership.
 Only use this workflow against systems you own or are explicitly authorized
 to assess. Approval and task dispatch do not bypass executor capability checks,
 timeouts, retries, or execution history.
+
+
+## Task cancellation
+
+Authenticated operators can cancel tasks before execution begins with
+`POST /tasks/{task_id}/cancel`. Pending and queued tasks can be cancelled.
+Running tasks are not interrupted by this endpoint and return `409`; terminal
+tasks also cannot be cancelled. A queued task that is cancelled remains in the
+in-memory queue until a worker dequeues and skips it based on its persisted
+terminal status.
+
+
+## Retrying failed tasks
+
+Authenticated operators can create a fresh pending copy of a failed or
+cancelled task with `POST /tasks/{task_id}/retry`. The new task receives a new
+ID and copies the original title, description, agent assignment, and input.
+It is not queued or executed automatically; the operator must explicitly queue
+it after reviewing the copied scope. Completed, pending, queued, and running
+tasks cannot be retried through this endpoint. The original task and its
+execution history remain unchanged.
+
+
+Orchestration step failure messages are sanitized and limited to 2,000
+characters before persistence and when read back, matching task and execution
+history error handling.
+
+
+Plan task materialization acquires a SQLite write reservation before checking
+existing mappings. Concurrent materialization requests therefore serialize:
+one request creates the complete task set, and later requests receive the
+already-materialized conflict without creating partial duplicate tasks.
+
+
+Run-step completion and failure transitions are serialized with a SQLite write
+reservation. If completion and failure are requested concurrently for the same
+running step, exactly one terminal transition can succeed; the competing
+request receives a normal invalid-state conflict.
+
+
+Plan approval uses a serialized SQLite write transaction. If two authenticated
+approval requests race for the same plan, exactly one immutable approval audit
+record is created and the competing request receives an already-approved
+conflict.
+
+
+Materialized task dispatch is idempotent across backend processes. If another
+worker has already moved the task to `queued` or `running`, repeated dispatch
+requests return the current task state instead of failing the orchestration
+run or enqueueing duplicate work. A task assigned by a competing process is
+re-read before dispatch continues.

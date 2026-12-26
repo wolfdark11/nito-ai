@@ -4,7 +4,7 @@ from app.core.approval_auth import require_approval_principal
 from app.core.error_sanitizer import sanitize_error_message
 from app.core.execution_engine import execution_engine
 from app.models.execution import ExecutionHistoryRecord
-from app.models.task import TaskCreate, TaskStatus
+from app.models.task import Task, TaskCreate, TaskStatus
 from app.services.execution_history import execution_history
 from app.services.task_manager import task_manager
 
@@ -34,10 +34,16 @@ def create_task(
 @router.get("/")
 def list_tasks(
     status: TaskStatus | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
     principal: str = Depends(require_approval_principal),
 ):
     try:
-        return task_manager.list_tasks(status=status)
+        return task_manager.list_tasks(
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=500,
@@ -86,6 +92,67 @@ def get_task_execution_history(
         raise HTTPException(
             status_code=500,
             detail="Execution history could not be retrieved",
+        ) from exc
+
+
+@router.post("/{task_id}/cancel")
+def cancel_task(
+    task_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Cancel a task before execution begins; running work is not interrupted."""
+    task = task_manager.get_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.status not in {"pending", "queued"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Only pending or queued tasks can be cancelled",
+        )
+
+    try:
+        cancelled = task_manager.update_status(task_id, "cancelled")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=sanitize_error_message(exc),
+        ) from exc
+
+    return cancelled
+
+
+@router.post("/{task_id}/retry", response_model=Task, status_code=201)
+def retry_task(
+    task_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Create a fresh pending task from a failed or cancelled task."""
+    source = task_manager.get_task(task_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if source.status not in {"failed", "cancelled"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Only failed or cancelled tasks can be retried",
+        )
+
+    retry_data = TaskCreate(
+        title=source.title,
+        description=source.description,
+        agent_id=source.agent_id,
+        input=source.input,
+    )
+    try:
+        return task_manager.create_task(retry_data)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=sanitize_error_message(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Retry task could not be created",
         ) from exc
 
 

@@ -12,7 +12,7 @@ class FailingTaskManager:
     def create_task(self, data):
         raise self.error
 
-    def list_tasks(self, status=None):
+    def list_tasks(self, status=None, *, limit=50, offset=0):
         raise self.error
 
 

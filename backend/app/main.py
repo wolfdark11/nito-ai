@@ -1,11 +1,17 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+
+from app.agents.asset_inventory import register_asset_inventory
+from app.agents.registry import registry
 
 from app.api.agents import router as agents_router
+from app.core.approval_auth import operator_auth_is_configured
+from app.api.dashboard import router as dashboard_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
+from app.core.database import database
 from app.core.execution_engine import execution_engine
 from app.executors.bootstrap import (
     register_configured_test_executors,
@@ -17,6 +23,7 @@ from app.executors.bootstrap import (
 async def lifespan(app: FastAPI):
     test_executor_agent_ids = register_configured_test_executors()
     try:
+        register_asset_inventory(registry, execution_engine)
         await execution_engine.start()
         yield
     finally:
@@ -29,7 +36,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="NITO AI",
     description="AI-powered Security Platform",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan
 )
 
@@ -37,6 +44,7 @@ app = FastAPI(
 app.include_router(agents_router)
 app.include_router(tasks_router)
 app.include_router(orchestrator_router)
+app.include_router(dashboard_router)
 
 
 @app.get("/")
@@ -44,7 +52,7 @@ async def root():
     return {
         "project": "NITO AI",
         "status": "online",
-        "version": "0.3.0"
+        "version": "0.4.0"
     }
 
 
@@ -54,3 +62,31 @@ async def health():
         "status": "healthy",
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
+
+
+
+@app.get("/ready")
+async def readiness():
+    """Report whether the API dependencies and execution engine are ready."""
+    try:
+        with database.connect() as conn:
+            conn.execute("SELECT 1")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Database is not ready",
+        ) from exc
+
+    if not execution_engine.is_running:
+        raise HTTPException(
+            status_code=503,
+            detail="Execution Engine is not ready",
+        )
+
+    if not operator_auth_is_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Operator authentication is not ready",
+        )
+
+    return {"status": "ready"}
