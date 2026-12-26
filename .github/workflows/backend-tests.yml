@@ -2,36 +2,10 @@ name: Backend Tests
 
 on:
   pull_request:
-    branches:
-      - main
-      - fix/execution-engine-ci-cancellation
-      - feature/ai-orchestrator-v1
-      - feature/orchestrator-capability-routing
-      - fix/task-queue-enqueue-rollback
-      - fix/protect-agent-runtime-status
-      - test/orchestrator-api-contract
-      - fix/agent-capability-validation
-      - fix/revalidate-capabilities-at-execution
-      - feature/structured-execution-results-v2
-      - feature/executor-timeout-controls
-      - feature/execution-retry-policies
-      - feature/orchestration-plan-validation
-  push:
-    branches:
-      - feature/execution-engine-reliability
-      - fix/execution-engine-ci-cancellation
-      - feature/ai-orchestrator-v1
-      - feature/orchestrator-capability-routing
-      - fix/task-queue-enqueue-rollback
-      - fix/protect-agent-runtime-status
-      - test/orchestrator-api-contract
-      - fix/agent-capability-validation
-      - fix/revalidate-capabilities-at-execution
-      - feature/structured-execution-results-v2
-      - feature/executor-timeout-controls
-      - feature/execution-retry-policies
-      - feature/orchestration-plan-validation
-      - feature/persisted-orchestration-approvals
+
+concurrency:
+  group: backend-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
