@@ -204,7 +204,7 @@ class TaskManager:
                 else row["error"]
             )
 
-            conn.execute(
+            cursor = conn.execute(
                 """
                 UPDATE tasks
                 SET status = ?,
@@ -212,7 +212,7 @@ class TaskManager:
                     error = ?,
                     started_at = ?,
                     completed_at = ?
-                WHERE id = ?
+                WHERE id = ? AND status = ?
                 """,
                 (
                     status,
@@ -220,9 +220,14 @@ class TaskManager:
                     updated_error,
                     started_at,
                     completed_at,
-                    task_id
+                    task_id,
+                    current_status,
                 )
             )
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    "Task status changed concurrently; reload before retrying"
+                )
 
             updated_row = conn.execute(
                 "SELECT * FROM tasks WHERE id = ?",
