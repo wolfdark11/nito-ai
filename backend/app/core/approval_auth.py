@@ -4,6 +4,9 @@ import os
 from fastapi import Header, HTTPException
 
 
+MIN_APPROVAL_KEY_BYTES = 32
+
+
 def require_approval_principal(
     x_nito_approval_key: str | None = Header(default=None),
 ) -> str:
@@ -11,10 +14,19 @@ def require_approval_principal(
     expected_key = os.getenv("NITO_APPROVAL_KEY")
     principal = os.getenv("NITO_APPROVAL_PRINCIPAL")
 
-    if not expected_key or not principal:
+    if (
+        not expected_key
+        or len(expected_key.encode("utf-8")) < MIN_APPROVAL_KEY_BYTES
+        or not principal
+        or not principal.strip()
+    ):
         raise HTTPException(
             status_code=503,
-            detail="Plan approval is not configured on this server",
+            detail=(
+                "Operator authentication is not securely configured; "
+                "the approval key must contain at least 32 UTF-8 bytes "
+                "and the principal must be non-empty"
+            ),
         )
 
     if not x_nito_approval_key or not hmac.compare_digest(
@@ -22,7 +34,7 @@ def require_approval_principal(
     ):
         raise HTTPException(
             status_code=401,
-            detail="Invalid plan approval credentials",
+            detail="Invalid operator credentials",
         )
 
     return principal

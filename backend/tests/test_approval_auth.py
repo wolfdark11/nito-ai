@@ -4,6 +4,9 @@ from fastapi import HTTPException
 from app.core.approval_auth import require_approval_principal
 
 
+STRONG_KEY = "nito-test-operator-key-32-bytes-minimum"
+
+
 def test_approval_auth_requires_server_configuration(monkeypatch):
     monkeypatch.delenv("NITO_APPROVAL_KEY", raising=False)
     monkeypatch.delenv("NITO_APPROVAL_PRINCIPAL", raising=False)
@@ -14,8 +17,29 @@ def test_approval_auth_requires_server_configuration(monkeypatch):
     assert exc.value.status_code == 503
 
 
+def test_approval_auth_rejects_weak_server_key(monkeypatch):
+    monkeypatch.setenv("NITO_APPROVAL_KEY", "short-key")
+    monkeypatch.setenv("NITO_APPROVAL_PRINCIPAL", "operator-1")
+
+    with pytest.raises(HTTPException) as exc:
+        require_approval_principal(STRONG_KEY)
+
+    assert exc.value.status_code == 503
+    assert "32 UTF-8 bytes" in exc.value.detail
+
+
+def test_approval_auth_rejects_blank_principal(monkeypatch):
+    monkeypatch.setenv("NITO_APPROVAL_KEY", STRONG_KEY)
+    monkeypatch.setenv("NITO_APPROVAL_PRINCIPAL", "   ")
+
+    with pytest.raises(HTTPException) as exc:
+        require_approval_principal(STRONG_KEY)
+
+    assert exc.value.status_code == 503
+
+
 def test_approval_auth_rejects_invalid_key(monkeypatch):
-    monkeypatch.setenv("NITO_APPROVAL_KEY", "expected-secret")
+    monkeypatch.setenv("NITO_APPROVAL_KEY", STRONG_KEY)
     monkeypatch.setenv("NITO_APPROVAL_PRINCIPAL", "operator-1")
 
     with pytest.raises(HTTPException) as exc:
@@ -25,7 +49,7 @@ def test_approval_auth_rejects_invalid_key(monkeypatch):
 
 
 def test_approval_auth_returns_configured_principal(monkeypatch):
-    monkeypatch.setenv("NITO_APPROVAL_KEY", "expected-secret")
+    monkeypatch.setenv("NITO_APPROVAL_KEY", STRONG_KEY)
     monkeypatch.setenv("NITO_APPROVAL_PRINCIPAL", "operator-1")
 
-    assert require_approval_principal("expected-secret") == "operator-1"
+    assert require_approval_principal(STRONG_KEY) == "operator-1"
