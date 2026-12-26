@@ -1,7 +1,13 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
+
+# Load the backend-local .env before importing modules that read environment
+# configuration. Existing process environment variables take precedence.
+load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env", override=False)
 
 from app.agents.asset_inventory import register_asset_inventory
 from app.agents.shodan_recon import register_shodan_recon
