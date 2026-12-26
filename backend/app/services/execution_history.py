@@ -1,4 +1,3 @@
-
 import json
 import sqlite3
 
@@ -9,108 +8,141 @@ from app.core.database import database
 
 class ExecutionHistory:
 
-    def create(
-        self,
-        task_id: str,
-        agent_id: str
-    ) -> int:
-
-        started_at = datetime.now(
-            timezone.utc
-        ).isoformat()
-
+    def create(self, task_id: str, agent_id: str) -> int:
+        started_at = datetime.now(timezone.utc).isoformat()
         try:
             with database.connect() as conn:
                 cursor = conn.execute(
                     """
                     INSERT INTO execution_history (
-                        task_id,
-                        agent_id,
-                        status,
-                        started_at
+                        task_id, agent_id, status, started_at
                     )
                     VALUES (?, ?, ?, ?)
                     """,
-                    (
-                        task_id,
-                        agent_id,
-                        "running",
-                        started_at
-                    )
+                    (task_id, agent_id, "running", started_at)
                 )
-
                 return cursor.lastrowid
-
         except sqlite3.IntegrityError as exc:
-            raise ValueError(
-                "Invalid task_id or agent_id"
-            ) from exc
+            raise ValueError("Invalid task_id or agent_id") from exc
 
-    def complete(
-        self,
-        execution_id: int,
-        result: dict
-    ) -> bool:
-
-        completed_at = datetime.now(
-            timezone.utc
-        ).isoformat()
-
+    def complete(self, execution_id: int, result: dict) -> bool:
+        completed_at = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
             cursor = conn.execute(
                 """
                 UPDATE execution_history
-                SET status = ?,
-                    result = ?,
-                    completed_at = ?
-                WHERE id = ?
-                AND status = 'running'
+                SET status = ?, result = ?, completed_at = ?
+                WHERE id = ? AND status = 'running'
                 """,
-                (
-                    "completed",
-                    json.dumps(result),
-                    completed_at,
-                    execution_id
-                )
+                ("completed", json.dumps(result), completed_at, execution_id)
             )
-
             return cursor.rowcount == 1
 
-    def fail(
-        self,
-        execution_id: int,
-        error: str
-    ) -> bool:
-
-        completed_at = datetime.now(
-            timezone.utc
-        ).isoformat()
-
+    def fail(self, execution_id: int, error: str) -> bool:
+        completed_at = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
             cursor = conn.execute(
                 """
                 UPDATE execution_history
-                SET status = ?,
-                    error = ?,
-                    completed_at = ?
-                WHERE id = ?
-                AND status = 'running'
+                SET status = ?, error = ?, completed_at = ?
+                WHERE id = ? AND status = 'running'
                 """,
-                (
-                    "failed",
-                    error,
-                    completed_at,
-                    execution_id
-                )
+                ("failed", error, completed_at, execution_id)
             )
-
             return cursor.rowcount == 1
 
-    def get_by_task(
-        self,
-        task_id: str
-    ) -> list[dict]:
+    def complete_task_execution(self, task_id: str, execution_id: int, result: dict) -> bool:
+        completed_at = datetime.now(timezone.utc).isoformat()
+        serialized_result = json.dumps(result)
+        with database.connect() as conn:
+            task_cursor = conn.execute(
+                """
+                UPDATE tasks
+                SET status = 'completed', result = ?, completed_at = ?
+                WHERE id = ? AND status = 'running'
+                """,
+                (serialized_result, completed_at, task_id)
+            )
+            history_cursor = conn.execute(
+                """
+                UPDATE execution_history
+                SET status = 'completed', result = ?, completed_at = ?
+                WHERE id = ? AND task_id = ? AND status = 'running'
+                """,
+                (serialized_result, completed_at, execution_id, task_id)
+            )
+            if task_cursor.rowcount != 1 or history_cursor.rowcount != 1:
+                raise RuntimeError("Task or execution history is no longer running")
+        return True
 
+    def fail_task_execution(self, task_id: str, execution_id: int, error: str) -> bool:
+        completed_at = datetime.now(timezone.utc).isoformat()
+        with database.connect() as conn:
+            task_cursor = conn.execute(
+                """
+                UPDATE tasks
+                SET status = 'failed', error = ?, completed_at = ?
+                WHERE id = ? AND status IN ('queued', 'running')
+                """,
+                (error, completed_at, task_id)
+            )
+            history_cursor = conn.execute(
+                """
+                UPDATE execution_history
+                SET status = 'failed', error = ?, completed_at = ?
+                WHERE id = ? AND task_id = ? AND status = 'running'
+                """,
+                (error, completed_at, execution_id, task_id)
+            )
+            if task_cursor.rowcount != 1 or history_cursor.rowcount != 1:
+                raise RuntimeError("Task or execution history is no longer active")
+        return True
+
+    def cancel_task_execution(self, task_id: str, execution_id: int, reason: str) -> bool:
+        completed_at = datetime.now(timezone.utc).isoformat()
+        with database.connect() as conn:
+            task_cursor = conn.execute(
+                """
+                UPDATE tasks
+                SET status = 'cancelled', error = ?, completed_at = ?
+                WHERE id = ? AND status = 'running'
+                """,
+                (reason, completed_at, task_id)
+            )
+            history_cursor = conn.execute(
+                """
+                UPDATE execution_history
+                SET status = 'cancelled', error = ?, completed_at = ?
+                WHERE id = ? AND task_id = ? AND status = 'running'
+                """,
+                (reason, completed_at, execution_id, task_id)
+            )
+            if task_cursor.rowcount != 1 or history_cursor.rowcount != 1:
+                raise RuntimeError("Task or execution history is no longer running")
+        return True
+
+    def recover_interrupted_task(self, task_id: str, error: str) -> int:
+        completed_at = datetime.now(timezone.utc).isoformat()
+        with database.connect() as conn:
+            task_cursor = conn.execute(
+                """
+                UPDATE tasks
+                SET status = 'failed', error = ?, completed_at = ?
+                WHERE id = ? AND status = 'running'
+                """,
+                (error, completed_at, task_id)
+            )
+            conn.execute(
+                """
+                UPDATE execution_history
+                SET status = 'failed', error = ?, completed_at = ?
+                WHERE task_id = ? AND status = 'running'
+                """,
+                (error, completed_at, task_id)
+            )
+            return task_cursor.rowcount
+
+    def get_by_task(self, task_id: str) -> list[dict]:
         with database.connect() as conn:
             rows = conn.execute(
                 """
@@ -121,11 +153,7 @@ class ExecutionHistory:
                 """,
                 (task_id,)
             ).fetchall()
-
-        return [
-            dict(row)
-            for row in rows
-        ]
+        return [dict(row) for row in rows]
 
 
 execution_history = ExecutionHistory()
