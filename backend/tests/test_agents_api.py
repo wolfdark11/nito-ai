@@ -1,7 +1,7 @@
 import pytest
 from fastapi import HTTPException
 
-from app.agents.registry import AgentRegistry
+from app.agents.registry import AgentAlreadyExistsError, AgentRegistry
 from app.api import agents as agents_api
 
 
@@ -11,7 +11,7 @@ class FakeAgentRegistry:
 
     def register(self, agent):
         if agent.id in self.agents:
-            raise ValueError("Agent already exists")
+            raise AgentAlreadyExistsError("Agent already exists")
         normalized = AgentRegistry._normalize_capabilities(agent.capabilities)
         stored = agent.model_copy(update={"capabilities": normalized})
         self.agents[agent.id] = stored
@@ -133,3 +133,29 @@ async def test_agent_api_allows_disabling_idle_agent(fake_registry):
     )
 
     assert response.status == "disabled"
+
+
+@pytest.mark.anyio
+async def test_agent_api_returns_409_for_duplicate_agent(fake_registry):
+    payload = agents_api.AgentCreate(id="duplicate-agent", name="Duplicate Agent")
+    await agents_api.create_agent(payload)
+
+    with pytest.raises(HTTPException) as error:
+        await agents_api.create_agent(payload)
+
+    assert error.value.status_code == 409
+
+
+@pytest.mark.anyio
+async def test_agent_api_returns_422_for_invalid_capabilities_on_create(fake_registry):
+    with pytest.raises(HTTPException) as error:
+        await agents_api.create_agent(
+            agents_api.AgentCreate(
+                id="invalid-create-agent",
+                name="Invalid Create Agent",
+                capabilities=["  "],
+            )
+        )
+
+    assert error.value.status_code == 422
+    assert fake_registry.get("invalid-create-agent") is None

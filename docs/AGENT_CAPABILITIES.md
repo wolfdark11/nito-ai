@@ -22,7 +22,7 @@ Use `POST /api/agents/`:
 }
 ```
 
-Capability values are trimmed and deduplicated case-insensitively. The first spelling is retained for display.
+Capability values are trimmed and deduplicated case-insensitively. The first spelling is retained for display. Each agent may have at most 32 capability labels, and each label is limited to 64 characters. Invalid values return HTTP 422; duplicate agent IDs return HTTP 409.
 
 ## Update capabilities
 
@@ -59,7 +59,7 @@ Use `POST /orchestrator/dispatch`:
 ```
 
 The Orchestrator:
-1. Validates that `required_capabilities` is a list of non-empty strings.
+1. Validates that `required_capabilities` is a list of non-empty strings, with at most 32 entries and 64 characters per entry.
 2. Selects an idle agent with a registered executor.
 3. Requires the agent to contain every requested capability (case-insensitive match).
 4. Rejects an explicitly requested agent if it is unavailable or lacks a required capability.

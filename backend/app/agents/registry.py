@@ -9,6 +9,12 @@ from pydantic import BaseModel, Field
 
 
 AgentStatus = Literal["idle", "running", "disabled"]
+MAX_CAPABILITIES = 32
+MAX_CAPABILITY_LENGTH = 64
+
+
+class AgentAlreadyExistsError(ValueError):
+    """Raised when an agent ID is already registered."""
 
 
 class Agent(BaseModel):
@@ -88,12 +94,19 @@ class AgentRegistry:
 
     @staticmethod
     def _normalize_capabilities(capabilities: list[str]) -> list[str]:
+        if len(capabilities) > MAX_CAPABILITIES:
+            raise ValueError(f"Capabilities cannot exceed {MAX_CAPABILITIES} entries")
+
         normalized = []
         seen = set()
         for capability in capabilities:
             if not isinstance(capability, str) or not capability.strip():
                 raise ValueError("Capabilities must contain non-empty strings")
             value = capability.strip()
+            if len(value) > MAX_CAPABILITY_LENGTH:
+                raise ValueError(
+                    f"Capability names cannot exceed {MAX_CAPABILITY_LENGTH} characters"
+                )
             key = value.casefold()
             if key not in seen:
                 normalized.append(value)
@@ -124,7 +137,7 @@ class AgentRegistry:
             return agent
 
         except sqlite3.IntegrityError:
-            raise ValueError("Agent already exists")
+            raise AgentAlreadyExistsError("Agent already exists")
 
     def get(self, agent_id: str) -> Agent | None:
         with self._connect() as conn:
