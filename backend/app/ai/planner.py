@@ -18,7 +18,7 @@ Return only one JSON object matching this schema:
       "id": "lowercase_identifier",
       "title": "string",
       "description": "string",
-      "action": "asset_inventory|configuration_audit|network_audit|web_application_audit|web_security_headers|report_generation",
+      "action": "asset_inventory|configuration_audit|web_application_audit|web_security_headers|report_generation",
       "agent_id": null,
       "required_capabilities": [],
       "depends_on": [],

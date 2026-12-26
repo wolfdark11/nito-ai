@@ -20,10 +20,13 @@ Set provider credentials and current model identifiers only in the backend proce
 
 | Variable | Purpose |
 | --- | --- |
+| `NITO_AI_OPENAI_BASE_URL` | OpenAI-compatible API base URL; defaults to `https://api.openai.com/v1` |
 | `NITO_AI_OPENAI_API_KEY` | OpenAI credential |
 | `NITO_AI_OPENAI_MODEL` | OpenAI model |
+| `NITO_AI_ANTHROPIC_BASE_URL` | Anthropic API base URL; defaults to `https://api.anthropic.com/v1` |
 | `NITO_AI_ANTHROPIC_API_KEY` | Anthropic credential |
 | `NITO_AI_ANTHROPIC_MODEL` | Anthropic model |
+| `NITO_AI_GEMINI_BASE_URL` | Gemini API base URL; defaults to Google's Generative Language API |
 | `NITO_AI_GEMINI_API_KEY` | Gemini credential |
 | `NITO_AI_GEMINI_MODEL` | Gemini model |
 | `NITO_AI_OLLAMA_BASE_URL` | Ollama endpoint; HTTP is restricted to loopback hosts, while remote HTTPS endpoints are treated as cloud providers |
@@ -38,13 +41,14 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_FALLBACKS` | Ordered fallback list, for example `anthropic:your-model-id,ollama:your-local-model` |
 | `NITO_AI_CLOUD_ENABLED` | Server-side cloud permission; defaults to false |
 | `NITO_AI_MAX_OUTPUT_TOKENS` | Global output-token ceiling; defaults to 4096 |
+| `NITO_AI_MAX_ESTIMATED_COST_USD` | Optional process-local estimated cloud-spend ceiling in USD; cloud calls fail closed unless valid prices are configured for each selected route |
 | `NITO_AI_TIMEOUT_SECONDS` | Per-request timeout from 1 to 180 seconds |
 | `NITO_AI_PRICE_PROVIDER_MODEL_INPUT_PER_MILLION` | Optional input price for usage estimation |
 | `NITO_AI_PRICE_PROVIDER_MODEL_OUTPUT_PER_MILLION` | Optional output price for usage estimation |
 
 Task-specific route variables use the task type in uppercase, such as `NITO_AI_ROUTE_PLANNING` or `NITO_AI_ROUTE_REPORTING`. Provider/model pairs in fallback configuration are tried in order, with at most four distinct routes. Transient failures receive one bounded retry before fallback. Reporting synthesis is deliberately more conservative: it uses the first eligible provider, one attempt, and a maximum 20-second provider timeout so the deterministic report can fall back within the execution budget.
 
-Cloud calls require both server-side `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`. Cloud-bound message text is passed through credential redaction. Only Ollama endpoints on `localhost` or a loopback IP are treated as local and exempt from cloud consent. A remote Ollama endpoint is treated as a cloud destination and requires both controls; its message text is redacted before transmission. Cloud use remains opt-in; a configured API key alone does not enable it.
+Cloud calls require both server-side `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`. Before transport, cloud-bound message text is scrubbed for common API keys, access/refresh tokens, passwords, generic `secret` and client-secret fields, the NITO operator approval key, Bearer tokens, and PEM private-key blocks. Quoted JSON/YAML-style values, including values containing spaces or escaped quotes, are redacted as a whole. This is a best-effort safety filter, not a data-loss-prevention guarantee; operators must still avoid sending secrets or sensitive target data to cloud providers. Only Ollama endpoints on `localhost` or a loopback IP are treated as local and exempt from cloud consent. A remote Ollama endpoint is treated as a cloud destination and requires both controls; its message text is redacted before transmission. Cloud use remains opt-in; a configured API key alone does not enable it.
 
 ## API
 
@@ -74,6 +78,6 @@ After reviewing the proposal, an operator can submit it to `POST /orchestrator/p
 
 ## Accounting and limitations
 
-Token usage is recorded in process memory. Estimated cost is available only when operator-supplied per-million-token rates are configured for the exact provider/model. These aggregates reset on process restart and are not a billing ledger. NITO currently supports one backend process per SQLite database; multi-worker shared accounting is not implemented.
+Token usage is recorded in process memory. Estimated cost is available only when operator-supplied per-million-token rates are configured for the exact provider/model. Set `NITO_AI_MAX_ESTIMATED_COST_USD` to activate a hard ceiling for estimated cloud spend. Before a cloud request, the gateway reserves a conservative prompt-byte estimate plus the requested output-token ceiling multiplied by the bounded retry count; reservations are atomic across concurrent requests in the process. If pricing is missing or invalid for a cloud route, that route is skipped while the budget is active. The gateway rejects requests when the remaining budget cannot cover the estimate. Local loopback Ollama requests are not charged against the cloud budget. Usage and reservations are process-local, reset on restart, and are not a billing ledger; configure a lower ceiling than the actual provider account limit and monitor provider billing separately. NITO currently supports one backend process per SQLite database; multi-worker shared accounting is not implemented.
 
 Provider errors are normalized and do not include response bodies or credential values. The gateway applies a global output-token ceiling, per-request timeout, bounded retries, and at most four configured provider routes.

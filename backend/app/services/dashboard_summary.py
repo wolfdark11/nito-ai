@@ -1,10 +1,18 @@
+import json
 from datetime import datetime, timezone
 
 from app.core.database import database
 from app.core.execution_engine import execution_engine
+from app.services.plan_store import plan_store
+
 from app.models.dashboard import (
     AgentPerformanceItem,
+    DashboardTaskItem,
     DashboardSummary,
+    DashboardPlanItem,
+    DashboardPlanStep,
+    DashboardRunItem,
+    DashboardRunStep,
     ExecutionEngineRuntime,
     RecentActivityItem,
 )
@@ -62,6 +70,172 @@ class DashboardSummaryService:
                 max_workers=execution_engine.max_workers,
             ),
         )
+
+    def get_runs(
+        self,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[DashboardRunItem]:
+        """Return bounded orchestration progress without step error details."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Dashboard run limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Dashboard run offset must be between 0 and 10000")
+
+        with database.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    r.run_id, r.session_id, r.status, r.created_at, r.updated_at,
+                    s.step_id, s.position, s.depends_on_json, s.status AS step_status,
+                    m.task_id
+                FROM orchestration_session_runs AS r
+                LEFT JOIN orchestration_session_run_steps AS s
+                    ON s.run_id = r.run_id
+                LEFT JOIN orchestration_step_tasks AS m
+                    ON m.run_id = s.run_id AND m.step_id = s.step_id
+                WHERE r.run_id IN (
+                    SELECT run_id
+                    FROM orchestration_session_runs
+                    ORDER BY created_at DESC, run_id DESC
+                    LIMIT ? OFFSET ?
+                )
+                ORDER BY r.created_at DESC, r.run_id DESC, s.position
+                """,
+                (limit, offset),
+            ).fetchall()
+
+        grouped = {}
+        for row in rows:
+            run_id = row["run_id"]
+            if run_id not in grouped:
+                grouped[run_id] = {
+                    "run_id": run_id,
+                    "session_id": row["session_id"],
+                    "status": row["status"],
+                    "created_at": datetime.fromisoformat(row["created_at"]),
+                    "updated_at": datetime.fromisoformat(row["updated_at"]),
+                    "steps": [],
+                }
+
+            if row["step_id"] is not None:
+                grouped[run_id]["steps"].append(
+                    DashboardRunStep(
+                        step_id=row["step_id"],
+                        position=row["position"],
+                        task_id=row["task_id"],
+                        depends_on=json.loads(row["depends_on_json"]),
+                        status=row["step_status"],
+                    )
+                )
+
+        return [
+            DashboardRunItem(
+                **run,
+                ready_step_ids=[
+                    step.step_id for step in run["steps"] if step.status == "ready"
+                ],
+            )
+            for run in grouped.values()
+        ]
+
+    def get_plans(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[DashboardPlanItem]:
+        """Return plan structure without forwarding step input payloads."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Dashboard plan limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Dashboard plan offset must be between 0 and 10000")
+
+        stored_plans = plan_store.list(limit=limit, offset=offset)
+        return [
+            DashboardPlanItem(
+                plan_id=stored.plan.plan_id,
+                goal=stored.plan.goal,
+                authorized_scope=stored.plan.authorized_scope,
+                status=stored.status,
+                created_at=stored.created_at,
+                steps=[
+                    DashboardPlanStep(
+                        id=step.id,
+                        title=step.title,
+                        action=step.action,
+                        depends_on=step.depends_on,
+                    )
+                    for step in stored.plan.steps
+                ],
+                requires_human_approval=stored.requires_human_approval,
+                executable=False,
+            )
+            for stored in stored_plans
+        ]
+
+    def get_tasks(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        status: str | None = None,
+    ) -> list[DashboardTaskItem]:
+        """Return task metadata only; payloads, results and errors stay private."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("Dashboard task limit must be between 1 and 100")
+        if isinstance(offset, bool) or not 0 <= offset <= 10000:
+            raise ValueError("Dashboard task offset must be between 0 and 10000")
+        allowed_statuses = {
+            "pending", "queued", "running", "completed", "failed", "cancelled"
+        }
+        if status is not None and status not in allowed_statuses:
+            raise ValueError("Unsupported dashboard task status")
+
+        with database.connect() as conn:
+            if status is None:
+                rows = conn.execute(
+                    """
+                    SELECT id, title, agent_id, status, created_at,
+                           started_at, completed_at
+                    FROM tasks
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT ? OFFSET ?
+                    """,
+                    (limit, offset),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT id, title, agent_id, status, created_at,
+                           started_at, completed_at
+                    FROM tasks
+                    WHERE status = ?
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT ? OFFSET ?
+                    """,
+                    (status, limit, offset),
+                ).fetchall()
+
+        return [
+            DashboardTaskItem(
+                id=row["id"],
+                title=row["title"],
+                agent_id=row["agent_id"],
+                status=row["status"],
+                created_at=datetime.fromisoformat(row["created_at"]),
+                started_at=(
+                    datetime.fromisoformat(row["started_at"])
+                    if row["started_at"] else None
+                ),
+                completed_at=(
+                    datetime.fromisoformat(row["completed_at"])
+                    if row["completed_at"] else None
+                ),
+            )
+            for row in rows
+        ]
 
     def get_agent_performance(
         self,
