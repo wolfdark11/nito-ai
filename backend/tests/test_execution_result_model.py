@@ -51,3 +51,36 @@ def test_execution_artifact_rejects_unknown_fields():
             "kind": "report",
             "unexpected": True,
         })
+
+
+def test_execution_result_rejects_payload_over_size_limit():
+    from app.models.execution import MAX_EXECUTION_RESULT_BYTES
+
+    oversized = "x" * (MAX_EXECUTION_RESULT_BYTES + 1)
+    with pytest.raises(ValidationError, match="cannot exceed"):
+        ExecutionResult.model_validate({
+            "success": True,
+            "output": {"oversized": oversized},
+        })
+
+
+def test_execution_result_limits_artifact_count():
+    from app.models.execution import MAX_EXECUTION_ARTIFACTS
+
+    artifacts = [
+        {"name": f"artifact-{index}", "kind": "report"}
+        for index in range(MAX_EXECUTION_ARTIFACTS + 1)
+    ]
+    with pytest.raises(ValidationError):
+        ExecutionResult.model_validate({
+            "success": True,
+            "artifacts": artifacts,
+        })
+
+
+def test_execution_result_limits_summary_length():
+    with pytest.raises(ValidationError):
+        ExecutionResult.model_validate({
+            "success": True,
+            "summary": "x" * 2001,
+        })
