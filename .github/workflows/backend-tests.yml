@@ -2,70 +2,9 @@ name: Backend Tests
 
 on:
   pull_request:
-    branches:
-      - main
-      - fix/execution-engine-ci-cancellation
-      - feature/ai-orchestrator-v1
-      - feature/orchestrator-capability-routing
-      - fix/task-queue-enqueue-rollback
-      - fix/protect-agent-runtime-status
-      - test/orchestrator-api-contract
-      - fix/agent-capability-validation
-      - fix/revalidate-capabilities-at-execution
-      - feature/structured-execution-results-v2
-      - feature/executor-timeout-controls
-      - feature/execution-retry-policies
-      - feature/orchestration-plan-validation
-      - feature/persisted-orchestration-approvals
-      - feature/secured-plan-approval-gate
-      - feature/orchestration-session-preparation
-      - feature/orchestration-step-scheduler
-      - feature/plan-task-materialization
-      - feature/plan-execution-coordinator
-      - fix/development-test-executor-bootstrap
-      - fix/authenticate-all-task-dispatch
-      - fix/secure-agent-and-task-api
-      - fix/require-strong-operator-key
-      - fix/unicode-safe-operator-auth
-      - fix/atomic-task-state-transitions
-      - test/concurrent-terminal-task-transitions
-      - fix/bound-execution-result-payloads
-      - fix/bound-task-and-plan-inputs
-      - fix/enforce-one-active-task-per-agent
-      - fix/sanitize-persisted-execution-errors
-  push:
-    branches:
-      - feature/execution-engine-reliability
-      - fix/execution-engine-ci-cancellation
-      - feature/ai-orchestrator-v1
-      - feature/orchestrator-capability-routing
-      - fix/task-queue-enqueue-rollback
-      - fix/protect-agent-runtime-status
-      - test/orchestrator-api-contract
-      - fix/agent-capability-validation
-      - fix/revalidate-capabilities-at-execution
-      - feature/structured-execution-results-v2
-      - feature/executor-timeout-controls
-      - feature/execution-retry-policies
-      - feature/orchestration-plan-validation
-      - feature/persisted-orchestration-approvals
-      - feature/secured-plan-approval-gate
-      - feature/orchestration-session-preparation
-      - feature/orchestration-step-scheduler
-      - feature/plan-task-materialization
-      - feature/plan-execution-coordinator
-      - fix/development-test-executor-bootstrap
-      - fix/authenticate-all-task-dispatch
-      - fix/secure-agent-and-task-api
-      - fix/require-strong-operator-key
-      - fix/unicode-safe-operator-auth
-      - fix/atomic-task-state-transitions
-      - test/concurrent-terminal-task-transitions
-      - fix/bound-execution-result-payloads
-      - fix/bound-task-and-plan-inputs
-      - fix/enforce-one-active-task-per-agent
-      - fix/sanitize-persisted-execution-errors
-      - fix/sanitize-api-error-responses
+
+concurrency:
+  group: backend-tests-${{ github.event.pull_request.number || github.ref }}
 
 jobs:
   test:
