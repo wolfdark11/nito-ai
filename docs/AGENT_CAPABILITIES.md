@@ -74,3 +74,8 @@ Capabilities are stored as JSON in the `agents.capabilities` SQLite column. Exis
 ## Security boundary
 
 Capability matching is a scheduling aid only. It must never be treated as proof of authorization. Before executing a task, an executor must validate the approved target, scope, permitted actions, and applicable rate or resource limits. Task input is untrusted data and must not be interpreted as instructions to bypass those checks.
+
+
+## Agent runtime status
+
+The agent status endpoint accepts only `idle` and `disabled` as operator-managed states. The `running` state is owned by the Execution Engine and cannot be set or overwritten through the public status API. Attempts to change a currently running agent return HTTP 409. This prevents manual status changes from making an executing agent appear available for new work.

@@ -24,7 +24,7 @@ class AgentCapabilitiesUpdate(BaseModel):
 
 
 class AgentStatusUpdate(BaseModel):
-    status: Literal["idle", "running", "disabled"]
+    status: Literal["idle", "disabled"]
 
 
 @router.get("/")
@@ -90,15 +90,18 @@ async def update_agent_status(
     agent_id: str,
     data: AgentStatusUpdate
 ):
-    agent = registry.update_status(
-        agent_id,
-        data.status
-    )
-
-    if agent is None:
+    current_agent = registry.get(agent_id)
+    if current_agent is None:
         raise HTTPException(
             status_code=404,
             detail="Agent not found"
         )
 
+    if current_agent.status == "running":
+        raise HTTPException(
+            status_code=409,
+            detail="A running agent's status is managed by the execution engine"
+        )
+
+    agent = registry.update_status(agent_id, data.status)
     return agent
