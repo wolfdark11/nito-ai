@@ -12,7 +12,7 @@ class OrchestrationError(Exception):
 
 
 class AgentOrchestrator:
-    """Deterministically assigns tasks to idle agents with registered executors."""
+    """Assigns tasks to idle agents whose capabilities satisfy task requirements."""
 
     def __init__(
         self,
@@ -30,7 +30,28 @@ class AgentOrchestrator:
     async def _db(self, function, *args):
         return await asyncio.to_thread(function, *args)
 
-    async def _select_agent(self, requested_agent_id: str | None) -> Agent:
+    @staticmethod
+    def _required_capabilities(data: TaskCreate) -> set[str]:
+        raw = data.input.get("required_capabilities", [])
+        if (
+            not isinstance(raw, list)
+            or any(not isinstance(item, str) or not item.strip() for item in raw)
+        ):
+            raise OrchestrationError(
+                "required_capabilities must be a list of non-empty strings"
+            )
+        return {item.strip().casefold() for item in raw}
+
+    @staticmethod
+    def _supports(agent: Agent, required: set[str]) -> bool:
+        available = {item.strip().casefold() for item in agent.capabilities}
+        return required.issubset(available)
+
+    async def _select_agent(
+        self,
+        requested_agent_id: str | None,
+        required_capabilities: set[str],
+    ) -> Agent:
         agents, queued_tasks = await asyncio.gather(
             self._db(self.agent_registry.list_all),
             self._db(self.tasks.list_tasks, "queued"),
@@ -52,6 +73,10 @@ class AgentOrchestrator:
                 raise OrchestrationError("Requested agent already has a queued task")
             if self.executors.get(agent.id) is None:
                 raise OrchestrationError("Requested agent has no registered executor")
+            if not self._supports(agent, required_capabilities):
+                raise OrchestrationError(
+                    "Requested agent does not support required capabilities"
+                )
             return agent
 
         for agent in agents:
@@ -59,14 +84,21 @@ class AgentOrchestrator:
                 agent.status == "idle"
                 and agent.id not in reserved_agent_ids
                 and self.executors.get(agent.id) is not None
+                and self._supports(agent, required_capabilities)
             ):
                 return agent
 
-        raise OrchestrationError("No eligible idle agent with a registered executor")
+        raise OrchestrationError(
+            "No eligible idle agent with the required capabilities and a registered executor"
+        )
 
     async def dispatch(self, data: TaskCreate) -> Task:
         async with self._dispatch_lock:
-            agent = await self._select_agent(data.agent_id)
+            required_capabilities = self._required_capabilities(data)
+            agent = await self._select_agent(
+                data.agent_id,
+                required_capabilities,
+            )
             assigned_data = data.model_copy(update={"agent_id": agent.id})
             task = await self._db(self.tasks.create_task, assigned_data)
             queued = False
@@ -80,8 +112,6 @@ class AgentOrchestrator:
                     try:
                         await self._db(self.tasks.update_status, task.id, "cancelled")
                     except Exception:
-                        # Preserve the original dispatch error; startup recovery
-                        # and task diagnostics can handle any exceptional DB issue.
                         pass
                 else:
                     try:

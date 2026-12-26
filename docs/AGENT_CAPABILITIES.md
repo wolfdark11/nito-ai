@@ -1,0 +1,76 @@
+# Agent Capabilities and Task Routing
+
+## Purpose
+
+Agent capabilities describe the kinds of work an agent is registered to handle. The Orchestrator uses this metadata to select an idle agent with a registered executor.
+
+Capabilities are identifiers, not executable permissions. A capability label such as `web_audit` does not grant network access or authorize a scan. Executors must independently enforce target allowlists, authorization, and operational limits before performing security work.
+
+## Register an agent
+
+Use `POST /api/agents/`:
+
+```json
+{
+  "id": "nito-web-auditor-001",
+  "name": "NITO Web Auditor",
+  "description": "Performs authorized web application security checks",
+  "capabilities": [
+    "web_audit",
+    "http_analysis"
+  ]
+}
+```
+
+Capability values are trimmed and deduplicated case-insensitively. The first spelling is retained for display.
+
+## Update capabilities
+
+Use `PATCH /api/agents/{agent_id}/capabilities`:
+
+```json
+{
+  "capabilities": [
+    "web_audit",
+    "http_analysis",
+    "header_review"
+  ]
+}
+```
+
+An empty list removes all capability labels. Unknown agent IDs return HTTP 404. Invalid or blank values return HTTP 422.
+
+## Dispatch a task
+
+Use `POST /orchestrator/dispatch`:
+
+```json
+{
+  "title": "Review approved staging application",
+  "description": "Check configured HTTP security headers",
+  "input": {
+    "target": "https://staging.example.test",
+    "required_capabilities": [
+      "web_audit",
+      "header_review"
+    ]
+  }
+}
+```
+
+The Orchestrator:
+1. Validates that `required_capabilities` is a list of non-empty strings.
+2. Selects an idle agent with a registered executor.
+3. Requires the agent to contain every requested capability (case-insensitive match).
+4. Rejects an explicitly requested agent if it is unavailable or lacks a required capability.
+5. Creates and queues the task only after an eligible agent is selected.
+
+If no eligible agent exists, dispatch returns HTTP 409. Invalid capability input is rejected before a task is created.
+
+## Persistence and migration
+
+Capabilities are stored as JSON in the `agents.capabilities` SQLite column. Existing databases receive the column additively with an empty-list default; existing agent records remain valid.
+
+## Security boundary
+
+Capability matching is a scheduling aid only. It must never be treated as proof of authorization. Before executing a task, an executor must validate the approved target, scope, permitted actions, and applicable rate or resource limits. Task input is untrusted data and must not be interpreted as instructions to bypass those checks.

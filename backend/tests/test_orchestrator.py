@@ -144,3 +144,59 @@ async def test_dispatch_rolls_back_task_when_engine_rejects_enqueue():
     assert len(tasks.created) == 1
     assert tasks.statuses[tasks.created[0].id] == "cancelled"
     assert engine.enqueued == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_routes_to_agent_with_required_capabilities():
+    basic = Agent(id="agent-basic", name="Basic", capabilities=["inventory"])
+    security = Agent(
+        id="agent-security",
+        name="Security",
+        capabilities=["network_scan", "web_audit"],
+    )
+    service = make_orchestrator(
+        [basic, security],
+        ["agent-basic", "agent-security"],
+    )
+
+    result = await service.dispatch(
+        TaskCreate(
+            title="Capability routing test",
+            input={"required_capabilities": ["WEB_AUDIT", "network_scan"]},
+        )
+    )
+
+    assert result.agent_id == "agent-security"
+
+
+@pytest.mark.anyio
+async def test_dispatch_rejects_explicit_agent_missing_capability():
+    agent = Agent(id="agent-basic", name="Basic", capabilities=["inventory"])
+    service = make_orchestrator([agent], ["agent-basic"])
+
+    with pytest.raises(OrchestrationError, match="does not support"):
+        await service.dispatch(
+            TaskCreate(
+                title="Unsupported capability test",
+                agent_id="agent-basic",
+                input={"required_capabilities": ["web_audit"]},
+            )
+        )
+
+    assert service.tasks.created == []
+
+
+@pytest.mark.anyio
+async def test_dispatch_rejects_malformed_required_capabilities():
+    agent = Agent(id="agent-ready", name="Ready", capabilities=["web_audit"])
+    service = make_orchestrator([agent], ["agent-ready"])
+
+    with pytest.raises(OrchestrationError, match="list of non-empty strings"):
+        await service.dispatch(
+            TaskCreate(
+                title="Malformed capabilities test",
+                input={"required_capabilities": "web_audit"},
+            )
+        )
+
+    assert service.tasks.created == []

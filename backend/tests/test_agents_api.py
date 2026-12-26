@@ -1,0 +1,96 @@
+import pytest
+from fastapi import HTTPException
+
+from app.agents.registry import AgentRegistry
+from app.api import agents as agents_api
+
+
+class FakeAgentRegistry:
+    def __init__(self):
+        self.agents = {}
+
+    def register(self, agent):
+        if agent.id in self.agents:
+            raise ValueError("Agent already exists")
+        normalized = AgentRegistry._normalize_capabilities(agent.capabilities)
+        stored = agent.model_copy(update={"capabilities": normalized})
+        self.agents[agent.id] = stored
+        return stored
+
+    def get(self, agent_id):
+        return self.agents.get(agent_id)
+
+    def list_all(self):
+        return list(self.agents.values())
+
+    def update_capabilities(self, agent_id, capabilities):
+        normalized = AgentRegistry._normalize_capabilities(capabilities)
+        agent = self.agents.get(agent_id)
+        if agent is None:
+            return None
+        updated = agent.model_copy(update={"capabilities": normalized})
+        self.agents[agent_id] = updated
+        return updated
+
+
+@pytest.fixture
+def fake_registry(monkeypatch):
+    registry = FakeAgentRegistry()
+    monkeypatch.setattr(agents_api, "registry", registry)
+    return registry
+
+
+@pytest.mark.anyio
+async def test_agent_api_registers_and_returns_capabilities(fake_registry):
+    response = await agents_api.create_agent(
+        agents_api.AgentCreate(
+            id="api-agent",
+            name="API Agent",
+            capabilities=[" web_audit ", "WEB_AUDIT", "http_analysis"],
+        )
+    )
+
+    assert response.capabilities == ["web_audit", "http_analysis"]
+
+
+@pytest.mark.anyio
+async def test_agent_api_updates_capabilities(fake_registry):
+    await agents_api.create_agent(
+        agents_api.AgentCreate(id="update-agent", name="Update Agent")
+    )
+
+    response = await agents_api.update_agent_capabilities(
+        "update-agent",
+        agents_api.AgentCapabilitiesUpdate(
+            capabilities=["network_scan", "http_analysis"]
+        ),
+    )
+
+    assert response.capabilities == ["network_scan", "http_analysis"]
+
+
+@pytest.mark.anyio
+async def test_agent_api_returns_404_for_unknown_agent_capability_update(fake_registry):
+    with pytest.raises(HTTPException) as error:
+        await agents_api.update_agent_capabilities(
+            "missing-agent",
+            agents_api.AgentCapabilitiesUpdate(capabilities=["web_audit"]),
+        )
+
+    assert error.value.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_agent_api_rejects_blank_capabilities_with_422(fake_registry):
+    await agents_api.create_agent(
+        agents_api.AgentCreate(id="invalid-agent", name="Invalid Agent")
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await agents_api.update_agent_capabilities(
+            "invalid-agent",
+            agents_api.AgentCapabilitiesUpdate(capabilities=["web_audit", "  "]),
+        )
+
+    assert error.value.status_code == 422
+    assert fake_registry.get("invalid-agent").capabilities == []

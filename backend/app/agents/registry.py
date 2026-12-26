@@ -1,4 +1,4 @@
-
+import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -15,6 +15,7 @@ class Agent(BaseModel):
     id: str
     name: str
     description: str = ""
+    capabilities: list[str] = Field(default_factory=list)
     status: AgentStatus = "idle"
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
@@ -42,6 +43,9 @@ class AgentRegistry:
         try:
             yield conn
             conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             conn.close()
 
@@ -52,37 +56,66 @@ class AgentRegistry:
                     id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     description TEXT NOT NULL DEFAULT '',
+                    capabilities TEXT NOT NULL DEFAULT '[]',
                     status TEXT NOT NULL
                         CHECK(status IN ('idle', 'running', 'disabled')),
                     created_at TEXT NOT NULL
                 )
             """)
 
+            columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(agents)")
+            }
+            if "capabilities" not in columns:
+                conn.execute("""
+                    ALTER TABLE agents
+                    ADD COLUMN capabilities TEXT NOT NULL DEFAULT '[]'
+                """)
+
     def _row_to_agent(self, row):
         if row is None:
             return None
 
+        capabilities = json.loads(row["capabilities"])
         return Agent(
             id=row["id"],
             name=row["name"],
             description=row["description"],
+            capabilities=capabilities,
             status=row["status"],
             created_at=datetime.fromisoformat(row["created_at"])
         )
 
+    @staticmethod
+    def _normalize_capabilities(capabilities: list[str]) -> list[str]:
+        normalized = []
+        seen = set()
+        for capability in capabilities:
+            if not isinstance(capability, str) or not capability.strip():
+                raise ValueError("Capabilities must contain non-empty strings")
+            value = capability.strip()
+            key = value.casefold()
+            if key not in seen:
+                normalized.append(value)
+                seen.add(key)
+        return normalized
+
     def register(self, agent: Agent) -> Agent:
+        capabilities = self._normalize_capabilities(agent.capabilities)
+        agent = agent.model_copy(update={"capabilities": capabilities})
         try:
             with self._connect() as conn:
                 conn.execute(
                     """
                     INSERT INTO agents
-                    (id, name, description, status, created_at)
-                    VALUES (?, ?, ?, ?, ?)
+                    (id, name, description, capabilities, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
                     """,
                     (
                         agent.id,
                         agent.name,
                         agent.description,
+                        json.dumps(agent.capabilities),
                         agent.status,
                         agent.created_at.isoformat()
                     )
@@ -110,12 +143,27 @@ class AgentRegistry:
 
         return [self._row_to_agent(row) for row in rows]
 
+    def update_capabilities(
+        self,
+        agent_id: str,
+        capabilities: list[str],
+    ) -> Agent | None:
+        normalized = self._normalize_capabilities(capabilities)
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "UPDATE agents SET capabilities = ? WHERE id = ?",
+                (json.dumps(normalized), agent_id)
+            )
+            if cursor.rowcount == 0:
+                return None
+
+        return self.get(agent_id)
+
     def update_status(
         self,
         agent_id: str,
         status: AgentStatus
     ) -> Agent | None:
-
         with self._connect() as conn:
             cursor = conn.execute(
                 """
