@@ -43,7 +43,10 @@ async def validate_plan(data: ExecutionPlan):
 
 
 @router.post("/plans", response_model=StoredExecutionPlan, status_code=201)
-async def create_plan(data: ExecutionPlan):
+async def create_plan(
+    data: ExecutionPlan,
+    principal: str = Depends(require_approval_principal),
+):
     """Persist a validated plan in a non-executable approval-pending state."""
     validate_execution_plan(data)
     try:
@@ -53,7 +56,10 @@ async def create_plan(data: ExecutionPlan):
 
 
 @router.get("/plans/{plan_id}", response_model=StoredExecutionPlan)
-async def get_plan(plan_id: str):
+async def get_plan(
+    plan_id: str,
+    principal: str = Depends(require_approval_principal),
+):
     stored_plan = plan_store.get(plan_id)
     if stored_plan is None:
         raise HTTPException(status_code=404, detail="Plan not found")

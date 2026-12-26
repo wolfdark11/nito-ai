@@ -8,27 +8,53 @@ generation. Unsupported actions and invalid dependency graphs are rejected.
 ## Validation and persistence
 
 - `POST /orchestrator/plans/validate` validates a plan and returns its
-  deterministic topological order.
+  deterministic topological order. This stateless operation does not persist
+  data or dispatch work.
 - `POST /orchestrator/plans` stores it in SQLite as `pending_approval`.
 - `GET /orchestrator/plans/{plan_id}` retrieves the plan.
 
-## Authenticated approval and dispatch
+## Operator authentication
 
 The operator credential is configured with `NITO_APPROVAL_KEY` and
 `NITO_APPROVAL_PRINCIPAL`. The key is compared using a constant-time
-comparison. Approval records are inserted once into an immutable SQLite
-audit table.
+comparison. Protected endpoints require the `x-nito-approval-key` header.
+The same operator identity is used for approval audit records.
 
-Every endpoint that can queue or dispatch work requires the same
-`x-nito-approval-key` header:
+All agent management and agent inventory endpoints require authentication:
+
+- `GET /api/agents/`
+- `GET /api/agents/{agent_id}`
+- `POST /api/agents/`
+- `PATCH /api/agents/{agent_id}/capabilities`
+- `PATCH /api/agents/{agent_id}/status`
+
+All task creation, retrieval, listing, and queueing endpoints require
+authentication:
+
+- `POST /tasks/`
+- `GET /tasks/`
+- `GET /tasks/{task_id}`
+- `POST /tasks/{task_id}/queue`
+
+Persisted orchestration plan access and all state-changing orchestration
+operations require authentication, including plan creation/retrieval,
+approval, session preparation/retrieval, run creation, task materialization,
+direct dispatch, and run advancement. The stateless plan-validation endpoint
+is intentionally public because it does not persist or execute anything.
+The root and health endpoints expose only service status.
+
+## Authenticated approval and dispatch
+
+Approval records are inserted once into an immutable SQLite audit table.
+The following endpoints can queue or dispatch work and require the operator
+credential:
 
 - `POST /orchestrator/dispatch`
 - `POST /orchestrator/runs/{run_id}/advance`
 - `POST /tasks/{task_id}/queue`
 
-The task creation endpoint only creates a pending record. It does not queue
-or execute that task. Plan validation and plan creation also remain
-non-executing operations.
+Task creation only creates a pending record; it does not queue or execute
+that task. Plan creation and validation also do not start execution.
 
 ## Sessions, runs, and task materialization
 
