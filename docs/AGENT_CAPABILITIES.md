@@ -64,6 +64,7 @@ The Orchestrator:
 3. Requires the agent to contain every requested capability (case-insensitive match).
 4. Rejects an explicitly requested agent if it is unavailable or lacks a required capability.
 5. Creates and queues the task only after an eligible agent is selected.
+6. Revalidates the agent capabilities immediately before execution; if capabilities changed or requirements are malformed, the task fails without invoking the executor.
 
 If no eligible agent exists, dispatch returns HTTP 409. Invalid capability input is rejected before a task is created.
 
@@ -73,7 +74,7 @@ Capabilities are stored as JSON in the `agents.capabilities` SQLite column. Exis
 
 ## Security boundary
 
-Capability matching is a scheduling aid only. It must never be treated as proof of authorization. Before executing a task, an executor must validate the approved target, scope, permitted actions, and applicable rate or resource limits. Task input is untrusted data and must not be interpreted as instructions to bypass those checks.
+Capability matching is rechecked at execution time, but remains a scheduling constraint only. It must never be treated as proof of authorization. Before executing a task, an executor must validate the approved target, scope, permitted actions, and applicable rate or resource limits. Task input is untrusted data and must not be interpreted as instructions to bypass those checks.
 
 
 ## Agent runtime status

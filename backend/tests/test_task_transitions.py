@@ -35,3 +35,30 @@ def test_invalid_transition_does_not_change_task():
             task_manager.delete_task(task.id)
         with registry._connect() as conn:
             conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
+
+
+def test_queued_task_can_fail_before_execution_starts():
+    agent_id = "nito-queued-failure-transition-agent"
+    registry.register(Agent(id=agent_id, name="Queued Failure Transition Agent"))
+    task = None
+
+    try:
+        task = task_manager.create_task(TaskCreate(
+            title="Queued Failure Transition",
+            agent_id=agent_id,
+        ))
+        task_manager.update_status(task.id, "queued")
+
+        failed = task_manager.update_status(
+            task.id, "failed", error="Pre-execution validation failed"
+        )
+
+        assert failed.status == "failed"
+        assert failed.error == "Pre-execution validation failed"
+        assert failed.started_at is None
+        assert failed.completed_at is not None
+    finally:
+        if task is not None:
+            task_manager.delete_task(task.id)
+        with registry._connect() as conn:
+            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
