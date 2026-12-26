@@ -18,6 +18,13 @@ SHODAN_MAX_RESULTS = 100
 SHODAN_API_URL = "https://api.shodan.io/shodan/host/search"
 
 
+def is_enrichment_configured() -> bool:
+    """Return whether Shodan or its optional InternetDB fallback is enabled."""
+    return bool(os.environ.get(SHODAN_API_KEY_ENV, "").strip()) or (
+        os.environ.get(SHODAN_INTERNETDB_ENABLED_ENV, "").strip().casefold() == "true"
+    )
+
+
 def _in_scope(hostname: str, target: str) -> bool:
     try:
         normalized = normalize_domain(hostname)
