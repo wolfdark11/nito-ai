@@ -67,6 +67,8 @@ def get_task(
 )
 def get_task_execution_history(
     task_id: str,
+    limit: int = Query(default=50, ge=1, le=100),
+    before_id: int | None = Query(default=None, gt=0),
     principal: str = Depends(require_approval_principal),
 ):
     """Return the execution audit history for an authenticated operator."""
@@ -75,7 +77,11 @@ def get_task_execution_history(
         raise HTTPException(status_code=404, detail="Task not found")
 
     try:
-        return execution_history.get_by_task(task_id)
+        return execution_history.get_by_task(
+            task_id,
+            limit=limit,
+            before_id=before_id,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=500,

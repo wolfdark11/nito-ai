@@ -21,8 +21,10 @@ class FakeExecutionHistory:
     def __init__(self, records=None, error=None):
         self.records = records or []
         self.error = error
+        self.calls = []
 
-    def get_by_task(self, task_id):
+    def get_by_task(self, task_id, *, limit=50, before_id=None):
+        self.calls.append((task_id, limit, before_id))
         if self.error:
             raise self.error
         return self.records
@@ -84,3 +86,20 @@ def test_task_history_endpoint_hides_internal_errors(monkeypatch):
     assert exc.value.status_code == 500
     assert exc.value.detail == "Execution history could not be retrieved"
     assert "secret" not in exc.value.detail
+
+
+
+def test_task_history_endpoint_passes_pagination_arguments(monkeypatch):
+    task = Task(id="history-task", title="History task")
+    history = FakeExecutionHistory([])
+    monkeypatch.setattr(tasks_api, "task_manager", FakeTaskManager(task))
+    monkeypatch.setattr(tasks_api, "execution_history", history)
+
+    result = tasks_api.get_task_execution_history(
+        task.id,
+        limit=25,
+        before_id=500,
+    )
+
+    assert result == []
+    assert history.calls == [(task.id, 25, 500)]

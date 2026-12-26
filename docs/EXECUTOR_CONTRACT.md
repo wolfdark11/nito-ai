@@ -65,7 +65,9 @@ the backend.
 ## Execution history API
 
 Authenticated operators can retrieve the ordered execution attempts for a task
-with `GET /tasks/{task_id}/history`. Each record includes the execution ID,
+with `GET /tasks/{task_id}/history`. The endpoint accepts `limit` from 1 to
+100 (default 50) and an optional `before_id` cursor for older records. Each
+record includes the execution ID,
 agent ID, lifecycle status, timestamps, validated result, and sanitized error
 message. A missing task returns `404`; unexpected storage failures return a
 generic server error without exposing database details.
