@@ -87,7 +87,7 @@ The React operator dashboard consumes authenticated endpoints for operational da
 - `GET /api/agents/` for agent metadata.
 - `GET /ai/providers` and `/ai/usage`; plan and run lists use their payload-minimized dashboard endpoints.
 
-The browser console supports creating pending tasks with a registered, non-disabled agent and an explicit authorization/scope confirmation. Queueing a pending task starts execution and therefore requires a separate browser confirmation; cancellation is available only before execution begins. The selected agent remains responsible for enforcing its server-configured target scope, and task-supplied scope overrides are rejected by the scoped security agents. The console does not yet expose plan approval, materialization, run advancement, or AI provider configuration writes. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
+The browser console supports creating pending tasks with a registered, non-disabled agent and an explicit authorization/scope confirmation. Queueing a pending task starts execution and therefore requires a separate browser confirmation; cancellation is available only before execution begins. The Plans page supports generating an AI plan proposal with cloud use disabled, reviewing and editing the proposal JSON, explicitly confirming authorization, saving the plan, recording human approval, preparing a session, creating a run, materializing pending tasks, advancing one orchestration step at a time, and restoring a saved plan with its latest session and run. The Research page shows the discovery map, hypotheses, evidence provenance, verification summary, and research loop preview, and provides explicit actions to generate hypotheses, run specialist critique, step the research loop, and link a completed Kali import task. The selected agent remains responsible for enforcing its server-configured target scope, and task-supplied scope overrides are rejected by the scoped security agents. AI provider configuration writes and direct hypothesis status changes are not exposed in the console; verification uses the Investigation Memory evidence gate through the API. The operator key is held in React memory only; disconnect or 15 minutes of inactivity clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
 
 
 ## Cross-origin dashboard deployments
@@ -97,5 +97,7 @@ For a separately hosted dashboard, configure the backend environment variable
 for example `https://dashboard.example.com`. The backend rejects wildcard
 origins, URL paths, credentials, and non-loopback plain HTTP origins. When the
 allowlist is empty, cross-origin browser access remains disabled. The CORS
-policy permits only GET requests and the `X-Nito-Approval-Key` request header;
-it does not enable cross-origin state-changing API calls.
+policy permits only GET and POST requests and the `Content-Type` and
+`X-Nito-Approval-Key` request headers. It does not enable credentialed
+cross-origin requests. Cross-origin calls still require a valid operator key;
+requests without one fail with 401.
