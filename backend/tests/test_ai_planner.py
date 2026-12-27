@@ -64,3 +64,41 @@ async def test_planner_rejects_invalid_provider_output():
             goal="Review service",
             authorized_scope="example.test only",
         )
+
+
+
+class ReportConsentGateway:
+    async def generate(self, request):
+        return AIResponse(
+            provider="ollama",
+            model="test-model",
+            content=json.dumps({
+                "steps": [{
+                    "id": "report",
+                    "title": "Generate assessment report",
+                    "action": "report_generation",
+                    "input": {
+                        "target": "example.test",
+                        "findings": [],
+                        "ai_assist": True,
+                        "allow_cloud": True,
+                    },
+                }],
+            }),
+            usage=TokenUsage(total_tokens=10),
+        )
+
+
+@pytest.mark.anyio
+async def test_planner_cannot_grant_ai_report_or_cloud_consent():
+    planner = AIPlanner(ReportConsentGateway())
+
+    plan = await planner.propose(
+        goal="Prepare a security report",
+        authorized_scope="example.test only",
+        allow_cloud=True,
+    )
+
+    assert plan.steps[0].action == "report_generation"
+    assert plan.steps[0].input["ai_assist"] is False
+    assert plan.steps[0].input["allow_cloud"] is False

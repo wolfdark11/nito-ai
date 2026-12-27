@@ -26,7 +26,7 @@ Return only one JSON object matching this schema:
     }
   ]
 }
-Use only the supplied user-declared scope. Never broaden it, infer permission, or include exploit, credential theft, persistence, evasion, or destructive actions. Do not claim that authorization has been independently verified. If the request is ambiguous, return a minimal proposal that clearly requires human clarification. Plans are proposals only and must be reviewed and explicitly approved by a human."""
+Use only the supplied user-declared scope. Never broaden it, infer permission, or include exploit, credential theft, persistence, evasion, or destructive actions. Do not claim that authorization has been independently verified. If the request is ambiguous, return a minimal proposal that clearly requires human clarification. Plans are proposals only and must be reviewed and explicitly approved by a human. Never grant AI-assisted report processing or cloud data-sharing consent on the user's behalf; report steps must default to ai_assist=false and allow_cloud=false."""
 
 
 class AIPlanner:
@@ -65,6 +65,11 @@ class AIPlanner:
                 for step in steps:
                     if isinstance(step, dict):
                         step["agent_id"] = None
+                        if step.get("action") == "report_generation":
+                            step_input = step.get("input")
+                            if isinstance(step_input, dict):
+                                step_input["ai_assist"] = False
+                                step_input["allow_cloud"] = False
             plan = ExecutionPlan.model_validate(payload)
         except (json.JSONDecodeError, ValueError) as exc:
             raise ValueError("AI provider did not return a valid NITO execution plan") from exc

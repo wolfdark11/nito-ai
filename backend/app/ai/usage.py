@@ -1,4 +1,5 @@
 from collections import defaultdict
+from math import isfinite
 from threading import Lock
 
 from app.ai.schemas import TokenUsage
@@ -21,12 +22,19 @@ class UsageTracker:
             try:
                 input_price = float(input_rate)
                 output_price = float(output_rate)
-                if input_price < 0 or output_price < 0:
-                    raise ValueError("Rates cannot be negative")
-                estimated = (
+                if (
+                    not isfinite(input_price)
+                    or not isfinite(output_price)
+                    or input_price < 0
+                    or output_price < 0
+                ):
+                    raise ValueError("Rates must be finite and non-negative")
+                candidate = (
                     usage.input_tokens * input_price
                     + usage.output_tokens * output_price
                 ) / 1_000_000
+                if isfinite(candidate):
+                    estimated = candidate
             except ValueError:
                 estimated = None
         with self._lock:

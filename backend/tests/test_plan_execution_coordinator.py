@@ -115,6 +115,7 @@ async def test_coordinator_dispatches_steps_in_dependency_order(coordinator_cont
     assert second_task.input["dependency_results"]["inventory"]["result"] == {
         "success": True,
         "summary": "Completed by test executor",
+        "output": {},
     }
 
 
@@ -214,7 +215,7 @@ def test_pending_task_enrichment_enforces_payload_limits(coordinator_context):
     with pytest.raises(ValueError, match="cannot exceed"):
         tasks.update_pending_input(
             task_id,
-            {"dependency_results": {"inventory": {"output": "x" * 70000}}},
+            {"dependency_results": {"inventory": {"output": ["x" * 8000 for _ in range(9)]}}},
         )
 
 

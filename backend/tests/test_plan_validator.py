@@ -137,3 +137,20 @@ def test_plan_accepts_specific_web_security_headers_action():
     }])
 
     assert validate_execution_plan(plan).execution_order == ["headers"]
+
+
+
+def test_plan_rejects_caller_supplied_dependency_results():
+    with pytest.raises(ValidationError, match="reserved for trusted orchestration"):
+        make_plan([
+            {
+                "id": "report",
+                "title": "Generate assessment report",
+                "action": "report_generation",
+                "input": {
+                    "target": "example.test",
+                    "findings": [],
+                    "dependency_results": {},
+                },
+            }
+        ])

@@ -67,3 +67,23 @@ async def test_usage_tracker_estimates_cost_only_with_configured_rates(monkeypat
 
     assert response.estimated_cost_usd == pytest.approx(4.0)
     assert gateway.usage.snapshot()["openai:test-model"]["requests"] == 1
+
+
+
+@pytest.mark.parametrize("rate", ["nan", "inf", "-inf", "-1"])
+def test_usage_tracker_ignores_non_finite_or_negative_price_rates(monkeypatch, rate):
+    from app.ai.usage import UsageTracker
+
+    monkeypatch.setenv("NITO_AI_PRICE_OPENAI_TEST_MODEL_INPUT_PER_MILLION", rate)
+    monkeypatch.setenv("NITO_AI_PRICE_OPENAI_TEST_MODEL_OUTPUT_PER_MILLION", "1")
+    tracker = UsageTracker()
+
+    estimated = tracker.record(
+        "openai",
+        "test-model",
+        TokenUsage(input_tokens=10, output_tokens=5, total_tokens=15),
+    )
+
+    assert estimated is None
+    assert tracker.snapshot()["openai:test-model"]["requests"] == 1
+    assert tracker.snapshot()["openai:test-model"]["estimated_cost_usd"] == 0.0

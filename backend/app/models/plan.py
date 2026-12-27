@@ -31,6 +31,10 @@ class PlanStep(BaseModel):
 
     @model_validator(mode="after")
     def validate_input_payload(self):
+        if "dependency_results" in self.input:
+            raise ValueError(
+                "dependency_results is reserved for trusted orchestration handoff"
+            )
         validate_json_payload(self.input, label=f"Plan step '{self.id}' input")
         return self
 

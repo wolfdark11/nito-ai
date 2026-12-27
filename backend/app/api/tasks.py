@@ -128,6 +128,11 @@ def retry_task(
             status_code=409,
             detail="Only failed or cancelled tasks can be retried",
         )
+    if task_manager.is_orchestration_managed(source.id):
+        raise HTTPException(
+            status_code=409,
+            detail="Orchestration-managed tasks must be retried through a new plan run",
+        )
 
     retry_data = TaskCreate(
         title=source.title,

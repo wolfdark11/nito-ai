@@ -1,5 +1,6 @@
 import asyncio
 
+from app.models.execution import ExecutionResult
 from app.models.run import PlanExecutionProgress
 from app.services.orchestration_scheduler import orchestration_scheduler
 from app.services.plan_task_materializer import plan_task_materializer
@@ -81,10 +82,16 @@ class PlanExecutionCoordinator:
                 raise ValueError(
                     f"Dependency '{dependency_id}' has no execution result"
                 )
+            validated_result = ExecutionResult.model_validate(
+                dependency_task.result
+            )
             results[dependency_id] = {
                 "task_id": dependency_task.id,
                 "agent_id": dependency_task.agent_id,
-                "result": dependency_task.result,
+                "result": validated_result.model_dump(
+                    mode="json",
+                    include={"success", "summary", "output"},
+                ),
             }
         return results
 

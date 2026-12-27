@@ -141,3 +141,124 @@ async def test_approved_two_agent_plan_executes_in_dependency_order():
         await engine.stop()
         executor_registry.unregister(inventory_agent_id)
         executor_registry.unregister(headers_agent_id)
+
+
+
+@pytest.mark.anyio
+async def test_configuration_and_web_application_findings_reach_final_report(monkeypatch):
+    from app.agents.configuration_audit import register_configuration_audit
+    from app.agents.report_generation import register_report_generation
+    from app.agents import web_application_audit
+    from app.agents.web_application_audit import register_web_application_audit
+    from app.core.scope import SCOPE_ENV_VAR
+
+    monkeypatch.setenv(SCOPE_ENV_VAR, "example.com")
+    monkeypatch.setattr(
+        web_application_audit,
+        "_inspect_https_target",
+        lambda target_url, request_path, allowed_domains, *, include_application_headers: {
+            "status_code": 200,
+            "final_host": "example.com",
+            "redirect_count": 0,
+            "headers": {
+                "strict-transport-security": "max-age=31536000",
+                "content-security-policy": "default-src 'self'",
+            },
+            "missing_security_headers": ["x-frame-options"],
+            "set_cookie_headers": [
+                "session=private-test-value; Secure; HttpOnly; SameSite=Lax"
+            ],
+            "cookie_headers_truncated": False,
+        },
+    )
+
+    engine = ExecutionEngine(max_workers=1)
+    register_configuration_audit(registry, engine)
+    register_report_generation(registry, engine)
+    register_web_application_audit(registry, engine)
+
+    plan = ExecutionPlan.model_validate(
+        {
+            "goal": "Aggregate configuration and web application findings",
+            "authorized_scope": "example.com test fixture only",
+            "authorization_confirmed": True,
+            "steps": [
+                {
+                    "id": "configuration",
+                    "title": "Review supplied configuration snapshot",
+                    "action": "configuration_audit",
+                    "input": {
+                        "target": "example.com",
+                        "settings": {"debug_mode": True},
+                    },
+                },
+                {
+                    "id": "web-application",
+                    "title": "Review web application response",
+                    "action": "web_application_audit",
+                    "depends_on": ["configuration"],
+                    "input": {"target": "example.com"},
+                },
+                {
+                    "id": "report",
+                    "title": "Generate combined security report",
+                    "action": "report_generation",
+                    "depends_on": ["configuration", "web-application"],
+                    "input": {
+                        "target": "example.com",
+                        "findings": [],
+                    },
+                },
+            ],
+        }
+    )
+
+    plan_store = PlanStore()
+    session_store = PlanSessionStore()
+    scheduler = OrchestrationScheduler()
+    materializer = PlanTaskMaterializer()
+
+    try:
+        plan_store.create(plan)
+        plan_store.approve(
+            plan.plan_id,
+            approved_by="integration-test-operator",
+            approval_note="Authorized read-only integration fixture",
+        )
+        session = session_store.create(plan.plan_id)
+        run = scheduler.create_run(session.session_id)
+        materializer.materialize(run.run_id)
+
+        orchestrator = AgentOrchestrator(
+            agent_registry=registry,
+            executors=executor_registry,
+            tasks=task_manager,
+            engine=engine,
+        )
+        coordinator = PlanExecutionCoordinator(
+            scheduler=scheduler,
+            materializer=materializer,
+            tasks=task_manager,
+            agent_orchestrator=orchestrator,
+        )
+
+        await engine.start()
+        for _ in range(3):
+            progress = await coordinator.advance(run.run_id)
+            assert progress.action == "dispatched"
+            await asyncio.wait_for(engine.queue.join(), timeout=5)
+
+        final = await coordinator.advance(run.run_id)
+        assert final.action == "completed"
+        assert final.run.status == "completed"
+
+        report_task_id = materializer.get_task_id(run.run_id, "report")
+        report_task = task_manager.get_task(report_task_id)
+        assert report_task.status == "completed"
+        assert report_task.result["output"]["finding_count"] == 2
+        report_markdown = report_task.result["output"]["report_markdown"]
+        assert "Debug mode is enabled" in report_markdown
+        assert "Missing security header: x-frame-options" in report_markdown
+        assert "private-test-value" not in str(report_task.result)
+    finally:
+        await engine.stop()

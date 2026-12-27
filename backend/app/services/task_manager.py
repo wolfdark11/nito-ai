@@ -88,6 +88,20 @@ class TaskManager:
 
         return self._row_to_task(row)
 
+    def is_orchestration_managed(self, task_id: str) -> bool:
+        """Check the authoritative run-to-task mapping, not caller-controlled input."""
+        with database.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT 1
+                FROM orchestration_step_tasks
+                WHERE task_id = ?
+                LIMIT 1
+                """,
+                (task_id,),
+            ).fetchone()
+        return row is not None
+
     def cancel_before_execution(self, task_id: str) -> Task | None:
         """Atomically cancel only tasks that have not entered execution."""
         now = datetime.now(timezone.utc).isoformat()
