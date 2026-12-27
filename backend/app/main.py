@@ -13,6 +13,7 @@ from app.agents.registry import registry
 from app.api.agents import router as agents_router
 from app.api.ai import router as ai_router
 from app.core.approval_auth import operator_auth_is_configured
+from app.core.cors import configure_dashboard_cors
 from app.api.dashboard import router as dashboard_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
@@ -48,6 +49,8 @@ app = FastAPI(
     version="0.5.0",
     lifespan=lifespan
 )
+
+configure_dashboard_cors(app)
 
 
 app.include_router(agents_router)

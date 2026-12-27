@@ -86,6 +86,18 @@ class Database:
                 ON tasks(agent_id)
             """)
 
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_tasks_created_at_id
+                ON tasks(created_at DESC, id DESC)
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_tasks_status_created_at_id
+                ON tasks(status, created_at DESC, id DESC)
+            """)
+
             duplicate_active_agents = conn.execute(
                 """
                 SELECT agent_id, COUNT(*) AS active_count
@@ -272,6 +284,12 @@ class Database:
                 CREATE INDEX IF NOT EXISTS
                 idx_orchestration_session_runs_session_id
                 ON orchestration_session_runs(session_id)
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_orchestration_session_runs_created_at
+                ON orchestration_session_runs(created_at DESC, run_id DESC)
             """)
 
             conn.execute("""
