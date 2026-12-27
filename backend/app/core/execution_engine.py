@@ -103,12 +103,22 @@ class ExecutionEngine:
             if not self.is_running:
                 return
             self.is_running = False
-            await self._wait_for_queue_drain()
-            for _ in self.workers:
-                await self.queue.put(None)
-            await asyncio.gather(*self.workers, return_exceptions=True)
-            self.workers.clear()
-            self._discard_unconsumed_shutdown_signals()
+            shutdown_task = asyncio.create_task(self._shutdown_workers())
+            try:
+                await asyncio.shield(shutdown_task)
+            except asyncio.CancelledError:
+                # The caller may be cancelled, but lifecycle cleanup must finish
+                # before another start() can create a second worker pool.
+                await shutdown_task
+                raise
+
+    async def _shutdown_workers(self):
+        await self._wait_for_queue_drain()
+        for _ in self.workers:
+            await self.queue.put(None)
+        await asyncio.gather(*self.workers, return_exceptions=True)
+        self.workers.clear()
+        self._discard_unconsumed_shutdown_signals()
 
     def _drain_unconsumed_tasks(self):
         # No worker remains to consume these in-memory queue entries. Their
