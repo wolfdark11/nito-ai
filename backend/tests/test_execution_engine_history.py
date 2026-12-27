@@ -1,4 +1,5 @@
 import asyncio
+from uuid import uuid4
 import pytest
 
 from app.agents.registry import Agent, registry
@@ -11,7 +12,7 @@ from app.services.execution_history import execution_history
 @pytest.mark.anyio
 async def test_execution_engine_records_history():
 
-    agent_id = "nito-history-integration-agent"
+    agent_id = f"nito-history-integration-agent-{uuid4()}"
     task_id = None
 
     engine = ExecutionEngine(max_workers=1)
@@ -78,20 +79,3 @@ async def test_execution_engine_records_history():
 
     finally:
         await engine.stop()
-
-        if task_id is not None:
-            task_manager.delete_task(task_id)
-
-            with registry._connect() as conn:
-                conn.execute(
-                    "DELETE FROM execution_history WHERE task_id = ?",
-                    (task_id,)
-                )
-
-        registry.update_status(agent_id, "idle")
-
-        with registry._connect() as conn:
-            conn.execute(
-                "DELETE FROM agents WHERE id = ?",
-                (agent_id,)
-            )

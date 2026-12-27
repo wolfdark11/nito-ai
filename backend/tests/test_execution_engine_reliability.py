@@ -1,4 +1,5 @@
 import asyncio
+from uuid import uuid4
 
 import pytest
 
@@ -11,7 +12,7 @@ from app.services.task_manager import task_manager
 
 @pytest.mark.anyio
 async def test_start_recovers_interrupted_task_and_history():
-    agent_id = "nito-recovery-test-agent"
+    agent_id = f"nito-recovery-test-agent-{uuid4()}"
     task_id = None
     engine = ExecutionEngine(max_workers=1)
 
@@ -41,15 +42,10 @@ async def test_start_recovers_interrupted_task_and_history():
         assert recovered_agent.status == "idle"
     finally:
         await engine.stop()
-        if task_id is not None:
-            task_manager.delete_task(task_id)
-        with registry._connect() as conn:
-            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
-
 
 @pytest.mark.anyio
 async def test_stop_rejects_new_tasks_while_draining():
-    agent_id = "nito-stop-test-agent"
+    agent_id = f"nito-stop-test-agent-{uuid4()}"
     task_ids = []
     engine = ExecutionEngine(max_workers=1)
     executor_started = asyncio.Event()
@@ -90,15 +86,10 @@ async def test_stop_rejects_new_tasks_while_draining():
     finally:
         release_executor.set()
         await engine.stop()
-        for task_id in task_ids:
-            task_manager.delete_task(task_id)
-        with registry._connect() as conn:
-            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
-
 
 @pytest.mark.anyio
 async def test_executor_cancellation_marks_task_and_history_cancelled():
-    agent_id = "nito-cancellation-test-agent"
+    agent_id = f"nito-cancellation-test-agent-{uuid4()}"
     task_id = None
     engine = ExecutionEngine(max_workers=1)
     executor_started = asyncio.Event()
@@ -140,7 +131,3 @@ async def test_executor_cancellation_marks_task_and_history_cancelled():
         assert updated_agent.status == "idle"
     finally:
         await engine.stop()
-        if task_id is not None:
-            task_manager.delete_task(task_id)
-        with registry._connect() as conn:
-            conn.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
