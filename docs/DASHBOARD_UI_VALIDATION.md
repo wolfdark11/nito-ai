@@ -70,6 +70,56 @@ Two dashboard configurations were tested in headless Chromium with Playwright:
   `.task-form` and rendered tiny with default styles. Added panel-scoped
   textarea and label styling so the editor renders full width and themed.
 
+## Full dashboard flow validation (follow-up)
+
+A second headless Chromium run drove the dashboard from an empty temporary
+database through the complete operator flow: 78 checks passed on
+`http://127.0.0.1:3000` with the same-origin Vite proxy. The browser test
+covered:
+
+- Authentication: wrong key received 401 and showed the server message; valid
+  key loaded Overview with `API READY`; the key stayed out of storage and the
+  rendered page; reload and `Disconnect key` returned to the auth screen; a
+  clock-controlled test confirmed operator activity extends the 15-minute idle
+  deadline and 15 minutes of inactivity locks the session.
+- Overview: metrics, activity, and agent performance loaded, and `Refresh data`
+  reloaded dashboard queries without errors.
+- Agents: all 7 registered agents, capabilities, and idle status appeared.
+- Tasks: creating a task stayed disabled until the scope confirmation was
+  checked. Configuration audit, report generation, and Kali offline evidence
+  import tasks were created through the form, queued with confirmation, and
+  completed; a pending task was cancelled; details and raw results rendered;
+  the status filter worked.
+- Plans: AI proposal without a configured provider returned the expected 503
+  and a safe error message. A seeded pending plan was resumed, its JSON
+  loaded, approval stayed disabled without a note, approval was recorded,
+  and session preparation, run creation, task materialization, three
+  advance actions, run refresh, and resuming the completed plan all worked
+  with 200/201 responses.
+- Execution Runs and AI Providers rendered the completed run and provider
+  registry with no errors.
+- Research: stored browser observations were seeded through the API because
+  the dashboard has no observation form. The session loaded, site map and loop
+  stage rendered, hypothesis generation created 5 hypotheses, review showed
+  provenance and evidence, specialist critique recorded 2 critiques, the loop
+  step returned an action, and a completed Kali task was linked as 1
+  operator-supplied finding.
+- Expected 401 responses from the wrong-key test and the expected 503 from the
+  unavailable AI proposal were excluded; there were no other 4xx/5xx API
+  responses, console errors, page errors, or failed network requests.
+
+One additional UI problem was found and fixed during this run: the `Approval
+note` input lives directly in a panel, not in the task form, and rendered
+inline with a tiny width next to its label. Added panel-scoped input styling in
+`operator-console.css` that excludes checkboxes and radio buttons so the plan
+confirmation checkbox stays unchanged.
+
+Observed limitations: `Generate AI proposal` could only be tested on its
+failure path because no AI provider is configured and cloud AI is disabled;
+plan creation was therefore seeded through the API before the UI workflow.
+The Task details panel displays task metadata and execution results but does
+not render the stored task input JSON.
+
 ## Environment note
 
 The hosted preview browser (which uses its own session cookie at the preview

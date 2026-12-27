@@ -83,6 +83,8 @@ def _normalized_target(value: str) -> str:
         raise ValueError("Target URLs must use HTTPS")
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("Target must not contain URL credentials")
+    if parsed.netloc.endswith(":"):
+        raise ValueError("Target contains an invalid port")
     if "?" in target or "#" in target:
         raise ValueError("Target must not contain a query or fragment")
     try:

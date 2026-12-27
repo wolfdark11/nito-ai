@@ -10,6 +10,8 @@
 /* Restored plan review fields live outside the task form. */
 .panel>.scope-confirm{display:flex;align-items:flex-start;gap:9px;line-height:1.6;color:#aebdd0;font-size:11px;margin:12px 0 0}
 .panel>label:has(>textarea){display:grid;gap:7px;margin-top:12px;color:#aebdd0;font-size:11px}
+.panel>label:has(>input:not([type=checkbox]):not([type=radio])){display:grid;gap:7px;margin-top:12px;color:#aebdd0;font-size:11px}
+.panel>label>input:not([type=checkbox]):not([type=radio]){width:100%;min-width:0;height:34px;padding:0 10px;border:1px solid #2a3749;border-radius:7px;background:#0d1521;color:#e3ebf6;font-size:11px}
 .panel textarea{width:100%;min-width:0;background:#0b121d;color:#e4edf7;border:1px solid #2d3b50;border-radius:7px;padding:10px;font:10px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}
 
 /* Research session and Kali inputs include a sibling action button. */

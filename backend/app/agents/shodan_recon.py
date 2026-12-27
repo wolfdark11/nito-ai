@@ -5,7 +5,7 @@ import socket
 from app.agents.registry import Agent
 from app.core.scope import configured_scope_domains, normalize_domain
 from app.models.task import Task
-from app.services.shodan_client import search_shodan_for_domain
+from app.services.shodan_client import is_enrichment_configured, search_shodan_for_domain
 
 
 AGENT_ID = "nito-shodan-recon-001"
@@ -29,10 +29,12 @@ async def execute_shodan_recon(agent: Agent, task: Task) -> dict:
     target = normalize_domain(parameters.get("target"))
     if target not in configured_scope_domains():
         raise ValueError("Target is outside the server-configured security scope")
-    records = await asyncio.to_thread(
-        socket.getaddrinfo, target, None, socket.AF_UNSPEC, socket.SOCK_STREAM
-    )
-    addresses = sorted({record[4][0] for record in records})
+    addresses = []
+    if is_enrichment_configured():
+        records = await asyncio.to_thread(
+            socket.getaddrinfo, target, None, socket.AF_UNSPEC, socket.SOCK_STREAM
+        )
+        addresses = sorted({record[4][0] for record in records})
     result = await search_shodan_for_domain(target, addresses)
     source = result.get("source", "shodan")
     return {
