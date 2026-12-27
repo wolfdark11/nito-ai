@@ -57,7 +57,7 @@ def test_plain_http_cors_origin_is_restricted_to_loopback(monkeypatch):
         get_cors_origins()
 
 
-def test_dashboard_cors_middleware_is_read_only_and_credential_free(monkeypatch):
+def test_dashboard_cors_middleware_allows_authenticated_actions_without_credentials(monkeypatch):
     monkeypatch.setenv("NITO_CORS_ORIGINS", "https://dashboard.example.com")
     app = FastAPI()
 
@@ -70,7 +70,7 @@ def test_dashboard_cors_middleware_is_read_only_and_credential_free(monkeypatch)
         "https://dashboard.example.com"
     ]
     assert middleware.kwargs["allow_credentials"] is False
-    assert middleware.kwargs["allow_methods"] == ["GET"]
+    assert middleware.kwargs["allow_methods"] == ["GET", "POST"]
     assert middleware.kwargs["allow_headers"] == ["X-Nito-Approval-Key"]
 
 
