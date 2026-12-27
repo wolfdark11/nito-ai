@@ -323,3 +323,55 @@ async def test_cancelled_stop_caller_still_finishes_worker_shutdown():
     finally:
         release_executor.set()
         await engine.stop()
+
+
+@pytest.mark.anyio
+async def test_repeated_stop_caller_cancellation_does_not_release_lifecycle_lock():
+    agent_id = f"nito-repeated-stop-cancel-agent-{uuid4()}"
+    engine = ExecutionEngine(max_workers=1)
+    executor_started = asyncio.Event()
+    release_executor = asyncio.Event()
+
+    async def waiting_executor(agent, task):
+        executor_started.set()
+        await release_executor.wait()
+        return {"success": True, "summary": "Completed after repeated stop cancellation"}
+
+    try:
+        registry.register(Agent(id=agent_id, name="NITO Repeated Stop Cancellation Agent"))
+        engine.register_executor(agent_id, waiting_executor)
+        task = task_manager.create_task(
+            TaskCreate(title="Repeated stop caller cancellation", agent_id=agent_id)
+        )
+        task_manager.update_status(task.id, "queued")
+
+        await engine.start()
+        await asyncio.wait_for(executor_started.wait(), timeout=5)
+
+        stop_task = asyncio.create_task(engine.stop())
+        await asyncio.sleep(0)
+        stop_task.cancel()
+        await asyncio.sleep(0)
+        stop_task.cancel()
+        await asyncio.sleep(0)
+
+        # A concurrent start must remain blocked until the original worker pool exits.
+        start_task = asyncio.create_task(engine.start())
+        await asyncio.sleep(0)
+        assert not start_task.done()
+        assert not stop_task.done()
+
+        release_executor.set()
+        stop_result = await asyncio.gather(stop_task, return_exceptions=True)
+        assert isinstance(stop_result[0], asyncio.CancelledError)
+        await asyncio.wait_for(start_task, timeout=5)
+
+        assert engine.is_running is True
+        assert len(engine.workers) == 1
+        assert task_manager.get_task(task.id).status == "completed"
+
+        await engine.stop()
+        assert engine.workers == []
+    finally:
+        release_executor.set()
+        await engine.stop()

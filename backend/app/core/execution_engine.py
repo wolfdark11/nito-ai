@@ -104,13 +104,22 @@ class ExecutionEngine:
                 return
             self.is_running = False
             shutdown_task = asyncio.create_task(self._shutdown_workers())
-            try:
-                await asyncio.shield(shutdown_task)
-            except asyncio.CancelledError:
-                # The caller may be cancelled, but lifecycle cleanup must finish
-                # before another start() can create a second worker pool.
-                await shutdown_task
-                raise
+            caller_cancelled = False
+            while True:
+                try:
+                    await asyncio.shield(shutdown_task)
+                    break
+                except asyncio.CancelledError:
+                    # Repeated cancellation must not release the lifecycle lock
+                    # while the worker pool is still shutting down.
+                    caller_cancelled = True
+                    if shutdown_task.done():
+                        break
+
+            # Retrieve any shutdown exception before propagating caller cancellation.
+            await shutdown_task
+            if caller_cancelled:
+                raise asyncio.CancelledError
 
     async def _shutdown_workers(self):
         await self._wait_for_queue_drain()
