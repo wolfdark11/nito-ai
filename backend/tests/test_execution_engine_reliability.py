@@ -131,3 +131,38 @@ async def test_executor_cancellation_marks_task_and_history_cancelled():
         assert updated_agent.status == "idle"
     finally:
         await engine.stop()
+
+
+@pytest.mark.anyio
+async def test_start_requeues_persisted_queued_task_after_restart():
+    agent_id = f"nito-queued-recovery-test-agent-{uuid4()}"
+    engine = ExecutionEngine(max_workers=1)
+
+    async def successful_executor(agent, task):
+        return {"success": True, "summary": "Recovered queued task completed"}
+
+    try:
+        registry.register(Agent(id=agent_id, name="NITO Queued Recovery Test Agent"))
+        engine.register_executor(agent_id, successful_executor)
+        task = task_manager.create_task(
+            TaskCreate(title="Persisted Queued Task Recovery", agent_id=agent_id)
+        )
+        task_manager.update_status(task.id, "queued")
+
+        # A fresh engine instance must rebuild its in-memory queue from SQLite.
+        await engine.start()
+        await asyncio.wait_for(engine.queue.join(), timeout=5)
+
+        recovered_task = task_manager.get_task(task.id)
+        history = execution_history.get_by_task(task.id)
+        recovered_agent = registry.get(agent_id)
+
+        assert recovered_task.status == "completed"
+        assert recovered_task.result["success"] is True
+        assert recovered_task.result["summary"] == "Recovered queued task completed"
+        assert len(history) == 1
+        assert history[0]["status"] == "completed"
+        assert history[0]["completed_at"] is not None
+        assert recovered_agent.status == "idle"
+    finally:
+        await engine.stop()
