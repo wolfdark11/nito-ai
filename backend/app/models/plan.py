@@ -10,7 +10,6 @@ from app.core.payload_validation import validate_json_payload
 PlanAction = Literal[
     "asset_inventory",
     "configuration_audit",
-    "network_audit",
     "web_application_audit",
     "web_security_headers",
     "report_generation",

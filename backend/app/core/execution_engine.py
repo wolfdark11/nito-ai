@@ -90,11 +90,17 @@ class ExecutionEngine:
                     await self._enqueue_task(task.id)
             except BaseException:
                 self.is_running = False
-                await self.queue.join()
-                for _ in self.workers:
-                    await self.queue.put(None)
-                await asyncio.gather(*self.workers, return_exceptions=True)
-                self.workers.clear()
+                # Startup may itself be cancelled while queued tasks are being
+                # restored. Keep cleanup alive and retain the lifecycle lock
+                # until every worker has exited, even under repeated cancellation.
+                shutdown_task = asyncio.create_task(self._shutdown_workers())
+                while True:
+                    try:
+                        await asyncio.shield(shutdown_task)
+                        break
+                    except asyncio.CancelledError:
+                        continue
+                await shutdown_task
                 raise
 
     async def stop(self):
@@ -102,11 +108,76 @@ class ExecutionEngine:
             if not self.is_running:
                 return
             self.is_running = False
-            await self.queue.join()
-            for _ in self.workers:
-                await self.queue.put(None)
-            await asyncio.gather(*self.workers, return_exceptions=True)
-            self.workers.clear()
+            shutdown_task = asyncio.create_task(self._shutdown_workers())
+            caller_cancelled = False
+            while True:
+                try:
+                    await asyncio.shield(shutdown_task)
+                    break
+                except asyncio.CancelledError:
+                    # Repeated cancellation must not release the lifecycle lock
+                    # while the worker pool is still shutting down.
+                    caller_cancelled = True
+                    if shutdown_task.done():
+                        break
+
+            # Retrieve any shutdown exception before propagating caller cancellation.
+            await shutdown_task
+            if caller_cancelled:
+                raise asyncio.CancelledError
+
+    async def _shutdown_workers(self):
+        await self._wait_for_queue_drain()
+        for _ in self.workers:
+            await self.queue.put(None)
+        await asyncio.gather(*self.workers, return_exceptions=True)
+        self.workers.clear()
+        self._discard_unconsumed_shutdown_signals()
+
+    def _drain_unconsumed_tasks(self):
+        # No worker remains to consume these in-memory queue entries. Their
+        # authoritative queued state stays in SQLite for the next start().
+        while True:
+            try:
+                task_id = self.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            else:
+                if task_id is not None:
+                    self.queued_task_ids.discard(task_id)
+                self.queue.task_done()
+
+    async def _wait_for_queue_drain(self):
+        # Monitor worker exits while waiting: the last worker can be cancelled
+        # after stop() begins, leaving queue.join() with no consumer.
+        join_task = asyncio.create_task(self.queue.join())
+        try:
+            while not join_task.done():
+                live_workers = [worker for worker in self.workers if not worker.done()]
+                if not live_workers:
+                    self._drain_unconsumed_tasks()
+                    break
+                await asyncio.wait(
+                    [join_task, *live_workers],
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            await join_task
+        finally:
+            if not join_task.done():
+                join_task.cancel()
+                await asyncio.gather(join_task, return_exceptions=True)
+
+    def _discard_unconsumed_shutdown_signals(self):
+        # A worker may have been cancelled before consuming its shutdown sentinel.
+        # The queue is fully drained before sentinels are added, so any remaining
+        # items here are stale sentinels that must not poison a later start().
+        while True:
+            try:
+                self.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            else:
+                self.queue.task_done()
 
     async def _enqueue_task(self, task_id: str):
         if task_id in self.queued_task_ids:

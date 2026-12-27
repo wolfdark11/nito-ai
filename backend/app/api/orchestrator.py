@@ -118,6 +118,30 @@ async def create_plan_session(
 
 
 @router.get(
+    "/plans/{plan_id}/sessions",
+    response_model=list[PreparedPlanSession],
+)
+def list_plan_sessions(
+    plan_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    principal: str = Depends(require_approval_principal),
+):
+    """List persisted sessions for an approved plan so operators can resume work."""
+    try:
+        sessions = plan_session_store.list_for_plan(
+            plan_id,
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if sessions is None:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return sessions
+
+
+@router.get(
     "/sessions/{session_id}",
     response_model=PreparedPlanSession,
 )

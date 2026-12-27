@@ -42,7 +42,7 @@ def test_plan_validator_returns_deterministic_topological_order():
 
 def test_plan_validator_handles_independent_steps_in_input_order():
     plan = make_plan([
-        {"id": "network", "title": "Review network inventory", "action": "network_audit"},
+        {"id": "network", "title": "Inventory authorized assets", "action": "asset_inventory"},
         {"id": "config", "title": "Review configuration", "action": "configuration_audit"},
     ])
 
@@ -54,8 +54,8 @@ def test_plan_validator_handles_independent_steps_in_input_order():
 @pytest.mark.parametrize("steps, message", [
     (
         [
-            {"id": "audit", "title": "Audit one", "action": "network_audit"},
-            {"id": "audit", "title": "Audit two", "action": "network_audit"},
+            {"id": "audit", "title": "Audit one", "action": "configuration_audit"},
+            {"id": "audit", "title": "Audit two", "action": "configuration_audit"},
         ],
         "step IDs must be unique",
     ),
@@ -64,7 +64,7 @@ def test_plan_validator_handles_independent_steps_in_input_order():
             {
                 "id": "audit",
                 "title": "Audit one",
-                "action": "network_audit",
+                "action": "configuration_audit",
                 "depends_on": ["missing"],
             },
         ],
@@ -75,13 +75,13 @@ def test_plan_validator_handles_independent_steps_in_input_order():
             {
                 "id": "alpha",
                 "title": "Audit alpha",
-                "action": "network_audit",
+                "action": "configuration_audit",
                 "depends_on": ["beta"],
             },
             {
                 "id": "beta",
                 "title": "Audit beta",
-                "action": "network_audit",
+                "action": "configuration_audit",
                 "depends_on": ["alpha"],
             },
         ],
@@ -92,7 +92,7 @@ def test_plan_validator_handles_independent_steps_in_input_order():
             {
                 "id": "audit",
                 "title": "Audit one",
-                "action": "network_audit",
+                "action": "configuration_audit",
                 "depends_on": ["audit"],
             },
         ],

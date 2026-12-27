@@ -2,14 +2,15 @@ import {useEffect,useMemo,useState} from"react";
 import type { FormEvent, ReactNode } from "react";
 import{useMutation,useQuery,useQueryClient}from"@tanstack/react-query";
 import{Activity,Bot,Boxes,BrainCircuit,CheckCircle2,Cpu,KeyRound,LayoutDashboard,ListTodo,LockKeyhole,LogOut,RefreshCw,ShieldCheck,Workflow}from"lucide-react";
+import Research from "./Research";
 
 const configuredBase=(import.meta.env.VITE_API_BASE_URL||"").trim();
 let BASE="";
 let API_BASE_ERROR="";
 if(configuredBase){try{const url=new URL(configuredBase);const localHost=["localhost","127.0.0.1","[::1]"].includes(url.hostname);if((url.protocol==="https:"||(url.protocol==="http:"&&localHost))&&!url.username&&!url.password&&!url.search&&!url.hash){BASE=url.origin+url.pathname.replace(/\/+$/,"")}else{API_BASE_ERROR="The API URL must use HTTPS. HTTP is allowed only for localhost."}}catch{API_BASE_ERROR="VITE_API_BASE_URL is not a valid absolute URL."}}
 type AnyRow=Record<string,any>;
-async function request<T>(path:string,key:string,method="GET",body?:unknown):Promise<T>{if(API_BASE_ERROR)throw new Error(API_BASE_ERROR);const r=await fetch(BASE+path,{method,cache:"no-store",credentials:"omit",headers:{"X-Nito-Approval-Key":key,Accept:"application/json","Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});if(!r.ok){let msg="Request failed ("+r.status+")";try{const b=await r.json();if(typeof b.detail==="string")msg=b.detail}catch{}throw new Error(msg)}return r.status===204?undefined as T:r.json()}
-async function get<T>(path:string,key:string):Promise<T>{return request<T>(path,key)}
+export async function request<T>(path:string,key:string,method="GET",body?:unknown):Promise<T>{if(API_BASE_ERROR)throw new Error(API_BASE_ERROR);const r=await fetch(BASE+path,{method,cache:"no-store",credentials:"omit",headers:{"X-Nito-Approval-Key":key,Accept:"application/json","Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});if(!r.ok){let msg="Request failed ("+r.status+")";try{const b=await r.json();if(typeof b.detail==="string")msg=b.detail}catch{}throw new Error(msg)}return r.status===204?undefined as T:r.json()}
+export async function get<T>(path:string,key:string):Promise<T>{return request<T>(path,key)}
 const date=(v?:string|null)=>v?new Date(v).toLocaleString():"—";
 const title=(s:string)=>s.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 function Pill({value}:{value:string}){return <span className={"pill "+value.toLowerCase().replaceAll("_","-")}><i/>{title(value)}</span>}
@@ -22,13 +23,14 @@ export default function App(){
  const[key,setKey]=useState("");const[draft,setDraft]=useState("");const[page,setPage]=useState("Overview");const[search,setSearch]=useState("");const[sessionExpired,setSessionExpired]=useState(false);
  useEffect(()=>{if(!key)return;const inactivityLimit=15*60*1000;let deadline=Date.now()+inactivityLimit;let timeout:ReturnType<typeof setTimeout>;let locked=false;const lock=()=>{if(locked)return;locked=true;clearTimeout(timeout);queryClient.clear();setKey("");setDraft("");setSessionExpired(true)};const arm=()=>{clearTimeout(timeout);timeout=setTimeout(()=>{if(Date.now()>=deadline)lock();else arm()},Math.max(0,deadline-Date.now()))};const activity=()=>{if(Date.now()>=deadline){lock();return}deadline=Date.now()+inactivityLimit;arm()};window.addEventListener("pointerdown",activity,{passive:true});window.addEventListener("keydown",activity);window.addEventListener("touchstart",activity,{passive:true});window.addEventListener("wheel",activity,{passive:true});const visibility=()=>{if(document.visibilityState==="visible"&&Date.now()>=deadline)lock()};document.addEventListener("visibilitychange",visibility);arm();return()=>{clearTimeout(timeout);window.removeEventListener("pointerdown",activity);window.removeEventListener("keydown",activity);window.removeEventListener("touchstart",activity);window.removeEventListener("wheel",activity);document.removeEventListener("visibilitychange",visibility)}},[key,queryClient]);
  if(!key)return <main className="auth"><form className="auth-card" onSubmit={e=>{e.preventDefault();if(draft.trim()){setSessionExpired(false);setKey(draft.trim())}}}><div className="logo"><ShieldCheck size={27}/></div><small className="eyebrow">NITO AI / OPERATOR CONSOLE</small><h1>Secure access</h1><p>Enter the operator key for your local NITO backend. It remains in this tab's memory and is never saved to browser storage.</p>{API_BASE_ERROR&&<div className="notice">{API_BASE_ERROR} No credentials will be sent.</div>}{sessionExpired&&<div className="safe-note">Session locked after 15 minutes of inactivity. Re-enter your operator key.</div>}<label htmlFor="operator-key">Operator key</label><small className="subline">API target: {BASE||"same-origin local proxy"}</small><div className="key-field"><KeyRound size={17}/><input id="operator-key" type="password" disabled={!!API_BASE_ERROR} autoComplete="off" placeholder="Paste operator key" value={draft} onChange={e=>setDraft(e.target.value)}/></div><button className="primary" disabled={!draft.trim()||!!API_BASE_ERROR}>Connect to NITO</button><div className="safe-note"><LockKeyhole size={15}/> Authenticated operator console · Controlled actions</div></form></main>;
- const nav=[["Overview",LayoutDashboard],["Agents",Bot],["Tasks",Boxes],["Plans",Workflow],["Execution Runs",Activity],["AI Providers",BrainCircuit]];
+ const nav=[["Overview",LayoutDashboard],["Agents",Bot],["Tasks",Boxes],["Plans",Workflow],["Execution Runs",Activity],["AI Providers",BrainCircuit],["Research",ListTodo]];
  return <div className="shell"><aside className="sidebar"><div className="brand"><div className="logo"><ShieldCheck size={22}/></div><div><b>NITO<span> AI</span></b><small>SECURITY PLATFORM</small></div></div><small className="nav-label">WORKSPACE</small><nav>{nav.map(([name,Icon]:any)=><button key={name} className={page===name?"nav active":"nav"} onClick={()=>{setPage(name);setSearch("")}}><Icon size={18}/>{name}</button>)}</nav><div className="side-bottom"><div className="read-card"><LockKeyhole size={16}/><div><b>Operator mode</b><small>Scoped task controls</small></div></div><button className="disconnect" onClick={()=>{queryClient.clear();setKey("");setDraft("");setSessionExpired(false)}}><LogOut size={14}/> Disconnect key</button></div></aside><main className="main"><header><span>NITO AI <b>/</b> Security operations</span><div className="header-actions"><button className="refresh-all" type="button" onClick={()=>queryClient.invalidateQueries()} aria-label="Refresh dashboard data"><RefreshCw size={14}/> Refresh data</button><BackendMeta/></div></header><div className="content">
  {page==="Overview"&&<Overview keyValue={key}/>}
  {page==="Agents"&&<Agents keyValue={key} search={search} setSearch={setSearch}/>}
  {page==="Tasks"&&<Tasks keyValue={key} search={search} setSearch={setSearch}/>}
  {page==="Plans"&&<Plans keyValue={key}/>}{page==="Execution Runs"&&<Runs keyValue={key}/>}
  {page==="AI Providers"&&<Providers keyValue={key}/>}
+ {page==="Research"&&<Research keyValue={key}/>}
  </div></main></div>
 }
 function BackendMeta(){const q=useQuery({queryKey:["backend-meta"],queryFn:async()=>{if(API_BASE_ERROR)throw new Error(API_BASE_ERROR);const [root,health]=await Promise.all([fetch(BASE+"/openapi.json",{cache:"no-store",credentials:"omit"}),fetch(BASE+"/health",{cache:"no-store",credentials:"omit"})]);if(!root.ok||!health.ok)throw new Error("Backend health check failed");const ready=await fetch(BASE+"/ready",{cache:"no-store",credentials:"omit"}).then(response=>response.ok).catch(()=>false);return {schema:await root.json(),ready};},retry:0,refetchInterval:30000,refetchOnWindowFocus:true});const state=q.isLoading?"checking":q.isError||!q.data?.ready?"offline":"online";const label=state==="checking"?"CHECKING API":q.isError?"API UNAVAILABLE":state==="online"?"API READY":"API NOT READY";return <span className={"local "+state} role="status" aria-live="polite"><i/>{label}<small>{q.data?.schema?.info?.version?"v"+q.data.schema.info.version:"—"}</small></span>}
@@ -52,13 +54,32 @@ function Agents({keyValue,search,setSearch}:{keyValue:string;search:string;setSe
  <div className="notice"><ShieldCheck size={15}/> Running status is controlled by the execution engine. Disabling an agent does not interrupt work already running.</div>
  </Panel></>
 }
+const TASK_INPUT_EXAMPLES:Record<string,{label:string;example:Record<string,unknown>;help:string}>={
+"nito-asset-inventory-001":{label:"Asset Inventory",example:{target:"replace-with-server-allowlisted-domain"},help:"Required: target. DNS plus optional read-only Shodan index enrichment for subdomains, indexed services, technologies and cloud hints. No active scanning."},
+"nito-shodan-recon-001":{label:"Shodan Recon",example:{target:"replace-with-server-allowlisted-domain"},help:"Required: target. Read-only search of Shodan indexed data. Configure NITO_SHODAN_API_KEY on the backend; no active scanning."},
+"nito-configuration-audit-001":{label:"Configuration Audit",example:{target:"your-configuration-name",settings:{debug_mode:false,default_credentials_enabled:false,mfa_required:true,audit_logging_enabled:true,public_admin_interface:false,encryption_at_rest:true,password_min_length:14,session_timeout_minutes:15,tls_min_version:"1.3"}},help:"Required: target and settings object. Supply a configuration snapshot; this agent performs no network inspection."},
+"nito-report-generation-001":{label:"Report Generation",example:{target:"your-authorized-domain",findings:[]},help:"Required: target and findings array. Use [] when there are no findings to summarize."},
+"nito-web-application-audit-001":{label:"Web Application Audit",example:{target:"replace-with-server-allowlisted-domain"},help:"Required: target. Read-only HTTPS response review; target and redirects must remain in server-configured scope."},
+"nito-web-security-headers-001":{label:"Web Security Headers",example:{target:"replace-with-server-allowlisted-domain"},help:"Required: target. Read-only HTTPS header check; backend enforces its exact server-configured domain allowlist."}
+};
+function validateAgentInput(agentId:string,raw:unknown):void{
+if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error("Task input must be a JSON object.");
+const root=raw as AnyRow;
+const parameters=root.parameters&&typeof root.parameters==="object"&&!Array.isArray(root.parameters)?root.parameters:root;
+if(!Object.keys(parameters).length)throw new Error("Task input is empty. Select an agent and provide its required fields.");
+const known=["nito-asset-inventory-001","nito-shodan-recon-001","nito-web-application-audit-001","nito-web-security-headers-001","nito-report-generation-001","nito-configuration-audit-001"];
+if(known.includes(agentId)&&(typeof parameters.target!=="string"||!parameters.target.trim()))throw new Error((TASK_INPUT_EXAMPLES[agentId]?.label||"Selected agent")+" requires a non-empty target.");
+if(agentId==="nito-configuration-audit-001"&&(!parameters.settings||typeof parameters.settings!=="object"||Array.isArray(parameters.settings)||Object.keys(parameters.settings).length===0))throw new Error("Configuration Audit requires a settings object with at least one setting.");
+if(agentId==="nito-report-generation-001"&&!Array.isArray(parameters.findings))throw new Error("Report Generation requires a findings array (use [] when there are no findings).");
+};
 function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSearch:(s:string)=>void}){
  const client=useQueryClient();
- const[status,setStatus]=useState("all"),[titleValue,setTitleValue]=useState(""),[description,setDescription]=useState(""),[agentId,setAgentId]=useState(""),[inputJson,setInputJson]=useState("{}"),[authorized,setAuthorized]=useState(false),[formError,setFormError]=useState("");
+ const[status,setStatus]=useState("all"),[titleValue,setTitleValue]=useState(""),[description,setDescription]=useState(""),[agentId,setAgentId]=useState(""),[inputJson,setInputJson]=useState(""),[authorized,setAuthorized]=useState(false),[formError,setFormError]=useState(""),[selectedTaskId,setSelectedTaskId]=useState<string|null>(null);
  const q=useData<AnyRow[]>("tasks","/dashboard/tasks?limit=100",keyValue);
+ const detail=useQuery({queryKey:["task-detail",selectedTaskId],queryFn:()=>get<AnyRow>("/tasks/"+encodeURIComponent(selectedTaskId!),keyValue),enabled:Boolean(selectedTaskId),retry:0});
  const agents=useData<AnyRow>("task-create-agents","/api/agents/?limit=100",keyValue);
  const refresh=()=>{client.invalidateQueries({queryKey:["tasks"]});client.invalidateQueries({queryKey:["summary"]});client.invalidateQueries({queryKey:["activity"]})};
- const create=useMutation({mutationFn:()=>{let parsed:unknown;try{parsed=JSON.parse(inputJson)}catch{throw new Error("Input must be valid JSON.")}if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Task input must be a JSON object.");return request<AnyRow>("/tasks/",keyValue,"POST",{title:titleValue.trim(),description:description.trim(),agent_id:agentId||null,input:parsed})},onSuccess:()=>{setTitleValue("");setDescription("");setFormError("");refresh()}});
+ const create=useMutation({mutationFn:()=>{let parsed:unknown;try{parsed=JSON.parse(inputJson)}catch{throw new Error("Input must be valid JSON.")}validateAgentInput(agentId,parsed);return request<AnyRow>("/tasks/",keyValue,"POST",{title:titleValue.trim(),description:description.trim(),agent_id:agentId||null,input:parsed})},onSuccess:()=>{setTitleValue("");setDescription("");setInputJson("");setFormError("");refresh()}});
  const act=useMutation({mutationFn:({id,action}:{id:string;action:"queue"|"cancel"|"retry"})=>request<AnyRow>("/tasks/"+encodeURIComponent(id)+"/"+action,keyValue,"POST"),onSuccess:refresh});
  const items=q.data||[];
  const rows=items.filter((x:AnyRow)=>(status==="all"||x.status===status)&&(x.title+" "+x.id+" "+(x.agent_id||"")).toLowerCase().includes(search.toLowerCase()));
@@ -68,21 +89,97 @@ function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSea
  <form onSubmit={createTask} className="task-form">
  <label>Task title<input required minLength={3} maxLength={150} value={titleValue} onChange={e=>setTitleValue(e.target.value)} placeholder="e.g. Review security headers"/></label>
  <label>Description<input maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Purpose and authorized assessment context"/></label>
- <label>Agent<select required value={agentId} onChange={e=>setAgentId(e.target.value)}><option value="">Select a registered agent</option>{(agents.data?.agents||[]).filter((a:AnyRow)=>a.status!=="disabled").map((a:AnyRow)=><option key={a.id} value={a.id}>{a.name} · {a.id}</option>)}</select></label>
- <label>Task input (JSON)<textarea required rows={5} placeholder={'{"target":"your-server-allowlisted-domain"}'} value={inputJson} onChange={e=>setInputJson(e.target.value)} spellCheck={false}/></label>
+ <label>Agent<select required value={agentId} onChange={e=>{const next=e.target.value;setAgentId(next);setInputJson(next&&TASK_INPUT_EXAMPLES[next]?JSON.stringify(TASK_INPUT_EXAMPLES[next].example,null,2):"")}}><option value="">Select a registered agent</option>{(agents.data?.agents||[]).filter((a:AnyRow)=>a.status!=="disabled").map((a:AnyRow)=><option key={a.id} value={a.id}>{a.name} · {a.id}</option>)}</select></label>
+ <label>Task input (JSON)<textarea required rows={8} placeholder={agentId&&TASK_INPUT_EXAMPLES[agentId]?JSON.stringify(TASK_INPUT_EXAMPLES[agentId].example,null,2):"Select an agent to load its required input template."} value={inputJson} onChange={e=>setInputJson(e.target.value)} spellCheck={false}/>{agentId&&TASK_INPUT_EXAMPLES[agentId]&&<small className="subline">{TASK_INPUT_EXAMPLES[agentId].help}</small>}</label>
  <label className="scope-confirm"><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)}/> I confirm this task is limited to systems I own or am explicitly authorized to assess, and its target is within the server-configured scope.</label>
  {formError&&<div className="problem" role="alert">{formError}</div>}{create.isError&&<Problem error={create.error} retry={()=>create.mutate()}/>}
  <button className="primary task-submit" disabled={create.isPending||!titleValue.trim()||!agentId||!authorized}>{create.isPending?"Creating…":"Create pending task"}</button>
  </form></Panel>
  <Panel name="Task registry" sub={(q.data?.length??0)+" tasks loaded"}>
  <div className="toolbar"><SearchBox value={search} change={setSearch}/><select aria-label="Filter tasks by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option>{["pending","queued","running","completed","failed","cancelled"].map(x=><option key={x}>{x}</option>)}</select></div>
- {q.isLoading?<Empty text="Loading tasks…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:<Table headers={["Task","Agent","Status","Created","Actions"]} rows={rows.map((x:AnyRow)=>[<><b>{x.title}</b><small className="subline">{x.id}</small></>,x.agent_id||"Unassigned",<Pill value={x.status}/>,date(x.created_at),<div className="task-actions">{["failed","cancelled"].includes(x.status)&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Create a new pending task from this "+x.status+" task?"))act.mutate({id:x.id,action:"retry"})}}>Retry</button>}{x.status==="pending"&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Queue this task for execution? The selected agent will enforce its server-configured scope."))act.mutate({id:x.id,action:"queue"})}}>Queue</button>}{["pending","queued"].includes(x.status)&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Cancel this task?"))act.mutate({id:x.id,action:"cancel"})}}>Cancel</button>}</div>])}/>}
+ {q.isLoading?<Empty text="Loading tasks…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:<Table headers={["Task","Agent","Status","Created","Actions"]} rows={rows.map((x:AnyRow)=>[<><b>{x.title}</b><small className="subline">{x.id}</small></>,x.agent_id||"Unassigned",<Pill value={x.status}/>,date(x.created_at),<div className="task-actions"><button type="button" onClick={()=>setSelectedTaskId(x.id)}>Details</button>{["failed","cancelled"].includes(x.status)&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Create a new pending task from this "+x.status+" task?"))act.mutate({id:x.id,action:"retry"})}}>Retry</button>}{x.status==="pending"&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Queue this task for execution? The selected agent will enforce its server-configured scope."))act.mutate({id:x.id,action:"queue"})}}>Queue</button>}{["pending","queued"].includes(x.status)&&<button type="button" disabled={act.isPending} onClick={()=>{if(window.confirm("Cancel this task?"))act.mutate({id:x.id,action:"cancel"})}}>Cancel</button>}</div>])}/>}
  {act.isError&&<Problem error={act.error} retry={()=>act.reset()}/>}
- </Panel></>
-}function SearchBox({value,change}:{value:string;change:(s:string)=>void}){return <div className="search"><input aria-label="Search records" value={value} onChange={e=>change(e.target.value)} placeholder="Search records…"/></div>}
+ </Panel>
+ {selectedTaskId&&<Panel name="Task details and result" sub={"Authenticated full task record · "+selectedTaskId}>
+ <div className="task-actions"><button type="button" onClick={()=>{setSelectedTaskId(null)}}>Close details</button><button type="button" onClick={()=>detail.refetch()} disabled={detail.isFetching}>{detail.isFetching?"Refreshing…":"Refresh result"}</button></div>
+ {detail.isLoading?<Empty text="Loading task result…"/>:detail.isError?<Problem error={detail.error} retry={()=>detail.refetch()}/>:detail.data?<><div className="health"><p><span>Task</span><b>{detail.data.title}</b></p><p><span>Agent</span><b>{detail.data.agent_id||"Unassigned"}</b></p><p><span>Status</span><Pill value={detail.data.status}/></p><p><span>Created</span><b>{date(detail.data.created_at)}</b></p><p><span>Started</span><b>{date(detail.data.started_at)}</b></p><p><span>Completed</span><b>{date(detail.data.completed_at)}</b></p></div>
+ {detail.data.error&&<div className="problem" role="alert"><b>Execution error</b><p>{detail.data.error}</p></div>}
+ <h3>Execution result</h3>{typeof detail.data.result?.output?.report_markdown==="string"&&<><h3>Passive asset inventory report</h3><pre className="json report">{detail.data.result.output.report_markdown}</pre></>}{detail.data.result?<><h3>Raw execution result</h3><pre className="json">{JSON.stringify(detail.data.result,null,2)}</pre></>:<Empty text={detail.data.status==="completed"?"Task completed but no result payload was saved.":"No result payload is available yet."}/>}
+ </>:<Empty text="Task details are unavailable."/>}
+ </Panel>}
+ </>
+}
+function SearchBox({value,change}:{value:string;change:(s:string)=>void}){return <div className="search"><input aria-label="Search records" value={value} onChange={e=>change(e.target.value)} placeholder="Search records…"/></div>}
 function Plans({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("plans","/dashboard/plans?limit=100",keyValue);
- return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Review saved plans, approval state and declared scope."/><Panel name="Saved plans" sub="Plan records are displayed without approval or execution actions">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required; execution remains disabled.":"Approval recorded; execution remains disabled."}</div></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
+ const[goal,setGoal]=useState("Review the security posture of an authorized web application");
+ const[scope,setScope]=useState("");
+ const[proposal,setProposal]=useState<AnyRow|null>(null);
+ const[proposalJson,setProposalJson]=useState("");
+ const[authorization,setAuthorization]=useState(false);
+ const[approvalNote,setApprovalNote]=useState("I reviewed the proposed steps and confirm the target is within my authorized scope.");
+ const[stored,setStored]=useState<AnyRow|null>(null);
+ const[session,setSession]=useState<AnyRow|null>(null);
+ const[run,setRun]=useState<AnyRow|null>(null);
+ const[tasks,setTasks]=useState<AnyRow[]>([]);
+ const[busy,setBusy]=useState("");
+ const[error,setError]=useState("");
+ const[notice,setNotice]=useState("");
+ const perform=async(label:string,fn:()=>Promise<void>)=>{setBusy(label);setError("");setNotice("");try{await fn()}catch(e){setError(e instanceof Error?e.message:"Request failed")}finally{setBusy("")}};
+ const propose=()=>perform("Generating proposal…",async()=>{const result=await request<AnyRow>("/ai/plans/propose",keyValue,"POST",{goal:goal.trim(),authorized_scope:scope.trim(),allow_cloud:false});setProposal(result);setProposalJson(JSON.stringify(result,null,2));setAuthorization(false);setStored(null);setSession(null);setRun(null);setTasks([]);setNotice("Proposal generated. Review every step and edit the JSON before saving.");});
+ const persist=()=>perform("Saving plan…",async()=>{let parsed:AnyRow;try{parsed=JSON.parse(proposalJson)}catch{throw new Error("Plan JSON is invalid.")}if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Plan must be a JSON object.");if(!authorization)throw new Error("Explicitly confirm authorization after reviewing the plan.");parsed.authorization_confirmed=true;const result=await request<AnyRow>("/orchestrator/plans",keyValue,"POST",parsed);setStored(result);setProposal(result.plan);setProposalJson(JSON.stringify(result.plan,null,2));setNotice("Plan saved as pending approval. It has not been executed.");q.refetch();});
+ const approve=()=>perform("Recording approval…",async()=>{if(!stored?.plan?.plan_id)throw new Error("Save a plan first.");const result=await request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(stored.plan.plan_id)+"/approve",keyValue,"POST",{authorization_confirmed:true,approval_note:approvalNote.trim()});setStored(result);setNotice("Human approval recorded. No task has been queued yet.");q.refetch();});
+ const prepare=()=>perform("Preparing session…",async()=>{const id=stored?.plan?.plan_id;if(!id)throw new Error("Approved plan is unavailable.");const result=await request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(id)+"/sessions",keyValue,"POST");setSession(result);setNotice("Session prepared. Execution has not started.");});
+ const createRun=()=>perform("Creating run…",async()=>{if(!session?.session_id)throw new Error("Prepare a session first.");const result=await request<AnyRow>("/orchestrator/sessions/"+encodeURIComponent(session.session_id)+"/runs",keyValue,"POST");setRun(result);setNotice("Run created. Tasks are not materialized or queued yet.");});
+ const materialize=()=>perform("Materializing tasks…",async()=>{if(!run?.run_id)throw new Error("Create a run first.");const result=await request<AnyRow[]>("/orchestrator/runs/"+encodeURIComponent(run.run_id)+"/materialize",keyValue,"POST");setTasks(result);const refreshed=await request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run.run_id),keyValue);setRun(refreshed);setNotice(result.length+" pending task records created. No agent has been dispatched yet.");});
+ const advance=()=>perform("Advancing one step…",async()=>{if(!run?.run_id)throw new Error("Create a run first.");const result=await request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run.run_id)+"/advance",keyValue,"POST");setRun(result.run);setNotice("Coordinator action: "+result.action+(result.active_step_id?" · "+result.active_step_id:"")+". Press Advance again only after reviewing the current run state.");});
+ const refreshRun=()=>perform("Refreshing run…",async()=>{if(!run?.run_id)throw new Error("Create a run first.");const result=await request<AnyRow>("/orchestrator/runs/"+encodeURIComponent(run.run_id),keyValue);setRun(result);});
+ const resumePlan=(id:string)=>perform("Restoring saved workflow…",async()=>{
+  const saved=await request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(id),keyValue);
+  setStored(saved);setProposal(saved.plan);setProposalJson(JSON.stringify(saved.plan,null,2));
+  setAuthorization(Boolean(saved.plan?.authorization_confirmed));setSession(null);setRun(null);setTasks([]);
+  if(saved.status==="approved"){
+   const sessions=await request<AnyRow[]>("/orchestrator/plans/"+encodeURIComponent(id)+"/sessions?limit=20",keyValue);
+   const latestSession=sessions[0];
+   if(latestSession){
+    setSession(latestSession);
+    const runs=await request<AnyRow[]>("/orchestrator/sessions/"+encodeURIComponent(latestSession.session_id)+"/runs?limit=20",keyValue);
+    const latestRun=runs[0];
+    if(latestRun){
+     setRun(latestRun);
+     setTasks((latestRun.steps||[]).filter((step:AnyRow)=>step.task_id).map((step:AnyRow)=>({id:step.task_id})));
+    }
+   }
+  }
+  setNotice("Saved workflow restored from backend state. Review its current status before taking another action.");
+ });
+ const planId=stored?.plan?.plan_id;
+ const allTasksMaterialized=Boolean(run?.steps?.length)&&Boolean(run?.steps?.every((step:AnyRow)=>Boolean(step.task_id)));
+ return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Generate a defensive proposal, review it, explicitly approve it, then control each execution step."/ >
+ <Panel name="AI plan proposal" sub="Cloud AI is disabled for this request. A model proposal is never authorization and never starts execution.">
+ <form className="task-form" onSubmit={e=>{e.preventDefault();propose()}}>
+ <label>Goal<input required minLength={3} maxLength={300} value={goal} onChange={e=>setGoal(e.target.value)}/></label>
+ <label>Authorized scope<input required minLength={3} maxLength={500} value={scope} onChange={e=>setScope(e.target.value)} placeholder="Exact domain or assets you are authorized to assess"/></label>
+ <button className="primary" disabled={!!busy||!scope.trim()}>{busy==="Generating proposal…"?"Generating…":"Generate AI proposal"}</button>
+ </form>
+ {proposal&&<><h3>Review and edit proposed plan</h3><p className="subline">Check every target, action, dependency and input. The AI cannot confirm authorization. The checkbox below is your explicit confirmation for the approval workflow.</p>
+ <label className="scope-confirm"><input type="checkbox" checked={authorization} onChange={e=>setAuthorization(e.target.checked)}/> I have reviewed this plan and confirm every target is within systems I own or am explicitly authorized to assess.</label>
+ <label>Plan JSON<textarea rows={14} spellCheck={false} value={proposalJson} onChange={e=>setProposalJson(e.target.value)}/></label>
+ <button type="button" className="primary" disabled={!!busy||!authorization||!!stored} onClick={persist}>Save reviewed plan</button></>}
+ </Panel>
+ {stored&&<Panel name="Human approval and controlled execution" sub="Each action is separate. Nothing advances automatically.">
+ <div className="health"><p><span>Plan ID</span><b>{planId}</b></p><p><span>Approval state</span><Pill value={stored.status}/></p><p><span>Session</span><b>{session?.session_id||"Not prepared"}</b></p><p><span>Run</span><b>{run?.run_id||"Not created"}</b></p></div>
+ {stored.status!=="approved"?<><label>Approval note<input minLength={10} maxLength={500} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/></label><button className="primary" type="button" disabled={!!busy||approvalNote.trim().length<10} onClick={approve}>Confirm human approval</button></>:<><div className="notice"><ShieldCheck size={15}/> Approved by an authenticated operator. Approval alone does not execute tasks.</div>
+ {!session&&<button type="button" disabled={!!busy} onClick={prepare}>Prepare execution session</button>}
+ {session&&!run&&<button type="button" disabled={!!busy} onClick={createRun}>Create orchestration run</button>}
+ {run&&<><div className="plan"><div className="plan-top"><b>Run status</b><Pill value={run.status}/></div><Table headers={["Step","Status","Task"]} rows={(run.steps||[]).map((s:AnyRow)=>[s.step_id,<Pill value={s.status}/>,s.task_id||"—"])}/></div>
+ {!allTasksMaterialized&&<button type="button" disabled={!!busy} onClick={materialize}>Materialize pending tasks</button>}
+ {allTasksMaterialized&&<div className="notice">{tasks.length||run.steps.length} tasks materialized. Each Advance request dispatches or reconciles at most one orchestration step.</div>}
+ <div className="task-actions"><button type="button" disabled={!!busy} onClick={refreshRun}>Refresh run state</button><button type="button" className="primary" disabled={!!busy||!allTasksMaterialized||["completed","failed"].includes(run.status)} onClick={advance}>Advance one step</button></div>
+ </>}</>}
+ </Panel>}
+ {busy&&<div className="empty" role="status">{busy}</div>}{error&&<div className="problem" role="alert">{error}</div>}{notice&&<div className="notice" role="status">{notice}</div>}
+ <Panel name="Saved plans" sub="Recent persisted plans and approval state">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required.":"Approval recorded; execution remains separately controlled."}</div><button type="button" disabled={!!busy} onClick={()=>resumePlan(x.plan_id)}>Resume workflow</button></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
 }
 function Runs({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("recent-runs","/dashboard/runs?limit=10",keyValue);
