@@ -127,3 +127,13 @@ def test_plan_requires_authorized_scope_and_limits_step_count():
     ]
     with pytest.raises(ValidationError):
         make_plan(steps)
+
+
+def test_plan_accepts_specific_web_security_headers_action():
+    plan = make_plan([{
+        "id": "headers",
+        "title": "Review HTTPS security headers",
+        "action": "web_security_headers",
+    }])
+
+    assert validate_execution_plan(plan).execution_order == ["headers"]

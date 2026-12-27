@@ -2,8 +2,8 @@
 
 NITO accepts bounded, structured plans with an explicit goal, authorized
 scope, and at most 12 steps. Supported actions are asset inventory,
-configuration audit, network audit, web application audit, and report
-generation. Unsupported actions and invalid dependency graphs are rejected.
+configuration audit, network audit, web application audit, HTTPS security-header
+audit, and report generation. Unsupported actions and invalid dependency graphs are rejected.
 
 ## Validation and persistence
 
@@ -180,3 +180,37 @@ worker has already moved the task to `queued` or `running`, repeated dispatch
 requests return the current task state instead of failing the orchestration
 run or enqueueing duplicate work. A task assigned by a competing process is
 re-read before dispatch continues.
+
+## Action-to-agent capability routing
+
+Every materialized plan action adds a mandatory capability requirement before
+the orchestrator selects an agent:
+
+- `asset_inventory` requires `asset_inventory`.
+- `configuration_audit` requires `configuration_audit`.
+- `network_audit` requires `network_audit`.
+- `web_application_audit` requires `web_application_audit`.
+- `web_security_headers` requires `web_security_headers`.
+- `report_generation` requires `report_generation`.
+
+Any additional `required_capabilities` declared by the plan are combined with
+the action-derived requirement. If no idle agent with a registered executor
+supports every required capability, dispatch fails closed. It does not fall
+back to an unrelated agent. The web security headers action is intentionally
+separate from the broader web application audit action.
+
+## Execution Engine deployment constraint
+
+The current Execution Engine uses an in-memory `asyncio.Queue` and
+process-local locks. Startup recovery treats persisted running tasks as
+interrupted. Run one backend application process/worker per SQLite database.
+Multiple Uvicorn workers sharing the same database are not supported until a
+durable shared queue and process-safe execution leases are implemented.
+
+
+Execution-time capability enforcement applies the same action-to-capability
+mapping used during agent selection. Before an executor starts, the Execution
+Engine revalidates both the plan action and any additional explicit capability
+requirements against the agent's current registry metadata. A capability change
+between dispatch and execution therefore fails the task before invoking the
+executor.

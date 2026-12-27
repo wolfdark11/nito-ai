@@ -3,12 +3,8 @@ import logging
 import math
 from collections.abc import Awaitable, Callable
 
-from app.agents.registry import (
-    MAX_CAPABILITIES,
-    MAX_CAPABILITY_LENGTH,
-    Agent,
-    registry,
-)
+from app.agents.registry import Agent, registry
+from app.core.capabilities import required_capabilities_from_input
 from app.models.task import Task
 from app.services.task_manager import task_manager
 from app.executors.registry import executor_registry
@@ -138,27 +134,9 @@ class ExecutionEngine:
 
     @staticmethod
     def _validate_required_capabilities(agent: Agent, task: Task) -> None:
-        required = task.input.get("required_capabilities", [])
-        if (
-            not isinstance(required, list)
-            or any(not isinstance(item, str) or not item.strip() for item in required)
-        ):
-            raise ValueError(
-                "required_capabilities must be a list of non-empty strings"
-            )
-        if len(required) > MAX_CAPABILITIES:
-            raise ValueError(
-                f"required_capabilities cannot exceed {MAX_CAPABILITIES} entries"
-            )
-        if any(len(item.strip()) > MAX_CAPABILITY_LENGTH for item in required):
-            raise ValueError(
-                f"required capability names cannot exceed {MAX_CAPABILITY_LENGTH} characters"
-            )
-
+        required = required_capabilities_from_input(task.input)
         available = {item.strip().casefold() for item in agent.capabilities}
-        missing = {
-            item.strip().casefold() for item in required
-        } - available
+        missing = required - available
         if missing:
             raise ValueError(
                 "Assigned agent no longer supports required capabilities"

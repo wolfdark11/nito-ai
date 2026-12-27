@@ -1,4 +1,3 @@
-
 import asyncio
 
 from uuid import uuid4
@@ -92,5 +91,43 @@ async def test_two_agents_execute_concurrently():
             assert task.status == "completed"
             assert task.result is not None
 
+    finally:
+        await engine.stop()
+
+@pytest.mark.anyio
+async def test_execution_revalidates_action_capability_before_running_executor():
+    agent_id = f"nito-action-revalidation-{uuid4()}"
+    agent = Agent(
+        id=agent_id,
+        name="Asset Inventory Agent",
+        capabilities=["asset_inventory"],
+    )
+    registry.register(agent)
+    executor_called = False
+    engine = ExecutionEngine(max_workers=1)
+
+    async def should_not_run(agent, task):
+        nonlocal executor_called
+        executor_called = True
+        return {"success": True, "summary": "unexpected execution"}
+
+    engine.register_executor(agent_id, should_not_run)
+    task = task_manager.create_task(
+        TaskCreate(
+            title="Action capability must be revalidated",
+            agent_id=agent_id,
+            input={"action": "network_audit"},
+        )
+    )
+    task_manager.update_status(task.id, "queued")
+
+    try:
+        await engine.start()
+        await asyncio.wait_for(engine.queue.join(), timeout=5)
+
+        updated = task_manager.get_task(task.id)
+        assert updated.status == "failed"
+        assert "no longer supports required capabilities" in updated.error
+        assert executor_called is False
     finally:
         await engine.stop()
