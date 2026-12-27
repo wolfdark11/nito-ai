@@ -18,6 +18,7 @@ from app.api.kali_integration import router as kali_integration_router
 from app.core.approval_auth import operator_auth_is_configured
 from app.core.cors import configure_dashboard_cors
 from app.api.dashboard import router as dashboard_router
+from app.api.investigations import router as investigations_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.tasks import router as tasks_router
 from app.core.database import database
@@ -64,6 +65,7 @@ app.include_router(kali_integration_router)
 app.include_router(tasks_router)
 app.include_router(orchestrator_router)
 app.include_router(dashboard_router)
+app.include_router(investigations_router)
 
 
 @app.get("/")
