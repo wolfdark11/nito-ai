@@ -1,5 +1,7 @@
 import asyncio
 import http.client
+import ipaddress
+import socket
 import ssl
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -21,6 +23,53 @@ SECURITY_HEADERS = (
     "permissions-policy",
     "x-frame-options",
 )
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection pinned to a previously validated IP address."""
+
+    def __init__(self, host: str, pinned_ip: str, **kwargs):
+        super().__init__(host, **kwargs)
+        self._pinned_ip = pinned_ip
+
+    def connect(self) -> None:
+        raw_socket = socket.create_connection(
+            (self._pinned_ip, self.port),
+            self.timeout,
+            self.source_address,
+        )
+        try:
+            self.sock = self._context.wrap_socket(
+                raw_socket,
+                server_hostname=self.host,
+            )
+        except BaseException:
+            raw_socket.close()
+            raise
+
+
+def _resolve_public_ip(host: str) -> str:
+    """Resolve once, reject non-public answers, and return the IP to pin."""
+    try:
+        records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError("Target host could not be resolved") from exc
+
+    addresses = []
+    for record in records:
+        try:
+            address = ipaddress.ip_address(record[4][0])
+        except (IndexError, ValueError) as exc:
+            raise ValueError("Target host returned an invalid IP address") from exc
+        if address not in addresses:
+            addresses.append(address)
+
+    if not addresses:
+        raise ValueError("Target host did not resolve to an IP address")
+    if any(not address.is_global for address in addresses):
+        raise ValueError("Target host resolves to a non-public IP address")
+
+    return str(addresses[0])
 
 
 def _validate_https_url(value: str, allowed_domains: set[str]) -> tuple[str, str]:
@@ -76,8 +125,10 @@ def _inspect_https_target(target_url: str, request_path: str, allowed_domains: s
 
     while True:
         parsed = urlsplit(current_url)
-        connection = http.client.HTTPSConnection(
+        pinned_ip = _resolve_public_ip(parsed.hostname)
+        connection = _PinnedHTTPSConnection(
             parsed.hostname,
+            pinned_ip,
             port=443,
             timeout=REQUEST_TIMEOUT_SECONDS,
             context=ssl.create_default_context(),
