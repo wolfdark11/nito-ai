@@ -1,0 +1,63 @@
+# NITO Security Baseline Plan
+
+This example combines the passive DNS Asset Inventory agent and the read-only HTTPS Security Headers agent in one approved orchestration plan.
+
+## Preconditions
+
+1. Configure the backend operator allowlist with exact domains in `NITO_SECURITY_ALLOWED_DOMAINS`.
+2. Verify that the operator has permission to assess every listed domain.
+3. Authenticate as an operator for plan creation, approval, and execution endpoints.
+
+The plan's `authorized_scope` is an audit declaration. It does not expand or replace the server-side allowlist enforced independently by each agent.
+
+## Example plan
+
+```json
+{
+  "goal": "Collect a scoped passive inventory and review HTTPS security headers",
+  "authorized_scope": "example.com",
+  "authorization_confirmed": false,
+  "steps": [
+    {
+      "id": "asset-inventory",
+      "title": "Collect passive DNS inventory",
+      "action": "asset_inventory",
+      "required_capabilities": ["asset_inventory"],
+      "input": {
+        "target": "example.com"
+      }
+    },
+    {
+      "id": "web-headers",
+      "title": "Review HTTPS security headers",
+      "action": "web_application_audit",
+      "required_capabilities": ["web_security_headers"],
+      "depends_on": ["asset-inventory"],
+      "input": {
+        "target": "example.com"
+      }
+    }
+  ]
+}
+```
+
+The plan validator returns a dependency order but does not execute anything. Human approval is mandatory. The authenticated operator must explicitly confirm authorization when approving the stored plan.
+
+## Execution sequence
+
+1. Validate the plan with `POST /orchestrator/plans/validate`.
+2. Persist it with authenticated `POST /orchestrator/plans`.
+3. Approve it with authenticated `POST /orchestrator/plans/{plan_id}/approve`, supplying `authorization_confirmed: true` and an approval note.
+4. Prepare a session with `POST /orchestrator/plans/{plan_id}/sessions`.
+5. Create a run with `POST /orchestrator/sessions/{session_id}/runs`.
+6. Materialize pending tasks with `POST /orchestrator/runs/{run_id}/materialize`.
+7. Advance the run with `POST /orchestrator/runs/{run_id}/advance`.
+
+Plan materialization nests each step's input under `parameters`. Both agents support this shape and still enforce the server-side allowlist before any DNS lookup or HTTPS request.
+
+## Safety limits
+
+- Asset Inventory performs passive DNS resolution only.
+- Web Security Headers sends a single read-only HTTPS GET, follows at most three in-scope HTTPS redirects, and does not read the response body.
+- Both agents use exact server-configured domain matching.
+- The plan cannot bypass operator authentication, human approval, or the shared scope policy.
