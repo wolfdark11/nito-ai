@@ -219,3 +219,63 @@ async def test_engine_can_restart_after_worker_is_cancelled():
     finally:
         never_release.set()
         await engine.stop()
+
+
+@pytest.mark.anyio
+async def test_stop_does_not_hang_if_last_worker_is_cancelled_while_draining():
+    first_agent_id = f"nito-stop-race-first-agent-{uuid4()}"
+    queued_agent_id = f"nito-stop-race-queued-agent-{uuid4()}"
+    engine = ExecutionEngine(max_workers=1)
+    executor_started = asyncio.Event()
+    never_release = asyncio.Event()
+    stop_task = None
+
+    async def waiting_executor(agent, task):
+        executor_started.set()
+        await never_release.wait()
+        return {"success": True}
+
+    async def successful_executor(agent, task):
+        return {"success": True, "summary": "Recovered after stop race"}
+
+    try:
+        registry.register(Agent(id=first_agent_id, name="NITO Stop Race First Agent"))
+        registry.register(Agent(id=queued_agent_id, name="NITO Stop Race Queued Agent"))
+        engine.register_executor(first_agent_id, waiting_executor)
+        engine.register_executor(queued_agent_id, successful_executor)
+        await engine.start()
+
+        first = task_manager.create_task(
+            TaskCreate(title="Active task during stop race", agent_id=first_agent_id)
+        )
+        queued = task_manager.create_task(
+            TaskCreate(title="Queued task during stop race", agent_id=queued_agent_id)
+        )
+        task_manager.update_status(first.id, "queued")
+        task_manager.update_status(queued.id, "queued")
+        await engine.enqueue_task(first.id)
+        await asyncio.wait_for(executor_started.wait(), timeout=5)
+        await engine.enqueue_task(queued.id)
+
+        stop_task = asyncio.create_task(engine.stop())
+        await asyncio.sleep(0)
+        worker = engine.workers[0]
+        worker.cancel()
+        result = await asyncio.gather(worker, return_exceptions=True)
+        assert isinstance(result[0], asyncio.CancelledError)
+
+        await asyncio.wait_for(stop_task, timeout=5)
+        assert task_manager.get_task(first.id).status == "cancelled"
+        assert task_manager.get_task(queued.id).status == "queued"
+
+        await engine.start()
+        await asyncio.wait_for(engine.queue.join(), timeout=5)
+        recovered = task_manager.get_task(queued.id)
+        assert recovered.status == "completed"
+        assert recovered.result["summary"] == "Recovered after stop race"
+    finally:
+        never_release.set()
+        if stop_task is not None and not stop_task.done():
+            stop_task.cancel()
+            await asyncio.gather(stop_task, return_exceptions=True)
+        await engine.stop()
