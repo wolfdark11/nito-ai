@@ -41,6 +41,7 @@ Set provider credentials and current model identifiers only in the backend proce
 | `NITO_AI_FALLBACKS` | Ordered fallback list, for example `anthropic:your-model-id,ollama:your-local-model` |
 | `NITO_AI_CLOUD_ENABLED` | Server-side cloud permission; defaults to false |
 | `NITO_AI_MAX_OUTPUT_TOKENS` | Global output-token ceiling; defaults to 4096 |
+| `NITO_AI_MAX_ESTIMATED_COST_USD` | Optional process-local estimated cloud-spend ceiling in USD; cloud calls fail closed unless valid prices are configured for each selected route |
 | `NITO_AI_TIMEOUT_SECONDS` | Per-request timeout from 1 to 180 seconds |
 | `NITO_AI_PRICE_PROVIDER_MODEL_INPUT_PER_MILLION` | Optional input price for usage estimation |
 | `NITO_AI_PRICE_PROVIDER_MODEL_OUTPUT_PER_MILLION` | Optional output price for usage estimation |
@@ -77,6 +78,6 @@ After reviewing the proposal, an operator can submit it to `POST /orchestrator/p
 
 ## Accounting and limitations
 
-Token usage is recorded in process memory. Estimated cost is available only when operator-supplied per-million-token rates are configured for the exact provider/model. These aggregates reset on process restart and are not a billing ledger. NITO currently supports one backend process per SQLite database; multi-worker shared accounting is not implemented.
+Token usage is recorded in process memory. Estimated cost is available only when operator-supplied per-million-token rates are configured for the exact provider/model. Set `NITO_AI_MAX_ESTIMATED_COST_USD` to activate a hard ceiling for estimated cloud spend. Before a cloud request, the gateway reserves a conservative prompt-byte estimate plus the requested output-token ceiling multiplied by the bounded retry count; reservations are atomic across concurrent requests in the process. If pricing is missing or invalid for a cloud route, that route is skipped while the budget is active. The gateway rejects requests when the remaining budget cannot cover the estimate. Local loopback Ollama requests are not charged against the cloud budget. Usage and reservations are process-local, reset on restart, and are not a billing ledger; configure a lower ceiling than the actual provider account limit and monitor provider billing separately. NITO currently supports one backend process per SQLite database; multi-worker shared accounting is not implemented.
 
 Provider errors are normalized and do not include response bodies or credential values. The gateway applies a global output-token ceiling, per-request timeout, bounded retries, and at most four configured provider routes.

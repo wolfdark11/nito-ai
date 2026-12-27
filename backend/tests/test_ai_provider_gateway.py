@@ -113,6 +113,7 @@ async def test_gateway_enforces_global_output_token_limit(monkeypatch):
 async def test_local_provider_does_not_require_cloud_consent(monkeypatch):
     monkeypatch.setenv("NITO_AI_ROUTE_PLANNING", "ollama:local-model")
     monkeypatch.delenv("NITO_AI_CLOUD_ENABLED", raising=False)
+    monkeypatch.setenv("NITO_AI_MAX_ESTIMATED_COST_USD", "0")
 
     class FakeProvider:
         def __init__(self, config):
