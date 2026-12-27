@@ -79,15 +79,15 @@ available. The endpoint supports `limit` from 1 to 100 and `offset` from 0 to
 10,000. It does not return task inputs, execution results, or error messages.
 
 
-## Read-only web console
+## Operator web console
 
-The initial React dashboard consumes authenticated GET endpoints for operational data, plus the public `/health`, `/ready`, and `/openapi.json` endpoints for liveness, dependency readiness, and version metadata. The header reports the API as ready only when `/health` and `/openapi.json` succeed and `/ready` returns success; a reachable but unready backend is distinguished from an unreachable API:
+The React operator dashboard consumes authenticated endpoints for operational data and controlled task lifecycle actions, plus the public `/health`, `/ready`, and `/openapi.json` endpoints for liveness, dependency readiness, and version metadata. The header reports the API as ready only when `/health` and `/openapi.json` succeed and `/ready` returns success; a reachable but unready backend is distinguished from an unreachable API:
 
 - `GET /dashboard/summary`, `/dashboard/tasks`, `/dashboard/plans`, `/dashboard/runs`, `/dashboard/recent-activity`, and `/dashboard/agent-performance`.
 - `GET /api/agents/` for agent metadata.
 - `GET /ai/providers` and `/ai/usage`; plan and run lists use their payload-minimized dashboard endpoints.
 
-The browser console does not create, queue, cancel, retry, approve, materialize, dispatch, or advance work. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
+The browser console supports creating pending tasks with a registered, non-disabled agent and an explicit authorization/scope confirmation. Queueing a pending task starts execution and therefore requires a separate browser confirmation; cancellation is available only before execution begins. The selected agent remains responsible for enforcing its server-configured target scope, and task-supplied scope overrides are rejected by the scoped security agents. The console does not yet expose plan approval, materialization, run advancement, or AI provider configuration writes. The operator key is held in React memory only; disconnect clears the React Query cache and the key draft. The console provides an explicit refresh action and loads recent run progress through one bounded dashboard request.
 
 
 ## Cross-origin dashboard deployments
