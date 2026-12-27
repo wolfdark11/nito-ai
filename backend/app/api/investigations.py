@@ -186,3 +186,10 @@ def add_hypothesis_evidence(
             status_code=400,
             detail=sanitize_error_message(exc),
         ) from exc
+
+
+from app.api.browser_observations import (  # noqa: E402
+    router as browser_observations_router,
+)
+
+router.include_router(browser_observations_router)
