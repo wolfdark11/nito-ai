@@ -210,6 +210,7 @@ def test_scheduler_rejects_step_changes_after_run_is_completed(prepared_run):
         run = scheduler.complete_step(run.run_id, step.step_id)
 
     assert run.status == "completed"
+    assert scheduler.claim_next_ready_step(run.run_id) is None
 
     with pytest.raises(ValueError, match="run is not active"):
         scheduler.complete_step(run.run_id, "report")
