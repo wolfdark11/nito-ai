@@ -148,13 +148,30 @@ class DashboardSummaryService:
         limit: int = 50,
         offset: int = 0,
     ) -> list[DashboardPlanItem]:
-        """Return plan structure without forwarding step input payloads."""
+        """Return plan structure and latest session reference without task inputs."""
         if isinstance(limit, bool) or not 1 <= limit <= 100:
             raise ValueError("Dashboard plan limit must be between 1 and 100")
         if isinstance(offset, bool) or not 0 <= offset <= 10000:
             raise ValueError("Dashboard plan offset must be between 0 and 10000")
 
         stored_plans = plan_store.list(limit=limit, offset=offset)
+        latest_sessions = {}
+        with database.connect() as conn:
+            for stored in stored_plans:
+                row = conn.execute(
+                    """
+                    SELECT session_id
+                    FROM orchestration_sessions
+                    WHERE plan_id = ?
+                    ORDER BY created_at DESC, session_id DESC
+                    LIMIT 1
+                    """,
+                    (stored.plan.plan_id,),
+                ).fetchone()
+                latest_sessions[stored.plan.plan_id] = (
+                    row["session_id"] if row is not None else None
+                )
+
         return [
             DashboardPlanItem(
                 plan_id=stored.plan.plan_id,
@@ -172,6 +189,7 @@ class DashboardSummaryService:
                     for step in stored.plan.steps
                 ],
                 requires_human_approval=stored.requires_human_approval,
+                latest_session_id=latest_sessions.get(stored.plan.plan_id),
                 executable=False,
             )
             for stored in stored_plans

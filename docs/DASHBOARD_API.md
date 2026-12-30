@@ -115,7 +115,7 @@ For a separately hosted dashboard, configure the backend environment variable
 for example `https://dashboard.example.com`. The backend rejects wildcard
 origins, URL paths, credentials, and non-loopback plain HTTP origins. When the
 allowlist is empty, cross-origin browser access remains disabled. The CORS
-policy permits only GET and POST requests and the `Content-Type` and
-`X-Nito-Approval-Key` request headers. It does not enable credentialed
-cross-origin requests. Cross-origin calls still require a valid operator key;
-requests without one fail with 401.
+policy permits credential-free GET, POST, and PATCH requests and only the
+`X-Nito-Approval-Key` and `Content-Type` headers. DELETE, PUT, wildcard origins,
+and unconfigured origins remain disallowed. Cross-origin calls still require a
+valid operator key; requests without one fail with 401.
