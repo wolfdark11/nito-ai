@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+  <head><title>Sign in</title></head>
+  <body>
+    <h1>Sign in</h1>
+    <form action="/login" method="POST">
+      <input type="text" name="username" value="operator@example.test">
+      <input type="password" name="password" value="hunter2-secret">
+      <input type="hidden" name="token" value="hidden-login-token">
+      <button type="submit">Sign in</button>
+    </form>
+    <a href="/dashboard">Continue to dashboard</a>
+  </body>
+</html>

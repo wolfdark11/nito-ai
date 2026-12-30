@@ -1,0 +1,46 @@
+{
+  "https://app.example.test/": {
+    "file": "index.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "same-origin"
+    }
+  },
+  "https://app.example.test/support": {
+    "file": "support.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "x-frame-options": "SAMEORIGIN",
+      "content-security-policy": "default-src 'self'"
+    }
+  },
+  "https://app.example.test/login": {
+    "file": "login.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    }
+  },
+  "https://app.example.test/dashboard": {
+    "file": "dashboard.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "strict-transport-security": "max-age=63072000",
+      "x-frame-options": "DENY"
+    }
+  },
+  "https://app.example.test/support/upload": {
+    "file": "upload.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "x-content-type-options": "nosniff"
+    }
+  },
+  "https://app.example.test/redirect-out": {
+    "redirect_to": "https://outside.example.test/landing"
+  },
+  "https://app.example.test/broken": {
+    "error": "simulated fixture failure"
+  }
+}

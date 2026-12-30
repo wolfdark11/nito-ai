@@ -245,24 +245,46 @@ class BrowserResearch:
     ) -> list[Observation]:
         normalized_url, host = normalize_scoped_url(url)
         page = extract_page(html, normalized_url, host)
+        return self.record_extracted_page(
+            session_id, page, recorded_by=recorded_by
+        )
 
+    def record_extracted_page(
+        self,
+        session_id: str,
+        page: ExtractedPage,
+        *,
+        recorded_by: str,
+        checks: list[dict[str, Any]] | None = None,
+        visit_index: int | None = None,
+        depth: int | None = None,
+        skipped_link_count: int = 0,
+    ) -> list[Observation]:
         summary = f"Observed page {page.url}"
         if page.title:
             summary = f"Observed page '{page.title}' at {page.url}"
+        page_data: dict[str, Any] = {
+            "url": page.url,
+            "title": page.title,
+            "headings": page.headings,
+            "form_count": len(page.forms),
+            "links": page.links,
+        }
+        if visit_index is not None:
+            page_data["visit_index"] = visit_index
+        if depth is not None:
+            page_data["depth"] = depth
+        if checks is not None:
+            page_data["checks"] = checks
+            page_data["skipped_link_count"] = skipped_link_count
         observations = [
             self._memory.add_observation(
                 session_id,
                 ObservationCreate(
                     kind="page",
-                    target=host,
+                    target=page.host,
                     summary=summary[:500],
-                    data={
-                        "url": page.url,
-                        "title": page.title,
-                        "headings": page.headings,
-                        "form_count": len(page.forms),
-                        "links": page.links,
-                    },
+                    data=page_data,
                 ),
                 recorded_by=recorded_by,
             )
@@ -283,7 +305,7 @@ class BrowserResearch:
                     session_id,
                     ObservationCreate(
                         kind="form",
-                        target=host,
+                        target=page.host,
                         summary=form_summary[:500],
                         data={
                             "url": page.url,
@@ -296,6 +318,107 @@ class BrowserResearch:
                 )
             )
         return observations
+
+
+class PlaywrightDocumentFetcher:
+    """Optional live Playwright fetcher. Disabled unless explicitly enabled.
+
+    Every navigation and subresource request is checked against the configured
+    domain allowlist; out-of-scope requests are aborted before they leave the
+    process. Playwright is imported lazily and stays an optional dependency.
+    """
+
+    def __init__(self) -> None:
+        self._driver = None
+        self._browser = None
+        self._context = None
+
+    def __enter__(self) -> "PlaywrightDocumentFetcher":
+        if not browser_automation_enabled():
+            raise RuntimeError(
+                "Live browser automation is disabled; set "
+                f"{BROWSER_AUTOMATION_ENV_VAR}=true to opt in"
+            )
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:
+            raise RuntimeError(
+                "Playwright is not installed; install it only when live browser "
+                "observation is explicitly enabled"
+            ) from exc
+        self._driver = sync_playwright().start()
+        try:
+            self._browser = self._driver.chromium.launch(headless=True)
+            self._context = self._browser.new_context(java_script_enabled=False)
+        except Exception:
+            self.__exit__(None, None, None)
+            raise
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        if self._context is not None:
+            try:
+                self._context.close()
+            except Exception:
+                pass
+        if self._browser is not None:
+            try:
+                self._browser.close()
+            except Exception:
+                pass
+        if self._driver is not None:
+            try:
+                self._driver.stop()
+            except Exception:
+                pass
+        self._context = None
+        self._browser = None
+        self._driver = None
+
+    def fetch(self, url: str, *, timeout_ms: int = 15000):
+        from app.services.browser_explorer import FetchError, FetchResult, FetchTimeout
+
+        if self._context is None:
+            raise RuntimeError("Live browser fetcher is not started")
+        normalized_url, _ = normalize_scoped_url(url)
+        allowed = configured_scope_domains()
+        page = self._context.new_page()
+        try:
+            def guard(route, request) -> None:
+                try:
+                    normalize_scoped_url(request.url, allowed_domains=allowed)
+                except (ValueError, ScopeViolationError):
+                    route.abort()
+                    return
+                route.continue_()
+
+            page.route("**/*", guard)
+            response = page.goto(
+                normalized_url,
+                timeout=timeout_ms,
+                wait_until="domcontentloaded",
+            )
+            html = page.content()
+            final_url = page.url
+            headers: dict[str, str] = {}
+            if response is not None:
+                try:
+                    headers = {
+                        str(name).lower(): str(value)
+                        for name, value in response.headers.items()
+                    }
+                except Exception:
+                    headers = {}
+            return FetchResult(url=final_url, html=html, headers=headers)
+        except Exception as exc:
+            if "Timeout" in type(exc).__name__:
+                raise FetchTimeout("Page load timed out") from exc
+            raise FetchError("Page load failed") from exc
+        finally:
+            try:
+                page.close()
+            except Exception:
+                pass
 
 
 class PlaywrightBrowserSession:
@@ -327,42 +450,20 @@ class PlaywrightBrowserSession:
             )
         normalized_url, _ = normalize_scoped_url(url)
         try:
-            from playwright.sync_api import sync_playwright
+            from playwright.sync_api import sync_playwright  # noqa: F401
         except ImportError as exc:
             raise RuntimeError(
                 "Playwright is not installed; install it only when live browser "
                 "observation is explicitly enabled"
             ) from exc
 
-        allowed = configured_scope_domains()
-        with sync_playwright() as driver:
-            browser = driver.chromium.launch(headless=True)
-            try:
-                context = browser.new_context(java_script_enabled=False)
-                page = context.new_page()
-
-                def guard(route, request) -> None:
-                    try:
-                        normalize_scoped_url(request.url, allowed_domains=allowed)
-                    except (ValueError, ScopeViolationError):
-                        route.abort()
-                        return
-                    route.continue_()
-
-                page.route("**/*", guard)
-                page.goto(
-                    normalized_url,
-                    timeout=self._timeout_ms,
-                    wait_until="domcontentloaded",
-                )
-                html = page.content()
-            finally:
-                browser.close()
+        with PlaywrightDocumentFetcher() as fetcher:
+            result = fetcher.fetch(normalized_url, timeout_ms=self._timeout_ms)
 
         return self._research.record_document(
             self._session_id,
-            url=normalized_url,
-            html=html,
+            url=result.url,
+            html=result.html,
             recorded_by=self._recorded_by,
         )
 
