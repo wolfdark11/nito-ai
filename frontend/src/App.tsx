@@ -111,6 +111,7 @@ function Tasks({keyValue,search,setSearch}:{keyValue:string;search:string;setSea
 }
 function SearchBox({value,change}:{value:string;change:(s:string)=>void}){return <div className="search"><input aria-label="Search records" value={value} onChange={e=>change(e.target.value)} placeholder="Search records…"/></div>}
 function Plans({keyValue}:{keyValue:string}){
+ const client=useQueryClient();
  const q=useData<AnyRow[]>("plans","/dashboard/plans?limit=100",keyValue);
  const[goal,setGoal]=useState("Review the security posture of an authorized web application");
  const[scope,setScope]=useState("");
@@ -125,6 +126,12 @@ function Plans({keyValue}:{keyValue:string}){
  const[busy,setBusy]=useState("");
  const[error,setError]=useState("");
  const[notice,setNotice]=useState("");
+ const[planJson,setPlanJson]=useState('{"goal":"Review a supplied configuration snapshot","authorized_scope":"Static configuration data supplied by the operator; no network access","steps":[{"id":"config_review","title":"Review supplied configuration snapshot","action":"configuration_audit","input":{"target":"local-config-snapshot","settings":{"debug_mode":false,"mfa_required":true,"audit_logging_enabled":true}}}]}');
+ const[authorizationConfirmed,setAuthorizationConfirmed]=useState(false);
+ const[validated,setValidated]=useState<AnyRow|null>(null);
+ const[approvalPlanId,setApprovalPlanId]=useState("");
+ const[approvalConfirmed,setApprovalConfirmed]=useState(false);
+ const refresh=()=>{client.invalidateQueries({queryKey:["plans"]});client.invalidateQueries({queryKey:["summary"]});};
  const perform=async(label:string,fn:()=>Promise<void>)=>{setBusy(label);setError("");setNotice("");try{await fn()}catch(e){setError(e instanceof Error?e.message:"Request failed")}finally{setBusy("")}};
  const propose=()=>perform("Generating proposal…",async()=>{const result=await request<AnyRow>("/ai/plans/propose",keyValue,"POST",{goal:goal.trim(),authorized_scope:scope.trim(),allow_cloud:false});setProposal(result);setProposalJson(JSON.stringify(result,null,2));setAuthorization(false);setStored(null);setSession(null);setRun(null);setTasks([]);setNotice("Proposal generated. Review every step and edit the JSON before saving.");});
  const persist=()=>perform("Saving plan…",async()=>{let parsed:AnyRow;try{parsed=JSON.parse(proposalJson)}catch{throw new Error("Plan JSON is invalid.")}if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Plan must be a JSON object.");if(!authorization)throw new Error("Explicitly confirm authorization after reviewing the plan.");parsed.authorization_confirmed=true;const result=await request<AnyRow>("/orchestrator/plans",keyValue,"POST",parsed);setStored(result);setProposal(result.plan);setProposalJson(JSON.stringify(result.plan,null,2));setNotice("Plan saved as pending approval. It has not been executed.");q.refetch();});
@@ -153,9 +160,13 @@ function Plans({keyValue}:{keyValue:string}){
   }
   setNotice("Saved workflow restored from backend state. Review its current status before taking another action.");
  });
+ const validate=useMutation({mutationFn:async()=>{if(!authorizationConfirmed)throw new Error("Confirm the authorized scope before validating this plan.");let parsed:unknown;try{parsed=JSON.parse(planJson)}catch{throw new Error("Plan must be valid JSON.")}if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Plan must be a JSON object.");const payload={...(parsed as AnyRow),authorization_confirmed:true};const result=await request<AnyRow>("/orchestrator/plans/validate",keyValue,"POST",payload);return {payload,result}},onSuccess:(value)=>setValidated(value)});
+ const createManual=useMutation({mutationFn:()=>{if(!validated)throw new Error("Validate the current plan before saving.");return request<AnyRow>("/orchestrator/plans",keyValue,"POST",validated.payload)},onSuccess:(result)=>{setValidated(null);setAuthorizationConfirmed(false);setStored(result);setProposal(result.plan);setProposalJson(JSON.stringify(result.plan,null,2));setNotice("Plan validated and saved as pending approval. It has not been executed.");refresh();}});
+ const approveInline=useMutation({mutationFn:({id,note}:{id:string;note:string})=>request<AnyRow>("/orchestrator/plans/"+encodeURIComponent(id)+"/approve",keyValue,"POST",{authorization_confirmed:true,approval_note:note}),onSuccess:()=>{setApprovalPlanId("");setApprovalNote("");setApprovalConfirmed(false);setNotice("Human approval recorded for the selected plan.");refresh();}});
+ const changed=(value:string)=>{setPlanJson(value);setValidated(null);validate.reset();createManual.reset();};
  const planId=stored?.plan?.plan_id;
  const allTasksMaterialized=Boolean(run?.steps?.length)&&Boolean(run?.steps?.every((step:AnyRow)=>Boolean(step.task_id)));
- return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Generate a defensive proposal, review it, explicitly approve it, then control each execution step."/ >
+ return <><Heading eyebrow="ORCHESTRATION" name="Plans" desc="Author or generate a defensive plan, review and validate it, explicitly approve it, then control each execution step."/>
  <Panel name="AI plan proposal" sub="Cloud AI is disabled for this request. A model proposal is never authorization and never starts execution.">
  <form className="task-form" onSubmit={e=>{e.preventDefault();propose()}}>
  <label>Goal<input required minLength={3} maxLength={300} value={goal} onChange={e=>setGoal(e.target.value)}/></label>
@@ -166,6 +177,16 @@ function Plans({keyValue}:{keyValue:string}){
  <label className="scope-confirm"><input type="checkbox" checked={authorization} onChange={e=>setAuthorization(e.target.checked)}/> I have reviewed this plan and confirm every target is within systems I own or am explicitly authorized to assess.</label>
  <label>Plan JSON<textarea rows={14} spellCheck={false} value={proposalJson} onChange={e=>setProposalJson(e.target.value)}/></label>
  <button type="button" className="primary" disabled={!!busy||!authorization||!!stored} onClick={persist}>Save reviewed plan</button></>}
+ </Panel>
+ <Panel name="Create execution plan" sub="Plans are validated before persistence and remain non-executable until separately prepared and run through guarded orchestration APIs.">
+ <form className="plan-form" onSubmit={e=>{e.preventDefault();validate.mutate()}}>
+ <label>Plan definition (JSON)<textarea rows={13} spellCheck={false} value={planJson} onChange={e=>changed(e.target.value)}/></label>
+ <label className="scope-confirm"><input type="checkbox" checked={authorizationConfirmed} onChange={e=>{setAuthorizationConfirmed(e.target.checked);setValidated(null)}}/> I confirm that the declared scope is limited to systems and data I own or am explicitly authorized to assess.</label>
+ {validate.isError&&<Problem error={validate.error} retry={()=>validate.mutate()}/>}
+ <button className="primary" disabled={validate.isPending||!authorizationConfirmed}>{validate.isPending?"Validating…":"Validate plan"}</button>
+ </form>
+ {validated&&<div className="validation-result"><div className="notice"><ShieldCheck size={15}/> Valid plan · {validated.result.step_count} step(s) · execution order: {(validated.result.execution_order||[]).join(" → ")}</div><button className="primary" type="button" disabled={createManual.isPending} onClick={()=>createManual.mutate()}>{createManual.isPending?"Saving…":"Save pending-approval plan"}</button></div>}
+ {createManual.isError&&<Problem error={createManual.error} retry={()=>createManual.mutate()}/>}
  </Panel>
  {stored&&<Panel name="Human approval and controlled execution" sub="Each action is separate. Nothing advances automatically.">
  <div className="health"><p><span>Plan ID</span><b>{planId}</b></p><p><span>Approval state</span><Pill value={stored.status}/></p><p><span>Session</span><b>{session?.session_id||"Not prepared"}</b></p><p><span>Run</span><b>{run?.run_id||"Not created"}</b></p></div>
@@ -179,8 +200,16 @@ function Plans({keyValue}:{keyValue:string}){
  </>}</>}
  </Panel>}
  {busy&&<div className="empty" role="status">{busy}</div>}{error&&<div className="problem" role="alert">{error}</div>}{notice&&<div className="notice" role="status">{notice}</div>}
- <Panel name="Saved plans" sub="Recent persisted plans and approval state">{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required.":"Approval recorded; execution remains separately controlled."}</div><button type="button" disabled={!!busy} onClick={()=>resumePlan(x.plan_id)}>Resume workflow</button></article>)}</div>:<Empty text="No saved plans found."/>}</Panel></>
+ <Panel name="Saved plans" sub={(q.data?.length??0)+" plans loaded"}>{q.isLoading?<Empty text="Loading plans…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((x:AnyRow)=><article className="plan" key={x.plan_id}><div className="plan-top"><div><b>{x.goal}</b><small>{x.plan_id} · {date(x.created_at)}</small></div><Pill value={x.status}/></div><p><small>AUTHORIZED SCOPE</small><br/>{x.authorized_scope}</p><p><small>STEPS</small> · {x.steps?.length??0} defined</p><ol>{(x.steps||[]).map((step:AnyRow)=><li key={step.id}><b>{step.title}</b><small>{step.action}</small></li>)}</ol><div className="notice"><ShieldCheck size={15}/> {x.requires_human_approval?"Human approval required; approval will not start execution.":"Approval recorded; execution remains separately controlled."}</div>
+ <div className="task-actions"><button type="button" disabled={!!busy} onClick={()=>resumePlan(x.plan_id)}>Resume workflow</button></div>
+ {x.status==="pending_approval"&&<div className="plan-approval"><button type="button" onClick={()=>{setApprovalPlanId(approvalPlanId===x.plan_id?"":x.plan_id);setApprovalNote("");setApprovalConfirmed(false)}}>{approvalPlanId===x.plan_id?"Close approval":"Review and approve"}</button>{approvalPlanId===x.plan_id&&<form onSubmit={e=>{e.preventDefault();if(approvalConfirmed&&approvalNote.trim().length>=10)approveInline.mutate({id:x.plan_id,note:approvalNote.trim()})}}><label>Approval note<textarea rows={3} minLength={10} maxLength={500} required value={approvalNote} onChange={e=>setApprovalNote(e.target.value)} placeholder="Record why this scope and plan are authorized."/></label><label className="scope-confirm"><input type="checkbox" checked={approvalConfirmed} onChange={e=>setApprovalConfirmed(e.target.checked)}/> I reviewed the plan goal, scope and steps, and confirm authorization.</label><button className="primary" disabled={!approvalConfirmed||approvalNote.trim().length<10||approveInline.isPending}>{approveInline.isPending?"Recording approval…":"Record human approval"}</button></form>}</div>}
+ </article>)}</div>:<Empty text="No saved plans found."/>}
+ {approveInline.isError&&<Problem error={approveInline.error} retry={()=>approveInline.reset()}/>}
+ </Panel>
+ <div className="notice"><LockKeyhole size={15}/> Plan approval is an audit record only. Nothing executes until you explicitly prepare a session, create a run, materialize tasks and advance a step.</div>
+ </>;
 }
+
 function Runs({keyValue}:{keyValue:string}){
  const q=useData<AnyRow[]>("recent-runs","/dashboard/runs?limit=10",keyValue);
  return <><Heading eyebrow="EXECUTION TRACE" name="Execution runs" desc="Recent orchestration runs and dependency states. This page never advances a run."/><Panel name="Recent orchestration runs" sub="Sanitized run progress from the read-only dashboard API">{q.isLoading?<Empty text="Loading run history…"/>:q.isError?<Problem error={q.error} retry={()=>q.refetch()}/>:q.data?.length?<div className="plan-list">{q.data.map((run:AnyRow)=><article className="plan" key={run.run_id}><div className="plan-top"><div><b>{run.run_id}</b><small>Session {run.session_id} · {date(run.created_at)}</small></div><Pill value={run.status}/></div><p>{run.steps?.length??0} steps · {(run.ready_step_ids||[]).length} ready</p><Table headers={["Step","Position","Status","Task"]} rows={(run.steps||[]).map((step:AnyRow)=>[step.step_id,step.position,<Pill value={step.status}/>,step.task_id||"—"])}/></article>)}</div>:<Empty text="No recent orchestration runs found."/>}</Panel></>
