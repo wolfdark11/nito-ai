@@ -415,7 +415,10 @@ def test_controlled_end_to_end_operator_journey(monkeypatch):
         )
         assert status == 200
         assert verification["can_verify"] is False
-        assert verification["observations"] == []
+        assert any(
+            "Observed citation for legacy." in item
+            for item in verification["observations"]
+        )
         assert verification["verified_findings"] == []
         assert verification["status"] == "discovered"
 
