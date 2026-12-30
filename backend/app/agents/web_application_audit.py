@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import binascii
 import re
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import urlsplit
@@ -36,6 +38,41 @@ def _finding(
     }
 
 
+def _is_valid_csp_nonce_or_hash_source(source: str) -> bool:
+    if not (source.startswith("'") and source.endswith("'")):
+        return False
+    token = source[1:-1]
+    if token.startswith("nonce-"):
+        encoded = token[6:]
+        expected_length = 16
+    else:
+        match = re.fullmatch(r"(sha256|sha384|sha512)-([A-Za-z0-9+/_-]+={0,2})", token)
+        if match is None:
+            return False
+        algorithm, encoded = match.groups()
+        expected_length = {"sha256": 32, "sha384": 48, "sha512": 64}[algorithm]
+    if not encoded or len(encoded.rstrip("=")) % 4 == 1:
+        return False
+    unpadded = encoded.rstrip("=")
+    supplied_padding = len(encoded) - len(unpadded)
+    required_padding = (-len(unpadded)) % 4
+    if supplied_padding not in (0, required_padding):
+        return False
+    try:
+        decoded = base64.b64decode(
+            unpadded + ("=" * required_padding),
+            altchars=b"-_",
+            validate=True,
+        )
+    except (binascii.Error, ValueError):
+        return False
+    return bool(decoded) and (
+        len(decoded) >= expected_length
+        if token.startswith("nonce-")
+        else len(decoded) == expected_length
+    )
+
+
 def _analyze_csp(value: str) -> list[dict]:
     directives = {}
     for raw_directive in value.split(";"):
@@ -43,9 +80,8 @@ def _analyze_csp(value: str) -> list[dict]:
         if parts:
             directive_name = parts[0].casefold()
             if directive_name not in directives:
-                directives[directive_name] = {
-                    item.casefold() for item in parts[1:]
-                }
+                # Preserve source-expression case: nonce and hash values are case-sensitive.
+                directives[directive_name] = set(parts[1:])
 
     script_eval_sources = directives.get(
         "script-src",
@@ -67,8 +103,7 @@ def _analyze_csp(value: str) -> list[dict]:
             )
         )
     has_nonce_or_hash = any(
-        source.startswith("'nonce-")
-        or re.fullmatch(r"'sha(?:256|384|512)-[^']+'", source)
+        _is_valid_csp_nonce_or_hash_source(source)
         for source in script_element_sources
     )
     if "'unsafe-inline'" in script_element_sources and not has_nonce_or_hash:
@@ -162,8 +197,8 @@ def _analyze_response(result: dict) -> tuple[list[dict], int]:
             _finding(
                 "Cookie audit reached its inspection limit",
                 "info",
-                f"Only the first {MAX_AUDITED_COOKIES} Set-Cookie headers were inspected.",
-                "Some Set-Cookie headers exceeded the bounded header-count or value-size inspection limit.",
+                f"At most {MAX_AUDITED_COOKIES} Set-Cookie headers were inspected, and individual values were capped at 2048 characters.",
+                "The Set-Cookie header-count or value-size inspection limit was reached; cookie findings may be incomplete.",
                 "Review the complete cookie inventory separately if the application sets many cookies.",
             )
         )
