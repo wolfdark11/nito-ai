@@ -8,6 +8,8 @@ It does not store field values, scripts, credentials, cookies, or response bodie
 
 The optional autonomous explorer follows in-scope links, navigation links, and form action endpoints across multiple pages. It never submits forms, never fills fields, and records every page it visited and every passive check it performed.
 
+Passive capture also stores a bounded, redacted response snapshot for Stage 4 rules: allowlisted response headers (never `Set-Cookie` or `Authorization`), an optional recorded request Origin, optional TLS details, and masked secret/debug pattern findings. Raw page text and raw secret values are not stored. See `docs/PASSIVE_HYPOTHESIS_ENGINE.md`.
+
 ## Scope rules
 
 Every URL passes `normalize_scoped_url` before any processing and again immediately before every request:
@@ -93,7 +95,7 @@ Exploration behavior:
   - `upload_fields` (`file_handling`): file input fields.
   - `auth_forms` (`authentication`): password fields.
   - `links_inventory` (`discovery`): observed http(s) links.
-- Checks record observations only. Stage 3b does not submit marker payloads and never labels a finding a confirmed vulnerability.
+- Checks record observations only. Stage 3b does not submit marker payloads and never labels a finding a confirmed vulnerability. Stage 4 passive hypotheses are described in `docs/PASSIVE_HYPOTHESIS_ENGINE.md`.
 - Fetch failures, timeouts, out-of-scope links, and out-of-scope redirects are logged in `skipped_urls` with bounded reasons.
 - Session state (visited pages, check log, frontier, skipped log, timestamps, last request time) is persisted in SQLite, so a stopped or interrupted session can resume without duplicate visits and keeps the request delay across a restart.
 
@@ -107,7 +109,7 @@ Exploration behavior:
 - Every request, including subresources, is checked against the configured domain allowlist inside a Playwright route handler; out-of-scope requests are aborted before they leave the process.
 - The page HTML is then passed through the same offline extraction path. Final URLs after redirects are re-validated before anything is stored.
 
-No test opens a live browser or contacts a target. Automated tests use local recorded HTML fixtures in `backend/tests/fixtures/browser/` through `FixtureDocumentFetcher`, which never opens a network connection.
+No test opens a live browser or contacts a target. Automated tests use local recorded HTML fixtures in `backend/tests/fixtures/browser/` and `backend/tests/fixtures/passive/` through `FixtureDocumentFetcher`, which never opens a network connection.
 
 ## Limitations
 

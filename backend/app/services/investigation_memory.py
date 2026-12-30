@@ -12,6 +12,7 @@ from app.models.investigation import (
     HypothesisDetail,
     Observation,
     ObservationCreate,
+    VerificationRecord,
 )
 
 
@@ -77,6 +78,11 @@ class InvestigationMemory:
             required_evidence=row["required_evidence"],
             confidence=row["confidence"],
             status=row["status"],
+            rule_id=row["rule_id"] if "rule_id" in row.keys() else "",
+            origin=row["origin"] if "origin" in row.keys() else "operator",
+            fingerprint=(
+                row["fingerprint"] if "fingerprint" in row.keys() else None
+            ),
             created_by=row["created_by"],
             updated_by=row["updated_by"],
             created_at=datetime.fromisoformat(row["created_at"]),
@@ -96,6 +102,23 @@ class InvestigationMemory:
             summary=row["summary"],
             content=json.loads(row["content_json"]),
             recorded_by=row["recorded_by"],
+            created_at=datetime.fromisoformat(row["created_at"]),
+        )
+
+    @staticmethod
+    def _row_to_verification(row) -> VerificationRecord:
+        return VerificationRecord(
+            verification_id=row["verification_id"],
+            session_id=row["session_id"],
+            hypothesis_id=row["hypothesis_id"],
+            verifier=row["verifier"],
+            verdict=row["verdict"],
+            method=row["method"],
+            checked_observation_ids=json.loads(
+                row["checked_observation_ids_json"] or "[]"
+            ),
+            evidence_digest=row["evidence_digest"],
+            summary=row["summary"],
             created_at=datetime.fromisoformat(row["created_at"]),
         )
 
@@ -155,6 +178,19 @@ class InvestigationMemory:
             created_at=created_at,
         )
 
+    def get_observation(self, observation_id: str) -> Observation | None:
+        with database.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT observation_id, session_id, kind, target, summary,
+                       data_json, recorded_by, created_at
+                FROM investigation_observations
+                WHERE observation_id = ?
+                """,
+                (observation_id,),
+            ).fetchone()
+        return self._row_to_observation(row) if row is not None else None
+
     def list_observations(
         self,
         session_id: str,
@@ -190,6 +226,9 @@ class InvestigationMemory:
         data: HypothesisCreate,
         *,
         created_by: str,
+        rule_id: str = "",
+        origin: str = "operator",
+        fingerprint: str | None = None,
     ) -> Hypothesis:
         hypothesis_id = str(uuid4())
         now = datetime.now(timezone.utc)
@@ -200,9 +239,10 @@ class InvestigationMemory:
                 INSERT INTO investigation_hypotheses (
                     hypothesis_id, session_id, category, title, description,
                     rationale, required_evidence, confidence, status,
+                    rule_id, origin, fingerprint,
                     created_by, updated_by, created_at, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'discovered', ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'discovered', ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     hypothesis_id,
@@ -213,6 +253,9 @@ class InvestigationMemory:
                     data.rationale,
                     data.required_evidence,
                     data.confidence,
+                    rule_id,
+                    origin,
+                    fingerprint,
                     created_by,
                     created_by,
                     now.isoformat(),
@@ -229,11 +272,31 @@ class InvestigationMemory:
             required_evidence=data.required_evidence,
             confidence=data.confidence,
             status="discovered",
+            rule_id=rule_id,
+            origin=origin,
+            fingerprint=fingerprint,
             created_by=created_by,
             updated_by=created_by,
             created_at=now,
             updated_at=now,
         )
+
+    def find_hypothesis_by_fingerprint(
+        self, session_id: str, fingerprint: str
+    ) -> Hypothesis | None:
+        with database.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT hypothesis_id, session_id, category, title, description,
+                       rationale, required_evidence, confidence, status,
+                       rule_id, origin, fingerprint,
+                       created_by, updated_by, created_at, updated_at
+                FROM investigation_hypotheses
+                WHERE session_id = ? AND fingerprint = ?
+                """,
+                (session_id, fingerprint),
+            ).fetchone()
+        return self._row_to_hypothesis(row) if row is not None else None
 
     def list_hypotheses(
         self,
@@ -255,6 +318,7 @@ class InvestigationMemory:
                 """
                 SELECT hypothesis_id, session_id, category, title, description,
                        rationale, required_evidence, confidence, status,
+                       rule_id, origin, fingerprint,
                        created_by, updated_by, created_at, updated_at
                 FROM investigation_hypotheses
                 WHERE session_id = ?
@@ -271,6 +335,7 @@ class InvestigationMemory:
                 """
                 SELECT hypothesis_id, session_id, category, title, description,
                        rationale, required_evidence, confidence, status,
+                       rule_id, origin, fingerprint,
                        created_by, updated_by, created_at, updated_at
                 FROM investigation_hypotheses
                 WHERE hypothesis_id = ?
@@ -290,12 +355,27 @@ class InvestigationMemory:
                 """,
                 (hypothesis_id,),
             ).fetchall()
+            verification_rows = conn.execute(
+                """
+                SELECT verification_id, session_id, hypothesis_id, verifier,
+                       verdict, method, checked_observation_ids_json,
+                       evidence_digest, summary, created_at
+                FROM investigation_hypothesis_verifications
+                WHERE hypothesis_id = ?
+                ORDER BY created_at ASC, verification_id ASC
+                """,
+                (hypothesis_id,),
+            ).fetchall()
         hypothesis = self._row_to_hypothesis(row)
         return HypothesisDetail(
             **hypothesis.model_dump(),
             evidence=[
                 self._row_to_evidence(evidence_row)
                 for evidence_row in evidence_rows
+            ],
+            verifications=[
+                self._row_to_verification(item)
+                for item in verification_rows
             ],
         )
 
@@ -355,6 +435,62 @@ class InvestigationMemory:
         if detail is None:
             raise RuntimeError("Updated hypothesis could not be reloaded")
         return detail
+
+    def record_verification(
+        self,
+        hypothesis_id: str,
+        *,
+        verifier: str,
+        verdict: str,
+        method: str,
+        checked_observation_ids: list[str],
+        evidence_digest: str,
+        summary: str,
+    ) -> VerificationRecord:
+        verification_id = str(uuid4())
+        created_at = datetime.now(timezone.utc)
+        with database.connect() as conn:
+            hypothesis = conn.execute(
+                "SELECT session_id FROM investigation_hypotheses "
+                "WHERE hypothesis_id = ?",
+                (hypothesis_id,),
+            ).fetchone()
+            if hypothesis is None:
+                raise LookupError("Hypothesis not found")
+            conn.execute(
+                """
+                INSERT INTO investigation_hypothesis_verifications (
+                    verification_id, session_id, hypothesis_id, verifier,
+                    verdict, method, checked_observation_ids_json,
+                    evidence_digest, summary, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    verification_id,
+                    hypothesis["session_id"],
+                    hypothesis_id,
+                    verifier,
+                    verdict,
+                    method,
+                    json.dumps(checked_observation_ids, ensure_ascii=False),
+                    evidence_digest,
+                    summary[:500],
+                    created_at.isoformat(),
+                ),
+            )
+        return VerificationRecord(
+            verification_id=verification_id,
+            session_id=hypothesis["session_id"],
+            hypothesis_id=hypothesis_id,
+            verifier=verifier,
+            verdict=verdict,
+            method=method,
+            checked_observation_ids=checked_observation_ids,
+            evidence_digest=evidence_digest,
+            summary=summary[:500],
+            created_at=created_at,
+        )
 
     def add_evidence(
         self,

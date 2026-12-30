@@ -1,0 +1,76 @@
+{
+  "https://app.example.test/benign": {
+    "file": "benign.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": "default-src 'self'; frame-ancestors 'none'",
+      "strict-transport-security": "max-age=63072000; includeSubDomains",
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      "permissions-policy": "geolocation=()"
+    }
+  },
+  "https://app.example.test/missing": {
+    "file": "missing.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "server": "nginx/1.18.0",
+      "set-cookie": "session=fixture-cookie-value; HttpOnly"
+    }
+  },
+  "https://app.example.test/weak": {
+    "file": "weak.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": "default-src 'self' 'unsafe-inline' *",
+      "strict-transport-security": "max-age=300",
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "same-origin",
+      "permissions-policy": "geolocation=()"
+    }
+  },
+  "https://app.example.test/cors": {
+    "file": "cors.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "*"
+    }
+  },
+  "https://app.example.test/cors-reflect": {
+    "file": "cors-reflect.html",
+    "request_origin": "https://app.example.test",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "access-control-allow-origin": "https://app.example.test",
+      "access-control-allow-credentials": "true"
+    }
+  },
+  "https://app.example.test/secrets": {
+    "file": "secrets.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    }
+  },
+  "https://app.example.test/tls": {
+    "file": "tls.html",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": "default-src 'self'; frame-ancestors 'none'",
+      "strict-transport-security": "max-age=63072000",
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      "permissions-policy": "geolocation=()"
+    },
+    "tls": {
+      "protocol": "TLSv1.0",
+      "issuer": "Fixture CA",
+      "subject": "app.example.test",
+      "not_after": "2020-01-01T00:00:00Z"
+    }
+  }
+}

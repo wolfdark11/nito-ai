@@ -40,7 +40,95 @@ class Database:
         finally:
             conn.close()
 
+    def _migrate_investigation_tables(self) -> None:
+        """Apply additive migrations for older investigation memory databases."""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        try:
+            observations = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'investigation_observations'"
+            ).fetchone()
+            if observations is not None and "'dns_asset'" not in (
+                observations["sql"] or ""
+            ):
+                conn.execute("PRAGMA foreign_keys = OFF")
+                conn.execute("BEGIN")
+                conn.execute(
+                    """
+                    CREATE TABLE investigation_observations_new (
+                        observation_id TEXT PRIMARY KEY,
+                        session_id TEXT NOT NULL,
+                        kind TEXT NOT NULL
+                            CHECK(kind IN ('page', 'feature', 'form', 'dns_asset')),
+                        target TEXT NOT NULL,
+                        summary TEXT NOT NULL,
+                        data_json TEXT NOT NULL DEFAULT '{}',
+                        recorded_by TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        FOREIGN KEY (session_id)
+                            REFERENCES orchestration_sessions(session_id)
+                            ON DELETE RESTRICT
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    INSERT INTO investigation_observations_new (
+                        observation_id, session_id, kind, target, summary,
+                        data_json, recorded_by, created_at
+                    )
+                    SELECT observation_id, session_id, kind, target, summary,
+                           data_json, recorded_by, created_at
+                    FROM investigation_observations
+                    """
+                )
+                conn.execute("DROP TABLE investigation_observations")
+                conn.execute(
+                    "ALTER TABLE investigation_observations_new "
+                    "RENAME TO investigation_observations"
+                )
+                conn.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS
+                    idx_investigation_observations_session
+                    ON investigation_observations(
+                        session_id, created_at DESC, observation_id DESC
+                    )
+                    """
+                )
+                conn.commit()
+
+            hypotheses = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'investigation_hypotheses'"
+            ).fetchone()
+            if hypotheses is not None:
+                columns = {
+                    row["name"]
+                    for row in conn.execute(
+                        "PRAGMA table_info(investigation_hypotheses)"
+                    ).fetchall()
+                }
+                for column, definition in (
+                    ("rule_id", "TEXT NOT NULL DEFAULT ''"),
+                    ("origin", "TEXT NOT NULL DEFAULT 'operator'"),
+                    ("fingerprint", "TEXT"),
+                ):
+                    if column not in columns:
+                        conn.execute(
+                            f"ALTER TABLE investigation_hypotheses "
+                            f"ADD COLUMN {column} {definition}"
+                        )
+                conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def initialize(self):
+        self._migrate_investigation_tables()
         with self.connect() as conn:
 
             conn.execute("""
@@ -339,7 +427,7 @@ class Database:
                     observation_id TEXT PRIMARY KEY,
                     session_id TEXT NOT NULL,
                     kind TEXT NOT NULL
-                        CHECK(kind IN ('page', 'feature', 'form')),
+                        CHECK(kind IN ('page', 'feature', 'form', 'dns_asset')),
                     target TEXT NOT NULL,
                     summary TEXT NOT NULL,
                     data_json TEXT NOT NULL DEFAULT '{}',
@@ -389,6 +477,9 @@ class Database:
                             'rejected',
                             'inconclusive'
                         )),
+                    rule_id TEXT NOT NULL DEFAULT '',
+                    origin TEXT NOT NULL DEFAULT 'operator',
+                    fingerprint TEXT,
                     created_by TEXT NOT NULL,
                     updated_by TEXT NOT NULL,
                     created_at TEXT NOT NULL,
@@ -397,6 +488,13 @@ class Database:
                         REFERENCES orchestration_sessions(session_id)
                         ON DELETE RESTRICT
                 )
+            """)
+
+            conn.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                idx_investigation_hypotheses_fingerprint
+                ON investigation_hypotheses(session_id, fingerprint)
+                WHERE fingerprint IS NOT NULL
             """)
 
             conn.execute("""
@@ -457,6 +555,37 @@ class Database:
                 CREATE INDEX IF NOT EXISTS
                 idx_investigation_evidence_session
                 ON investigation_evidence(session_id)
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS
+                investigation_hypothesis_verifications (
+                    verification_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    hypothesis_id TEXT NOT NULL,
+                    verifier TEXT NOT NULL,
+                    verdict TEXT NOT NULL
+                        CHECK(verdict IN ('passed', 'failed', 'inconclusive')),
+                    method TEXT NOT NULL,
+                    checked_observation_ids_json TEXT NOT NULL DEFAULT '[]',
+                    evidence_digest TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id)
+                        REFERENCES orchestration_sessions(session_id)
+                        ON DELETE RESTRICT,
+                    FOREIGN KEY (hypothesis_id)
+                        REFERENCES investigation_hypotheses(hypothesis_id)
+                        ON DELETE CASCADE
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_investigation_verifications_hypothesis
+                ON investigation_hypothesis_verifications(
+                    hypothesis_id, created_at ASC, verification_id ASC
+                )
             """)
 
 

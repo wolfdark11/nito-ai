@@ -198,3 +198,8 @@ router.include_router(browser_observations_router)
 from app.api.research import router as research_router  # noqa: E402
 
 router.include_router(research_router)
+
+
+from app.api.passive_hypotheses import router as passive_hypotheses_router  # noqa: E402
+
+router.include_router(passive_hypotheses_router)

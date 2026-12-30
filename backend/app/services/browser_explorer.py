@@ -57,6 +57,8 @@ class FetchResult:
     url: str
     html: str
     headers: dict[str, str] = field(default_factory=dict)
+    request_origin: str | None = None
+    tls: dict[str, Any] | None = None
 
 
 class DocumentFetcher(Protocol):
@@ -538,6 +540,9 @@ class BrowserExplorer:
                     visit_index=len(visited_pages),
                     depth=entry.depth,
                     skipped_link_count=skipped_links,
+                    headers=result.headers,
+                    request_origin=result.request_origin,
+                    tls=result.tls,
                 )
                 visited.add(final_url)
                 visited_pages.append(

@@ -12,6 +12,12 @@ from app.services.investigation_memory import (
     ScopeViolationError,
     investigation_memory,
 )
+from app.services.passive_capture import (
+    build_header_snapshot,
+    build_tls_snapshot,
+    normalize_request_origin,
+    scan_page_content,
+)
 
 
 BROWSER_AUTOMATION_ENV_VAR = "NITO_BROWSER_AUTOMATION_ENABLED"
@@ -22,6 +28,7 @@ MAX_FORMS = 25
 MAX_FIELDS_PER_FORM = 40
 MAX_HEADINGS = 10
 MAX_SUMMARY_TEXT = 200
+MAX_TEXT_CHARS = 200_000
 
 
 def browser_automation_enabled() -> bool:
@@ -97,6 +104,7 @@ class ExtractedPage(BaseModel):
     headings: list[str] = Field(default_factory=list)
     links: list[str] = Field(default_factory=list)
     forms: list[ObservedForm] = Field(default_factory=list)
+    text: str = ""
 
 
 class _PageParser(HTMLParser):
@@ -111,8 +119,14 @@ class _PageParser(HTMLParser):
         self._in_title = False
         self._heading_parts: list[str] | None = None
         self._current_form: dict[str, Any] | None = None
+        self.text_parts: list[str] = []
+        self._text_len = 0
+        self._skip_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"script", "style"}:
+            self._skip_depth += 1
+            return
         values = {name: (value or "") for name, value in attrs}
         if tag == "title":
             self._in_title = True
@@ -149,6 +163,10 @@ class _PageParser(HTMLParser):
             )
 
     def handle_endtag(self, tag: str) -> None:
+        if tag in {"script", "style"}:
+            if self._skip_depth > 0:
+                self._skip_depth -= 1
+            return
         if tag == "title":
             self._in_title = False
         elif tag in {"h1", "h2"} and self._heading_parts is not None:
@@ -164,6 +182,11 @@ class _PageParser(HTMLParser):
             self.title_parts.append(data)
         elif self._heading_parts is not None:
             self._heading_parts.append(data)
+        if self._skip_depth == 0 and self._text_len < MAX_TEXT_CHARS:
+            chunk = data[: MAX_TEXT_CHARS - self._text_len]
+            if chunk:
+                self.text_parts.append(chunk)
+                self._text_len += len(chunk)
 
 
 def _bounded_text(parts: list[str], limit: int = MAX_SUMMARY_TEXT) -> str:
@@ -221,6 +244,7 @@ def extract_page(html: str, url: str, host: str) -> ExtractedPage:
         headings=parser.headings,
         links=links,
         forms=forms,
+        text="".join(parser.text_parts),
     )
 
 
@@ -242,11 +266,19 @@ class BrowserResearch:
         url: str,
         html: str,
         recorded_by: str,
+        headers: dict[str, Any] | None = None,
+        request_origin: str | None = None,
+        tls: dict[str, Any] | None = None,
     ) -> list[Observation]:
         normalized_url, host = normalize_scoped_url(url)
         page = extract_page(html, normalized_url, host)
         return self.record_extracted_page(
-            session_id, page, recorded_by=recorded_by
+            session_id,
+            page,
+            recorded_by=recorded_by,
+            headers=headers,
+            request_origin=request_origin,
+            tls=tls,
         )
 
     def record_extracted_page(
@@ -259,16 +291,25 @@ class BrowserResearch:
         visit_index: int | None = None,
         depth: int | None = None,
         skipped_link_count: int = 0,
+        headers: dict[str, Any] | None = None,
+        request_origin: str | None = None,
+        tls: dict[str, Any] | None = None,
     ) -> list[Observation]:
         summary = f"Observed page {page.url}"
         if page.title:
             summary = f"Observed page '{page.title}' at {page.url}"
+        header_snapshot = build_header_snapshot(headers)
         page_data: dict[str, Any] = {
             "url": page.url,
             "title": page.title,
             "headings": page.headings,
             "form_count": len(page.forms),
             "links": page.links,
+            "response_headers": header_snapshot,
+            "request_origin": normalize_request_origin(request_origin),
+            "tls": build_tls_snapshot(tls),
+            "content_findings": scan_page_content(page.text, header_snapshot),
+            "capture_version": 1,
         }
         if visit_index is not None:
             page_data["visit_index"] = visit_index
@@ -409,7 +450,29 @@ class PlaywrightDocumentFetcher:
                     }
                 except Exception:
                     headers = {}
-            return FetchResult(url=final_url, html=html, headers=headers)
+            tls: dict[str, Any] | None = None
+            if response is not None:
+                try:
+                    details = getattr(response, "security_details", None)
+                    if callable(details):
+                        details = details()
+                    if isinstance(details, dict):
+                        tls = {
+                            "protocol": str(details.get("protocol") or ""),
+                            "issuer": str(details.get("issuer") or ""),
+                            "subject": str(details.get("subjectName") or details.get("subject") or ""),
+                            "not_before": str(details.get("validFrom") or ""),
+                            "not_after": str(details.get("validTo") or ""),
+                        }
+                except Exception:
+                    tls = None
+            return FetchResult(
+                url=final_url,
+                html=html,
+                headers=headers,
+                request_origin=None,
+                tls=tls,
+            )
         except Exception as exc:
             if "Timeout" in type(exc).__name__:
                 raise FetchTimeout("Page load timed out") from exc
