@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -76,6 +77,31 @@ class SlowFetcher:
     def fetch(self, url: str, *, timeout_ms: int = 15000) -> FetchResult:
         self._clock.now += self._delay
         return FetchResult(url=url, html="<title>Slow</title>", headers={})
+
+
+class ThreadTimedFetcher:
+    def __init__(
+        self,
+        inner: FixtureDocumentFetcher,
+        clock: FakeClock,
+        sink: list[float],
+        sink_lock: threading.Lock,
+    ) -> None:
+        self._inner = inner
+        self._clock = clock
+        self._sink = sink
+        self._sink_lock = sink_lock
+
+    def __enter__(self) -> "ThreadTimedFetcher":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        return None
+
+    def fetch(self, url: str, *, timeout_ms: int = 15000) -> FetchResult:
+        with self._sink_lock:
+            self._sink.append(self._clock.time())
+        return self._inner.fetch(url, timeout_ms=timeout_ms)
 
 
 class StopAfterFirstFetcher:
@@ -245,6 +271,69 @@ def test_minimum_request_delay_is_enforced_between_requests(
     gaps = [b - a for a, b in zip(fetcher.times, fetcher.times[1:])]
     assert all(gap >= 0.4 - 1e-9 for gap in gaps)
     assert clock.sleeps == pytest.approx([0.4, 0.4])
+
+
+def test_concurrent_sessions_share_per_host_minimum_delay(allowed_scope):
+    investigation_a = _make_investigation_session("browser-concurrent-a")
+    investigation_b = _make_investigation_session("browser-concurrent-b")
+    clock = FakeClock()
+    policy = CrawlPolicy(
+        max_pages=2,
+        max_depth=1,
+        min_request_delay_ms=400,
+        total_timeout_ms=600000,
+    )
+    explorer_a = BrowserExplorer(clock=clock.time, sleep=clock.sleep)
+    explorer_b = BrowserExplorer(clock=clock.time, sleep=clock.sleep)
+    session_a = explorer_a.create_session(
+        investigation_a,
+        data=BrowserSessionCreate(url=ROOT, policy=policy),
+        recorded_by="operator-a",
+    )
+    session_b = explorer_b.create_session(
+        investigation_b,
+        data=BrowserSessionCreate(url=ROOT, policy=policy),
+        recorded_by="operator-b",
+    )
+
+    request_times: list[float] = []
+    sink_lock = threading.Lock()
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def run(name, explorer, browser_id):
+        fetcher = ThreadTimedFetcher(
+            FixtureDocumentFetcher(FIXTURE_DIR), clock, request_times, sink_lock
+        )
+        barrier.wait(timeout=5)
+        results[name] = explorer.run_session(
+            browser_id, fetcher=fetcher, recorded_by=name
+        )
+
+    threads = [
+        threading.Thread(
+            target=run, args=("a", explorer_a, session_a.browser_session_id)
+        ),
+        threading.Thread(
+            target=run, args=("b", explorer_b, session_b.browser_session_id)
+        ),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+        assert not thread.is_alive()
+
+    assert results["a"].status == "completed"
+    assert results["b"].status == "completed"
+    assert len(results["a"].visited_pages) == 2
+    assert len(results["b"].visited_pages) == 2
+    assert len(request_times) == 4
+    ordered = sorted(request_times)
+    gaps = [b - a for a, b in zip(ordered, ordered[1:])]
+    assert all(gap >= 0.4 - 1e-9 for gap in gaps), gaps
+    # The two sessions together could not burst the shared host.
+    assert ordered[-1] - ordered[0] >= 3 * 0.4 - 1e-9
 
 
 def test_max_pages_and_max_depth_are_bounded(investigation_session_id):

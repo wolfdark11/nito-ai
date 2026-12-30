@@ -22,6 +22,7 @@ from app.services.browser_research import (
 )
 from app.services.browser_session_store import (
     BrowserSessionStore,
+    HostDelayBudgetExceeded,
     browser_session_store,
 )
 from app.services.investigation_memory import (
@@ -362,32 +363,9 @@ class BrowserExplorer:
                 if entry.url in visited:
                     continue
 
-                # Minimum delay between requests to respect target rate limits.
-                if last_request_at is not None and min_delay_s > 0:
-                    wait = min_delay_s - (self._clock() - last_request_at)
-                    if wait > 0:
-                        if self._clock() + wait > deadline:
-                            return self._finish(
-                                current.model_copy(
-                                    update={
-                                        "visited_pages": visited_pages,
-                                        "queued_urls": [entry] + queued,
-                                        "skipped_urls": skipped,
-                                    }
-                                ),
-                                "timed_out",
-                                recorded_by=recorded_by,
-                                last_request_at=last_request_at,
-                                last_error=(
-                                    "Total time budget would be exceeded while "
-                                    "waiting for the minimum request delay."
-                                ),
-                            )
-                        self._sleep(wait)
-
                 # Re-check the server-side allowlist immediately before every request.
                 try:
-                    normalized_url, _host = normalize_scoped_url(entry.url)
+                    normalized_url, host = normalize_scoped_url(entry.url)
                 except ScopeViolationError as exc:
                     self._add_skipped(
                         skipped, skipped_seen, url=entry.url, reason=str(exc)
@@ -399,38 +377,55 @@ class BrowserExplorer:
                     )
                     continue
 
+                fetch_error: Exception | None = None
+                result = None
                 started_at = self._clock()
                 try:
-                    result = fetcher.fetch(
-                        normalized_url, timeout_ms=per_page_timeout_ms
-                    )
-                except FetchTimeout as exc:
-                    last_request_at = self._clock()
-                    self._add_skipped(
-                        skipped,
-                        skipped_seen,
-                        url=normalized_url,
-                        reason=str(exc) or "fetch_timeout",
-                    )
-                    self._save(
+                    # Per-host minimum delay shared across sessions and processes.
+                    with self._store.host_request_guard(
+                        host,
+                        min_delay_s=min_delay_s,
+                        clock=self._clock,
+                        sleep=self._sleep,
+                        deadline=deadline,
+                    ):
+                        started_at = self._clock()
+                        try:
+                            result = fetcher.fetch(
+                                normalized_url, timeout_ms=per_page_timeout_ms
+                            )
+                        except Exception as exc:
+                            fetch_error = exc
+                            result = None
+                except HostDelayBudgetExceeded as exc:
+                    return self._finish(
                         current.model_copy(
                             update={
                                 "visited_pages": visited_pages,
-                                "queued_urls": queued,
+                                "queued_urls": [entry] + queued,
                                 "skipped_urls": skipped,
                             }
                         ),
+                        "timed_out",
                         recorded_by=recorded_by,
                         last_request_at=last_request_at,
+                        last_error=str(exc),
                     )
-                    continue
-                except Exception as exc:
-                    last_request_at = self._clock()
+
+                last_request_at = self._clock()
+                if fetch_error is not None:
+                    if isinstance(fetch_error, FetchTimeout):
+                        reason = str(fetch_error) or "fetch_timeout"
+                    else:
+                        reason = (
+                            "fetch_failed: "
+                            f"{sanitize_error_message(fetch_error)}"
+                        )
                     self._add_skipped(
                         skipped,
                         skipped_seen,
                         url=normalized_url,
-                        reason=f"fetch_failed: {sanitize_error_message(exc)}",
+                        reason=reason,
                     )
                     self._save(
                         current.model_copy(

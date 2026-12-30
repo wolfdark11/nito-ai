@@ -80,7 +80,7 @@ Start body:
 - `max_depth`: 0–5 (default 2).
 - `per_page_timeout_ms`: 1,000–60,000 (default 15,000).
 - `total_timeout_ms`: 1,000–600,000 (default 120,000).
-- `min_request_delay_ms`: 0–60,000 (default **400**). This is the minimum delay between consecutive requests to respect target rate limits. The crawler waits this delay between requests and stops with `timed_out` before exceeding the total time budget.
+- `min_request_delay_ms`: 0–60,000 (default **400**). This is the minimum delay between requests **to the same host**, tracked per host in the shared `browser_host_throttle` table (`host`, `last_request_at`), not only per session. Concurrent sessions against the same host are serialized by a per-host lock and share the last request time, so their combined request rate still respects the delay. The crawler waits for this delay before each request and stops with `timed_out` before exceeding the total time budget.
 
 Exploration behavior:
 

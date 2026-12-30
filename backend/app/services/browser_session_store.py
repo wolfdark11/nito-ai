@@ -1,8 +1,28 @@
 import json
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from typing import Any
 
 from app.core.database import database
 from app.models.browser_research import BrowserSessionState, BrowserSessionStatus
+
+
+class HostDelayBudgetExceeded(RuntimeError):
+    """Waiting for the per-host request delay would exceed the session budget."""
+
+
+_HOST_LOCKS: dict[str, threading.Lock] = {}
+_HOST_LOCKS_GUARD = threading.Lock()
+
+
+def _host_lock(host: str) -> threading.Lock:
+    with _HOST_LOCKS_GUARD:
+        lock = _HOST_LOCKS.get(host)
+        if lock is None:
+            lock = threading.Lock()
+            _HOST_LOCKS[host] = lock
+        return lock
 
 
 class BrowserSessionStore:
@@ -36,6 +56,14 @@ class BrowserSessionStore:
                 CREATE INDEX IF NOT EXISTS
                 idx_browser_sessions_investigation_session
                 ON browser_sessions(investigation_session_id)
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS browser_host_throttle (
+                    host TEXT PRIMARY KEY,
+                    last_request_at REAL NOT NULL
+                )
                 """
             )
 
@@ -159,6 +187,58 @@ class BrowserSessionStore:
         )
         self.save(updated)
         return updated
+
+    def get_host_last_request(self, host: str) -> float | None:
+        self._ensure_schema()
+        with database.connect() as conn:
+            row = conn.execute(
+                "SELECT last_request_at FROM browser_host_throttle WHERE host = ?",
+                (host,),
+            ).fetchone()
+        return row["last_request_at"] if row is not None else None
+
+    def set_host_last_request(self, host: str, at: float) -> None:
+        self._ensure_schema()
+        with database.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO browser_host_throttle (host, last_request_at)
+                VALUES (?, ?)
+                ON CONFLICT(host) DO UPDATE SET
+                    last_request_at = excluded.last_request_at
+                """,
+                (host, at),
+            )
+
+    @contextmanager
+    def host_request_guard(
+        self,
+        host: str,
+        *,
+        min_delay_s: float,
+        clock: Any,
+        sleep: Any,
+        deadline: float | None = None,
+    ):
+        """Serialize requests to one host across sessions with a minimum delay.
+
+        The per-host lock is held across the wait and the caller's request so
+        concurrent sessions cannot burst the same domain. The last request time
+        is shared through SQLite, so the limit also holds across processes.
+        """
+        with _host_lock(host):
+            last = self.get_host_last_request(host)
+            if last is not None and min_delay_s > 0:
+                wait = min_delay_s - (clock() - last)
+                if wait > 0:
+                    if deadline is not None and clock() + wait > deadline:
+                        raise HostDelayBudgetExceeded(
+                            "Total time budget would be exceeded while waiting "
+                            "for the minimum request delay."
+                        )
+                    sleep(wait)
+            self.set_host_last_request(host, clock())
+            yield
 
 
 browser_session_store = BrowserSessionStore()
