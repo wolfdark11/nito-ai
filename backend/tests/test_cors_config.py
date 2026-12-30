@@ -70,10 +70,10 @@ def test_dashboard_cors_middleware_allows_authenticated_actions_without_credenti
         "https://dashboard.example.com"
     ]
     assert middleware.kwargs["allow_credentials"] is False
-    assert middleware.kwargs["allow_methods"] == ["GET", "POST"]
+    assert middleware.kwargs["allow_methods"] == ["GET", "POST", "PATCH"]
     assert middleware.kwargs["allow_headers"] == [
-        "Content-Type",
         "X-Nito-Approval-Key",
+        "Content-Type",
     ]
 
 

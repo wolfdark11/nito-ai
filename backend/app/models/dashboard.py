@@ -114,3 +114,21 @@ class AgentPerformanceItem(BaseModel):
     cancelled: int
     success_rate: float
     average_duration_seconds: float | None = None
+
+
+
+class DashboardReportItem(BaseModel):
+    """Bounded, redacted security report data for authenticated operators."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    task_id: str
+    title: str
+    created_at: datetime
+    summary: str
+    target: str
+    finding_count: int
+    severity_counts: dict[str, int]
+    report_markdown: str
+    ai_synthesis_status: str
+    truncated: bool = False

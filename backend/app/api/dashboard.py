@@ -8,6 +8,7 @@ from app.models.dashboard import (
     AgentPerformanceItem,
     DashboardSummary,
     DashboardPlanItem,
+    DashboardReportItem,
     DashboardTaskItem,
     DashboardRunItem,
     RecentActivityItem,
@@ -71,6 +72,27 @@ def get_dashboard_plans(
         raise HTTPException(
             status_code=500,
             detail="Dashboard plans could not be retrieved",
+        ) from exc
+
+
+@router.get("/reports", response_model=list[DashboardReportItem])
+def get_dashboard_reports(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    principal: str = Depends(require_approval_principal),
+):
+    """Return bounded, redacted security reports without raw task payloads."""
+    try:
+        return dashboard_summary_service.get_reports(
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Dashboard reports could not be retrieved",
         ) from exc
 
 
