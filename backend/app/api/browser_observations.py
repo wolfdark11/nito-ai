@@ -3,7 +3,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.approval_auth import require_approval_principal
 from app.core.error_sanitizer import sanitize_error_message
+from app.models.browser_research import BrowserSessionCreate, BrowserSessionStatus
 from app.models.investigation import Observation
+from app.services.browser_explorer import (
+    get_exploration,
+    resume_exploration,
+    start_exploration,
+    stop_exploration,
+)
 from app.services.browser_research import (
     MAX_HTML_BYTES,
     browser_automation_enabled,
@@ -64,4 +71,111 @@ def record_browser_document(
         raise HTTPException(
             status_code=400,
             detail=sanitize_error_message(exc),
+        ) from exc
+
+
+@router.post(
+    "/sessions/{session_id}/browser/sessions",
+    response_model=BrowserSessionStatus,
+    status_code=201,
+)
+def start_browser_exploration(
+    session_id: str,
+    data: BrowserSessionCreate,
+    principal: str = Depends(require_approval_principal),
+):
+    """Start an allowlist-scoped autonomous exploration session."""
+    try:
+        return start_exploration(
+            session_id, data=data, recorded_by=principal
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=404, detail=sanitize_error_message(exc)
+        ) from exc
+    except ScopeViolationError as exc:
+        raise HTTPException(
+            status_code=403, detail=sanitize_error_message(exc)
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail=sanitize_error_message(exc)
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=409, detail=sanitize_error_message(exc)
+        ) from exc
+
+
+@router.get(
+    "/sessions/{session_id}/browser/sessions/{browser_session_id}",
+    response_model=BrowserSessionStatus,
+)
+def get_browser_exploration(
+    session_id: str,
+    browser_session_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Return persisted crawl status and the per-page visit/check log."""
+    try:
+        return get_exploration(session_id, browser_session_id)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=404, detail=sanitize_error_message(exc)
+        ) from exc
+
+
+@router.post(
+    "/sessions/{session_id}/browser/sessions/{browser_session_id}/stop",
+    response_model=BrowserSessionStatus,
+)
+def stop_browser_exploration(
+    session_id: str,
+    browser_session_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Stop a running crawl session between requests."""
+    try:
+        return stop_exploration(session_id, browser_session_id)
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=404, detail=sanitize_error_message(exc)
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409, detail=sanitize_error_message(exc)
+        ) from exc
+
+
+@router.post(
+    "/sessions/{session_id}/browser/sessions/{browser_session_id}/resume",
+    response_model=BrowserSessionStatus,
+)
+def resume_browser_exploration(
+    session_id: str,
+    browser_session_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Resume a stopped or interrupted crawl from its persisted frontier."""
+    try:
+        return resume_exploration(
+            session_id,
+            browser_session_id,
+            recorded_by=principal,
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=404, detail=sanitize_error_message(exc)
+        ) from exc
+    except ScopeViolationError as exc:
+        raise HTTPException(
+            status_code=403, detail=sanitize_error_message(exc)
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409, detail=sanitize_error_message(exc)
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=409, detail=sanitize_error_message(exc)
         ) from exc

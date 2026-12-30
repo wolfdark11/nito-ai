@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <head><title>Support Center</title></head>
+  <body>
+    <h1>Support Center</h1>
+    <a href="/login">Sign in</a>
+    <a href="/">Home</a>
+    <a href="/broken">Status page</a>
+    <a href="https://outside.example.test/tracker">External tracker</a>
+    <form action="/support/upload" method="POST">
+      <input type="hidden" name="csrf_token" value="csrf-secret-value-123">
+      <input name="order_reference" type="text" value="ORD-999-SECRET">
+      <input type="file" name="receipt">
+      <label for="note">Note</label>
+      <textarea id="note" name="note">private note value</textarea>
+      <select name="priority"><option>Low</option></select>
+      <button type="submit">Send</button>
+    </form>
+    <script>var secret = "must-not-be-captured";</script>
+  </body>
+</html>
