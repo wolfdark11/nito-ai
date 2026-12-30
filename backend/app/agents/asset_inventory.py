@@ -1,4 +1,5 @@
 import asyncio
+import os
 import socket
 from datetime import datetime, timezone
 
@@ -10,9 +11,11 @@ from app.core.scope import (
 )
 from app.models.task import Task
 from app.services.certificate_transparency import search_certificate_transparency
+from app.services.passive_dns import collect_dns_records
 from app.services.shodan_client import search_shodan_for_domain
 
 
+PASSIVE_DNS_ENV_VAR = "NITO_PASSIVE_DNS_CNAME_ENABLED"
 AGENT_ID = "nito-asset-inventory-001"
 AGENT_NAME = "NITO Asset Inventory"
 AGENT_CAPABILITIES = [
@@ -177,6 +180,20 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
     )
     ct_subdomains = ct_result.get("subdomains", []) if ct_result else []
     subdomains = sorted(set(shodan_subdomains) | set(ct_subdomains))
+    passive_dns_enabled = os.environ.get(PASSIVE_DNS_ENV_VAR, "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    dns_records: list[dict] = []
+    if passive_dns_enabled:
+        dns_hosts = [target] + [
+            host
+            for host in subdomains
+            if host == target or host.endswith("." + target)
+        ]
+        dns_records = await asyncio.to_thread(collect_dns_records, dns_hosts)
     enrichment_configured = bool(
         enrichment_result and enrichment_result.get("configured")
     )
@@ -187,6 +204,7 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
         "collected_at": collected_at,
         "addresses": addresses,
         "address_count": len(addresses),
+        "dns_records": dns_records,
         "subdomains": subdomains,
         "subdomain_sources": {
             "shodan_or_internetdb": sorted(set(shodan_subdomains)),
@@ -217,6 +235,11 @@ async def execute_asset_inventory(agent: Agent, task: Task) -> dict:
         ],
         "collection_limits": {
             "dns": "System resolver A/AAAA lookup",
+            "dns_cname": (
+                "Passive CNAME chain snapshot enabled"
+                if passive_dns_enabled
+                else f"Passive CNAME chain disabled; set {PASSIVE_DNS_ENV_VAR}=true"
+            ),
             "index_enrichment": "Read-only third-party index lookup; no active probing",
             "certificate_transparency": "Read-only crt.sh certificate log query; opt-in",
             "shodan_results_max": 100,

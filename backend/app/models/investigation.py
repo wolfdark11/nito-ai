@@ -9,7 +9,7 @@ from app.core.payload_validation import validate_json_payload
 from app.core.scope import normalize_domain
 
 
-ObservationKind = Literal["page", "feature", "form"]
+ObservationKind = Literal["page", "feature", "form", "dns_asset"]
 HypothesisCategory = Literal[
     "authentication",
     "authorization",
@@ -184,6 +184,24 @@ class EvidenceRecord(BaseModel):
     created_at: datetime
 
 
+VerificationVerdict = Literal["passed", "failed", "inconclusive"]
+
+
+class VerificationRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    verification_id: str
+    session_id: str
+    hypothesis_id: str
+    verifier: str
+    verdict: VerificationVerdict
+    method: str
+    checked_observation_ids: list[str] = Field(default_factory=list)
+    evidence_digest: str
+    summary: str
+    created_at: datetime
+
+
 class Hypothesis(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -196,6 +214,9 @@ class Hypothesis(BaseModel):
     required_evidence: str
     confidence: int
     status: HypothesisStatus
+    rule_id: str = ""
+    origin: str = "operator"
+    fingerprint: str | None = None
     created_by: str
     updated_by: str
     created_at: datetime
@@ -204,3 +225,4 @@ class Hypothesis(BaseModel):
 
 class HypothesisDetail(Hypothesis):
     evidence: list[EvidenceRecord] = Field(default_factory=list)
+    verifications: list[VerificationRecord] = Field(default_factory=list)

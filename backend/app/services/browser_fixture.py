@@ -37,6 +37,8 @@ class FixtureDocumentFetcher:
             url=entry.get("final_url", url),
             html=html,
             headers={str(k).lower(): str(v) for k, v in entry.get("headers", {}).items()},
+            request_origin=entry.get("request_origin"),
+            tls=entry.get("tls") if isinstance(entry.get("tls"), dict) else None,
         )
 
 

@@ -1,0 +1,12 @@
+[
+  {
+    "host": "app.example.test",
+    "cname_chain": ["portal.app.example.test", "old-site.github.io"],
+    "resolution": {"status": "nxdomain", "addresses": []}
+  },
+  {
+    "host": "cdn.app.example.test",
+    "cname_chain": ["assets.app.example.test", "cdn.cloudfront.net"],
+    "resolution": {"status": "resolved", "addresses": ["203.0.113.10"]}
+  }
+]
