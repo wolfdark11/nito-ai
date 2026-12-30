@@ -201,6 +201,9 @@ def test_dashboard_summary_aggregates_persisted_operational_counts(
         approved_plan.plan_id,
     }
     assert all(item.executable is False for item in dashboard_plans)
+    plans_by_id = {item.plan_id: item for item in dashboard_plans}
+    assert plans_by_id[approved_plan.plan_id].latest_session_id == session.session_id
+    assert plans_by_id[pending_plan.plan_id].latest_session_id is None
     assert all(
         not hasattr(step, "input")
         for item in dashboard_plans
