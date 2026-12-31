@@ -36,6 +36,7 @@ from app.services.investigation_memory import (
     InvestigationMemory,
     investigation_memory,
 )
+from app.services.passive_analysis import PassiveAnalysisEngine
 
 
 MAX_GENERATED_HYPOTHESES = 30
@@ -938,11 +939,14 @@ class EvidenceVerification:
 
 
 class ResearchLoop:
-    """Bounded, stateless research loop: Observe -> Hypothesize -> Debate -> Verify -> Decide.
+    """Bounded research loop: Observe -> Hypothesize -> Debate -> Verify -> Decide.
 
-    Progress is stored as memory records. Each explicit step performs at most
-    one action. The loop never changes hypothesis status and pauses when the
-    operator must review an inconsistency.
+    Progress is derived from persisted memory records, so a new loop instance
+    resumes after a process restart without extra checkpoint state. Each
+    explicit step performs at most one action. Generic hypotheses keep their
+    status; only the Stage 4 passive verifier may change passive hypothesis
+    status during a verify step. The loop pauses when the operator must review
+    an inconsistency.
     """
 
     def __init__(
@@ -952,16 +956,20 @@ class ResearchLoop:
         hypotheses: HypothesisEngine | None = None,
         debate: HypothesisDebate | None = None,
         verification: EvidenceVerification | None = None,
+        passive_analysis: PassiveAnalysisEngine | None = None,
     ) -> None:
         self._memory = memory or investigation_memory
         self._discovery = discovery or DiscoveryEngine(self._memory)
         self._hypotheses = hypotheses or HypothesisEngine(self._memory, self._discovery)
         self._debate = debate or HypothesisDebate(self._memory)
         self._verification = verification or EvidenceVerification(self._memory)
+        self._passive = passive_analysis or PassiveAnalysisEngine(self._memory)
 
     def _pending_debate(self, hypotheses: list[Hypothesis]) -> list[Hypothesis]:
         pending: list[Hypothesis] = []
         for hypothesis in hypotheses:
+            if hypothesis.origin == "passive-analysis":
+                continue
             detail = self._memory.get_hypothesis(hypothesis.hypothesis_id)
             if detail is None:
                 continue
@@ -969,6 +977,22 @@ class ResearchLoop:
                 isinstance(item.content, dict)
                 and item.content.get("source") == "hypothesis_debate"
                 for item in detail.evidence
+            ):
+                pending.append(hypothesis)
+        return pending
+
+    @staticmethod
+    def _passive_pending_verification(
+        hypotheses: list[Hypothesis],
+    ) -> list[Hypothesis]:
+        from app.services.passive_rules import PASSIVE_RULE_PREFIXES
+
+        pending: list[Hypothesis] = []
+        for hypothesis in hypotheses:
+            if (
+                hypothesis.origin == "passive-analysis"
+                and hypothesis.rule_id.startswith(PASSIVE_RULE_PREFIXES)
+                and hypothesis.status in {"discovered", "under_review"}
             ):
                 pending.append(hypothesis)
         return pending
@@ -997,6 +1021,8 @@ class ResearchLoop:
             if self._pending_debate(hypotheses):
                 remaining.append("debate")
             if self._verification_blocker(hypotheses) is not None:
+                remaining.append("verify")
+            elif self._passive_pending_verification(hypotheses):
                 remaining.append("verify")
             elif any(
                 self._verification.summarize(item.hypothesis_id).can_verify
@@ -1035,14 +1061,25 @@ class ResearchLoop:
         hypotheses = _all_hypotheses(self._memory, session_id)
 
         if not hypotheses:
+            passive_result = self._passive.analyze(
+                session_id, recorded_by=principal
+            )
             generated = self._hypotheses.generate(session_id, created_by=principal)
-            if generated.created:
+            created_ids = [
+                item.hypothesis_id for item in passive_result.created
+            ] + [
+                item.hypothesis_id for item in generated.created
+            ]
+            if created_ids:
                 return LoopStepResult(
                     session_id=session_id,
                     action="hypothesize",
                     outcome="action_taken",
-                    detail=f"Generated {len(generated.created)} hypothesis(es) from observations.",
-                    created_hypothesis_ids=[item.hypothesis_id for item in generated.created],
+                    detail=(
+                        f"Generated {len(passive_result.created)} passive hypothesis(es) "
+                        f"and {len(generated.created)} generic hypothesis(es) from observations."
+                    ),
+                    created_hypothesis_ids=created_ids,
                 )
             return LoopStepResult(
                 session_id=session_id,
@@ -1074,6 +1111,26 @@ class ResearchLoop:
                 outcome="blocked",
                 detail=detail_text,
                 hypothesis_id=summary.hypothesis_id,
+                verification=summary,
+            )
+
+        passive_pending = self._passive_pending_verification(hypotheses)
+        if passive_pending:
+            target = passive_pending[0]
+            result = self._passive.verify_hypothesis(
+                target.hypothesis_id, recorded_by=principal
+            )
+            summary = self._verification.summarize(target.hypothesis_id)
+            return LoopStepResult(
+                session_id=session_id,
+                action="verify",
+                outcome="action_taken",
+                detail=(
+                    f"Passive verifier returned '{result.verdict}' for "
+                    f"{result.rule_id} and moved the hypothesis to "
+                    f"'{result.status}'."
+                ),
+                hypothesis_id=target.hypothesis_id,
                 verification=summary,
             )
 
