@@ -114,9 +114,37 @@ export default function Research({ keyValue }: { keyValue: string }) {
     },
     onError: (error) => setNotice({ error }),
   });
+  const passiveAnalyze = useMutation({
+    mutationFn: () => request<AnyRow>(`/investigations/sessions/${session}/passive-analysis`, keyValue, "POST"),
+    onSuccess: (data) => {
+      setNotice({
+        text: `Passive analysis created ${data.created?.length ?? 0} cited hypothesis(es); verified ${data.verified_count ?? 0}, rejected ${data.rejected_count ?? 0}, needs evidence ${data.needs_evidence_count ?? 0}; duplicates skipped ${data.skipped_duplicates ?? 0}.`,
+      });
+      refresh();
+    },
+    onError: (error) => setNotice({ error }),
+  });
+  const verifyPassive = useMutation({
+    mutationFn: (hypothesisId: string) =>
+      request<AnyRow>(`/investigations/hypotheses/${encodeURIComponent(hypothesisId)}/verify`, keyValue, "POST"),
+    onSuccess: (data) => {
+      setNotice({
+        text: `Passive verification returned '${data.verdict}' for ${data.rule_id}; status is '${data.status}'. ${data.summary ?? ""}`,
+      });
+      refresh();
+    },
+    onError: (error) => setNotice({ error }),
+  });
 
-  const busy = generate.isPending || step.isPending || debate.isPending || kali.isPending;
+  const busy =
+    generate.isPending || step.isPending || debate.isPending || kali.isPending || passiveAnalyze.isPending || verifyPassive.isPending;
   const rows = hypotheses.data || [];
+  const stage4Rows = rows.filter((item: AnyRow) => item.origin === "passive-analysis");
+  const verifiedFindings = rows.filter((item: AnyRow) => item.status === "verified");
+  const statusCounts = rows.reduce((counts: Record<string, number>, item: AnyRow) => {
+    counts[item.status] = (counts[item.status] || 0) + 1;
+    return counts;
+  }, {});
   const mapData = map.data;
   const loopData = loop.data;
   const detailData = detail.data;
@@ -128,8 +156,9 @@ export default function Research({ keyValue }: { keyValue: string }) {
         <small className="eyebrow">RESEARCH WORKSPACE</small>
         <h1>Investigation research</h1>
         <p>
-          Observed pages, generated hypotheses, specialist critiques, and evidence provenance for one approved
-          orchestration session. Nothing here verifies a hypothesis; the operator keeps the evidence gate.
+          Observed pages, Stage 4 findings, hypotheses, confidence, citations, evidence provenance, verification
+          status, and unexplored paths for one approved orchestration session. Passive verification re-checks stored
+          evidence only; the operator keeps the final review gate.
         </p>
       </div>
 
@@ -162,6 +191,9 @@ export default function Research({ keyValue }: { keyValue: string }) {
             <button type="button" className="refresh-all" disabled={busy} onClick={() => step.mutate()}>
               Step research loop
             </button>
+            <button type="button" className="refresh-all" disabled={busy} onClick={() => passiveAnalyze.mutate()}>
+              Run passive analysis
+            </button>
           </div>
         )}
         <Note error={notice.error} text={notice.text} />
@@ -185,6 +217,59 @@ export default function Research({ keyValue }: { keyValue: string }) {
                 </p>
               </>
             ) : null}
+          </Panel>
+
+          <Panel
+            name="Stage 4 findings and verification status"
+            sub="Cited passive hypotheses, confidence, and review state. Verified means stored evidence re-check passed; it is not a confirmed exploit."
+          >
+            <p>
+              Hypotheses: {rows.length} · Passive: {stage4Rows.length} · Verified findings: {verifiedFindings.length} ·{" "}
+              {Object.entries(statusCounts)
+                .map(([status, count]) => `${status.replaceAll("_", " ")}: ${count}`)
+                .join(" · ") || "none"}
+            </p>
+            {verifiedFindings.length ? (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Verified finding</th>
+                      <th>Rule</th>
+                      <th>Category</th>
+                      <th>Confidence</th>
+                      <th>Review</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {verifiedFindings.map((item: AnyRow) => (
+                      <tr key={item.hypothesis_id}>
+                        <td>{item.title}</td>
+                        <td>{item.rule_id || item.origin || "—"}</td>
+                        <td>{item.category}</td>
+                        <td>{item.confidence}</td>
+                        <td>
+                          <button type="button" className="refresh-all" onClick={() => setSelectedId(item.hypothesis_id)}>
+                            Open
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="empty">No verified findings yet. Run passive analysis or review hypotheses below.</div>
+            )}
+            {stage4Rows.some((item: AnyRow) => ["rejected", "needs_evidence", "under_review", "discovered"].includes(item.status)) && (
+              <p>
+                Passive review queue:{" "}
+                {stage4Rows
+                  .filter((item: AnyRow) => ["rejected", "needs_evidence", "under_review", "discovered"].includes(item.status))
+                  .map((item: AnyRow) => `${item.rule_id || item.title} (${item.status})`)
+                  .join("; ")}
+              </p>
+            )}
           </Panel>
 
           <Panel name="Site and feature map" sub="Built from stored observations only.">
@@ -251,6 +336,7 @@ export default function Research({ keyValue }: { keyValue: string }) {
                   <thead>
                     <tr>
                       <th>Title</th>
+                      <th>Rule / origin</th>
                       <th>Category</th>
                       <th>Status</th>
                       <th>Confidence</th>
@@ -261,6 +347,7 @@ export default function Research({ keyValue }: { keyValue: string }) {
                     {rows.map((item: AnyRow) => (
                       <tr key={item.hypothesis_id}>
                         <td>{item.title}</td>
+                        <td>{item.rule_id || item.origin || "—"}</td>
                         <td>{item.category}</td>
                         <td>
                           <Pill value={item.status} />
@@ -293,12 +380,27 @@ export default function Research({ keyValue }: { keyValue: string }) {
                     <b>{detailData.title}</b> · <Pill value={detailData.status} /> · {detailData.category} ·{" "}
                     confidence {detailData.confidence}
                   </p>
+                  <p>
+                    Rule: {detailData.rule_id || "—"} · Origin: {detailData.origin || "operator"} · Fingerprint:{" "}
+                    {detailData.fingerprint || "—"}
+                  </p>
                   <p>Rationale: {detailData.rationale}</p>
+                  {detailData.description && <p>Description: {detailData.description}</p>}
                   {detailData.required_evidence && <p>Required evidence: {detailData.required_evidence}</p>}
                   <div className="header-actions">
                     <button type="button" className="refresh-all" disabled={busy} onClick={() => debate.mutate()}>
                       Run specialist critique
                     </button>
+                    {detailData.origin === "passive-analysis" && (
+                      <button
+                        type="button"
+                        className="refresh-all"
+                        disabled={busy}
+                        onClick={() => verifyPassive.mutate(detailData.hypothesis_id)}
+                      >
+                        Re-verify passive hypothesis
+                      </button>
+                    )}
                   </div>
                   <div className="table-scroll">
                     <table>
@@ -307,6 +409,8 @@ export default function Research({ keyValue }: { keyValue: string }) {
                           <th>Kind</th>
                           <th>Stance</th>
                           <th>Provenance</th>
+                          <th>Observation</th>
+                          <th>Citation</th>
                           <th>Summary</th>
                         </tr>
                       </thead>
@@ -320,6 +424,11 @@ export default function Research({ keyValue }: { keyValue: string }) {
                             <td>
                               <Pill value={item.provenance} />
                             </td>
+                            <td>{item.observation_id || "—"}</td>
+                            <td>
+                              {item.content?.location || "—"}
+                              {item.content?.excerpt ? ` — ${item.content.excerpt}` : ""}
+                            </td>
                             <td>{item.summary}</td>
                           </tr>
                         ))}
@@ -331,19 +440,97 @@ export default function Research({ keyValue }: { keyValue: string }) {
 
               {verificationData && (
                 <>
+                  <h3>Verification summary</h3>
                   <p>
-                    Can verify now: {String(verificationData.can_verify)} · Evidence: {verificationData.evidence_count} ·
-                    Observations {(verificationData.observations || []).length} · Inferences{" "}
-                    {(verificationData.inferences || []).length} · Verified findings{" "}
+                    Status: <Pill value={verificationData.status} /> · Can verify now:{" "}
+                    {String(verificationData.can_verify)} · Evidence: {verificationData.evidence_count}
+                  </p>
+                  <p>
+                    Linked observations {(verificationData.linked_observations || []).length} · Unlinked observed claims{" "}
+                    {(verificationData.unlinked_observations || []).length} · Operator claims{" "}
+                    {(verificationData.operator_claims || []).length} · Inferences{" "}
+                    {(verificationData.inferences || []).length}
+                  </p>
+                  <p>
+                    Substantiated contradictions {(verificationData.substantiated_contradictions || []).length} · Inferred
+                    contradictions {(verificationData.inferred_contradictions || []).length} · Verified findings{" "}
                     {(verificationData.verified_findings || []).length}
                   </p>
-                  <ul>
-                    {(verificationData.flags || []).map((flag: AnyRow, index: number) => (
-                      <li key={index}>
-                        <Pill value={flag.severity} /> {flag.code}: {flag.message}
-                      </li>
-                    ))}
-                  </ul>
+                  {(verificationData.verified_findings || []).length > 0 && (
+                    <ul>
+                      {(verificationData.verified_findings || []).map((finding: string, index: number) => (
+                        <li key={index}>Verified finding: {finding}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {(verificationData.flags || []).length > 0 && (
+                    <ul>
+                      {(verificationData.flags || []).map((flag: AnyRow, index: number) => (
+                        <li key={index}>
+                          <Pill value={flag.severity} /> {flag.code}: {flag.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {(verificationData.evidence_checks || []).length > 0 && (
+                    <div className="table-scroll">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Evidence check</th>
+                            <th>Classification</th>
+                            <th>Observation state</th>
+                            <th>Stance</th>
+                            <th>Blocking contradiction</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(verificationData.evidence_checks || []).map((check: AnyRow) => (
+                            <tr key={check.evidence_id}>
+                              <td>{check.summary}</td>
+                              <td>{check.classification}</td>
+                              <td>{check.observation_state}</td>
+                              <td>
+                                <Pill value={check.stance} />
+                              </td>
+                              <td>{check.blocking_contradiction ? "yes" : "no"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {(detailData?.verifications || []).length > 0 && (
+                    <>
+                      <h3>Verification history</h3>
+                      <div className="table-scroll">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Verifier</th>
+                              <th>Verdict</th>
+                              <th>Method</th>
+                              <th>Checked observations</th>
+                              <th>Summary</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(detailData?.verifications || []).map((record: AnyRow) => (
+                              <tr key={record.verification_id}>
+                                <td>{record.verifier}</td>
+                                <td>
+                                  <Pill value={record.verdict} />
+                                </td>
+                                <td>{record.method}</td>
+                                <td>{(record.checked_observation_ids || []).join(", ") || "—"}</td>
+                                <td>{record.summary}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
                 </>
               )}
             </Panel>
