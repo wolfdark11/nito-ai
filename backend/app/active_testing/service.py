@@ -16,9 +16,16 @@ from app.active_testing.models import (
     ActiveTestProposal,
     ActiveTestUpdate,
 )
+from app.active_testing.executor import (
+    ActiveTestBudgetExceeded,
+    ActiveTestCancelled,
+    ActiveTestExecutionError,
+    ControlledHttpExecutor,
+)
 from app.active_testing.policy import (
     ActiveTestingPolicyGate,
     PolicyDeniedError,
+    max_concurrent_runs,
 )
 from app.active_testing.store import ActiveTestStore, active_test_store
 from app.services.browser_research import normalize_scoped_url
@@ -64,10 +71,14 @@ class ActiveTestEngine:
         store: ActiveTestStore | None = None,
         memory: InvestigationMemory | None = None,
         policy: ActiveTestingPolicyGate | None = None,
+        executor: ControlledHttpExecutor | None = None,
     ) -> None:
         self.store = store or active_test_store
         self.memory = memory or investigation_memory
         self.policy = policy or ActiveTestingPolicyGate(store=self.store)
+        self.executor = executor or ControlledHttpExecutor(
+            store=self.store, memory=self.memory, policy=self.policy
+        )
 
     def _policy_check(self, test: ActiveTest, principal: str, *, phase: str) -> None:
         try:
@@ -535,13 +546,196 @@ class ActiveTestEngine:
             )
             raise ActiveTestAuthorizationError("Active test approval has expired")
 
+    def _run_snapshot(self, test_id: str, run_id: str) -> dict:
+        test = self.get_test(test_id)
+        run = self.store.get_run(run_id)
+        return {
+            "test_id": test.test_id,
+            "run_id": run_id,
+            "status": test.status,
+            "run_status": run.status if run else None,
+            "stop_reason": test.stop_reason,
+            "request_count": test.request_count,
+            "requests": self.store.list_requests(test.test_id),
+            "observation_ids": [
+                item.observation_id
+                for item in self.store.list_requests(test.test_id)
+                if item.observation_id
+            ],
+        }
+
+    def _finalize_run(
+        self,
+        *,
+        test_id: str,
+        run_id: str,
+        status: str,
+        reason: str | None,
+        principal: str,
+        request_count: int,
+        action: str,
+    ) -> None:
+        completed_at = now_utc()
+        self.store.update_run(
+            run_id,
+            {
+                "status": status,
+                "completed_at": completed_at,
+                "stop_reason": reason,
+                "request_count": request_count,
+            },
+        )
+        fresh = self.get_test(test_id)
+        if fresh.status == "running":
+            self._transition(
+                fresh,
+                status,
+                principal=principal,
+                action=action,
+                fields={
+                    "stop_reason": reason,
+                    "last_error": reason if status in {"failed", "blocked"} else None,
+                    "request_count": request_count,
+                },
+                detail={"run_id": run_id, "stop_reason": reason},
+            )
+        elif fresh.status == status or fresh.status == "cancelled":
+            self._audit(
+                test_id=test_id,
+                action=action,
+                principal=principal,
+                decision="allow",
+                detail={"run_id": run_id, "stop_reason": reason, "status": fresh.status},
+            )
+
     def run_test(self, test_id: str, principal: str):
         test = self.get_test(test_id)
-        self._policy_check(test, principal, phase="execution")
-        self.assert_execution_allowed(test, principal)
-        raise ActiveTestStateError(
-            "Active test execution is not available in this stage"
+        try:
+            self._policy_check(test, principal, phase="execution")
+            self.assert_execution_allowed(test, principal)
+        except Exception:
+            raise
+        started_at = now_utc()
+        run_id = str(uuid4())
+        try:
+            self.store.claim_run(
+                run_id=run_id,
+                test_id=test.test_id,
+                principal=principal,
+                max_concurrent=max_concurrent_runs(),
+                started_at=started_at,
+            )
+        except ValueError as exc:
+            reason = str(exc)
+            self._audit(
+                test_id=test.test_id,
+                action="authorization_decision",
+                principal=principal,
+                decision="deny",
+                detail={"phase": "run_start", "reason": reason},
+            )
+            if reason == "explicit_approval_required":
+                raise ActiveTestAuthorizationError(reason) from exc
+            raise ActiveTestStateError(reason) from exc
+        self._audit(
+            test_id=test.test_id,
+            action="authorization_decision",
+            principal=principal,
+            decision="allow",
+            detail={
+                "phase": "run_start",
+                "reason": "approved_test_started",
+                "run_id": run_id,
+                "plan_digest": test.plan_digest,
+            },
         )
+        self._audit(
+            test_id=test.test_id,
+            action="run_started",
+            principal=principal,
+            decision="allow",
+            detail={"run_id": run_id},
+        )
+        try:
+            outcomes = self.executor.execute(test, run_id, principal)
+        except ActiveTestCancelled as exc:
+            count = len(self.store.list_requests(test.test_id))
+            self._finalize_run(
+                test_id=test.test_id,
+                run_id=run_id,
+                status="cancelled",
+                reason=str(exc),
+                principal=principal,
+                request_count=count,
+                action="run_cancelled",
+            )
+            return self._run_snapshot(test.test_id, run_id)
+        except ActiveTestBudgetExceeded as exc:
+            count = len(self.store.list_requests(test.test_id))
+            self._finalize_run(
+                test_id=test.test_id,
+                run_id=run_id,
+                status="blocked",
+                reason=str(exc),
+                principal=principal,
+                request_count=count,
+                action="run_blocked",
+            )
+            return self._run_snapshot(test.test_id, run_id)
+        except (ActiveTestExecutionError, PolicyDeniedError) as exc:
+            reason = getattr(exc, "reason", str(exc))
+            count = len(self.store.list_requests(test.test_id))
+            self._finalize_run(
+                test_id=test.test_id,
+                run_id=run_id,
+                status="blocked",
+                reason=reason,
+                principal=principal,
+                request_count=count,
+                action="run_blocked",
+            )
+            return self._run_snapshot(test.test_id, run_id)
+        except Exception as exc:
+            count = len(self.store.list_requests(test.test_id))
+            self._finalize_run(
+                test_id=test.test_id,
+                run_id=run_id,
+                status="failed",
+                reason=f"execution_failed:{type(exc).__name__}",
+                principal=principal,
+                request_count=count,
+                action="run_failed",
+            )
+            return self._run_snapshot(test.test_id, run_id)
+        count = len(outcomes)
+        if any(item["scope_blocked"] for item in outcomes):
+            self._finalize_run(
+                test_id=test.test_id,
+                run_id=run_id,
+                status="blocked",
+                reason="redirect_out_of_scope",
+                principal=principal,
+                request_count=count,
+                action="run_blocked",
+            )
+            self._audit(
+                test_id=test.test_id,
+                action="scope_violation",
+                principal=principal,
+                decision="deny",
+                detail={"run_id": run_id, "reason": "redirect_out_of_scope"},
+            )
+            return self._run_snapshot(test.test_id, run_id)
+        self._finalize_run(
+            test_id=test.test_id,
+            run_id=run_id,
+            status="completed",
+            reason=None,
+            principal=principal,
+            request_count=count,
+            action="run_completed",
+        )
+        return self._run_snapshot(test.test_id, run_id)
 
     def engage_emergency_stop(self, principal: str) -> dict:
         self.policy.engage_emergency_stop(principal)

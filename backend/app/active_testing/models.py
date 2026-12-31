@@ -182,6 +182,8 @@ class ActiveTestRequestRecord(BaseModel):
     response_headers: dict[str, str] = Field(default_factory=dict)
     response_sha256: str | None = None
     response_bytes: int = 0
+    response_excerpt: str = ""
+    observation_id: str | None = None
     outcome: str
     created_at: datetime
 

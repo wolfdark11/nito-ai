@@ -127,8 +127,41 @@ class Database:
         finally:
             conn.close()
 
+    def _migrate_active_testing_tables(self) -> None:
+        """Apply additive migrations for older active testing tables."""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        try:
+            requests = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'active_test_requests'"
+            ).fetchone()
+            if requests is not None:
+                columns = {
+                    row["name"]
+                    for row in conn.execute(
+                        "PRAGMA table_info(active_test_requests)"
+                    ).fetchall()
+                }
+                if "observation_id" not in columns:
+                    conn.execute(
+                        "ALTER TABLE active_test_requests ADD COLUMN observation_id TEXT"
+                    )
+                if "response_excerpt" not in columns:
+                    conn.execute(
+                        "ALTER TABLE active_test_requests ADD COLUMN "
+                        "response_excerpt TEXT NOT NULL DEFAULT ''"
+                    )
+                conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def initialize(self):
         self._migrate_investigation_tables()
+        self._migrate_active_testing_tables()
         with self.connect() as conn:
 
             conn.execute("""
@@ -708,6 +741,12 @@ class Database:
             """)
 
             conn.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                idx_active_test_runs_one_running_per_test
+                ON active_test_runs(test_id) WHERE status = 'running'
+            """)
+
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS active_test_requests (
                     request_id TEXT PRIMARY KEY,
                     run_id TEXT NOT NULL,
@@ -719,6 +758,8 @@ class Database:
                     response_headers_json TEXT NOT NULL DEFAULT '{}',
                     response_sha256 TEXT,
                     response_bytes INTEGER NOT NULL DEFAULT 0,
+                    response_excerpt TEXT NOT NULL DEFAULT '',
+                    observation_id TEXT,
                     outcome TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (run_id)
