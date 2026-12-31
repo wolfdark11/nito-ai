@@ -6,6 +6,7 @@ from app.active_testing.models import (
     ActiveTestAudit,
     ActiveTestCancelRequest,
     ActiveTestCreate,
+    ActiveTestProposal,
     ActiveTestUpdate,
 )
 from app.active_testing.service import (
@@ -175,6 +176,18 @@ def run_active_test(
         raise _forbidden(exc) from exc
     except ActiveTestStateError as exc:
         raise _bad_request(exc) from exc
+
+
+@router.get("/{test_id}/proposal", response_model=ActiveTestProposal)
+def get_active_test_proposal(
+    test_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Return the operator review view with limits and restrictions."""
+    try:
+        return active_testing_engine.get_proposal(test_id)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
 
 
 @router.get("/{test_id}/results")

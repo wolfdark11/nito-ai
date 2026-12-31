@@ -201,6 +201,15 @@ class ActiveTestRun(BaseModel):
     created_by: str
 
 
+class ActiveTestProposal(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    test: ActiveTest
+    restrictions: dict[str, Any]
+    approval_required: bool = True
+    approved: bool = False
+
+
 class ActiveTestAudit(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
