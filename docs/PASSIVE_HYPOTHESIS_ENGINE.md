@@ -123,3 +123,9 @@ All endpoints use the existing approval-key dependency.
 The pre-existing generic `HypothesisEngine` rules in `research_engines.py` are active and now cite observations (issue #145). Each legacy rule is labelled with a `legacy.*` rule id and `origin="legacy-hypothesis-engine"`. When a hypothesis is created, each citation becomes a supporting evidence item with `provenance="observed"`, `stance="supports"`, `kind="http_response"`, a linked `observation_id`, and citation content (`source="legacy_hypothesis"`, rule id, location, excerpt, target, page URL). Hypotheses are deduplicated by title and deterministic fingerprint.
 
 Legacy rules stay unverified (`discovered`): their conclusions need active or operator checks, so they do not enter the passive verifier automatically. The passive verify endpoint rejects hypotheses whose origin is not `passive-analysis`.
+
+## Research Loop integration and restart recovery
+
+`ResearchLoop` now runs the Stage 4 passive engine as part of the hypothesize step and verifies passive hypotheses during the verify step. A hypothesize step runs passive analysis first, then legacy generic rules, and returns all created hypothesis ids in one result. The loop skips generic debate for `passive-analysis` hypotheses because they already use the independent passive verifier.
+
+Verify steps pick the first passive hypothesis in `discovered` or `under_review` state and run `PassiveAnalysisEngine.verify_hypothesis`. The verifier stores its record, evidence, and bounded status change. Hypotheses in `needs_evidence` are not retried in a loop, so the loop cannot spin; the operator must add evidence or review them. Loop progress is derived from persisted observations, hypotheses, evidence, and verification records. A new `ResearchLoop` instance after a process restart resumes from the same stage without extra checkpoint state.
