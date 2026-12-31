@@ -731,7 +731,9 @@ class ActiveTestStore:
 
     def recover_interrupted_runs(self) -> int:
         """Mark persisted running tests/runs as blocked after a restart."""
-        now = datetime.utcnow().isoformat()
+        from datetime import timezone
+
+        now = datetime.now(timezone.utc).isoformat()
         with database.connect() as conn:
             rows = conn.execute(
                 "SELECT run_id, test_id FROM active_test_runs WHERE status = 'running'"

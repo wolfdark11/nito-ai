@@ -1,6 +1,6 @@
 # Active Testing Design (Design Only)
 
-Status: **design only**. No active testing code, payloads, or agent actions are implemented by this document or by the current changes.
+Status: **design baseline**; the conservative Active Testing Engine stages 1-8 are implemented in `backend/app/active_testing/`, `backend/app/api/active_testing.py`, `frontend/src/ActiveTesting.tsx`, and documented in `docs/ACTIVE_TESTING_ENGINE.md`.
 
 ## Goal
 
