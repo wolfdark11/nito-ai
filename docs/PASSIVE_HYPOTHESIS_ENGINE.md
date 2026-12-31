@@ -112,4 +112,6 @@ All endpoints use the existing approval-key dependency.
 
 ## Legacy generic rules
 
-The pre-existing generic `HypothesisEngine` rules in `research_engines.py` remain active and unchanged in this stage. They do not cite observations yet; that gap is tracked in follow-up issue #145.
+The pre-existing generic `HypothesisEngine` rules in `research_engines.py` are active and now cite observations (issue #145). Each legacy rule is labelled with a `legacy.*` rule id and `origin="legacy-hypothesis-engine"`. When a hypothesis is created, each citation becomes a supporting evidence item with `provenance="observed"`, `stance="supports"`, `kind="http_response"`, a linked `observation_id`, and citation content (`source="legacy_hypothesis"`, rule id, location, excerpt, target, page URL). Hypotheses are deduplicated by title and deterministic fingerprint.
+
+Legacy rules stay unverified (`discovered`): their conclusions need active or operator checks, so they do not enter the passive verifier automatically. The passive verify endpoint rejects hypotheses whose origin is not `passive-analysis`.

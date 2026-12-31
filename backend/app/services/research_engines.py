@@ -8,6 +8,8 @@ never contact a target. They only read stored memory and add records through
 the same scoped, redacting Investigation Memory service.
 """
 
+import hashlib
+from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlsplit
 
 from app.core.scope import configured_scope_domains
@@ -224,8 +226,27 @@ class DiscoveryEngine:
         )
 
 
+@dataclass(frozen=True)
+class LegacyRuleCitation:
+    observation_id: str
+    target: str
+    location: str
+    excerpt: str
+    page_url: str | None = None
+
+
+@dataclass
+class _LegacyHypothesisCandidate:
+    data: HypothesisCreate
+    rule_id: str
+    citations: tuple[LegacyRuleCitation, ...]
+
+
 class HypothesisEngine:
     """Generate deterministic, unverified hypotheses from stored observations."""
+
+    ORIGIN = "legacy-hypothesis-engine"
+    EVIDENCE_KIND = "http_response"
 
     def __init__(
         self,
@@ -234,6 +255,51 @@ class HypothesisEngine:
     ) -> None:
         self._memory = memory or investigation_memory
         self._discovery = discovery or DiscoveryEngine(self._memory)
+
+    @staticmethod
+    def _fingerprint(candidate: _LegacyHypothesisCandidate) -> str:
+        primary = candidate.citations[0]
+        raw = "|".join(
+            (
+                candidate.rule_id,
+                primary.target,
+                primary.location,
+                primary.excerpt,
+            )
+        )
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
+
+    def _add_citation_evidence(
+        self,
+        hypothesis_id: str,
+        candidate: _LegacyHypothesisCandidate,
+        *,
+        recorded_by: str,
+    ) -> None:
+        for citation in candidate.citations[:3]:
+            label = citation.page_url or citation.target
+            self._memory.add_evidence(
+                hypothesis_id,
+                EvidenceCreate(
+                    observation_id=citation.observation_id,
+                    kind=self.EVIDENCE_KIND,
+                    stance="supports",
+                    provenance="observed",
+                    summary=(
+                        f"Observed citation for {candidate.rule_id} at "
+                        f"{label} ({citation.location})"
+                    )[:500],
+                    content={
+                        "source": "legacy_hypothesis",
+                        "rule_id": candidate.rule_id,
+                        "location": citation.location,
+                        "excerpt": citation.excerpt[:240],
+                        "page_url": citation.page_url,
+                        "target": citation.target,
+                    },
+                ),
+                recorded_by=recorded_by,
+            )
 
     def generate(
         self,
@@ -244,7 +310,7 @@ class HypothesisEngine:
         observations = _all_observations(self._memory, session_id)
         self._discovery.build_site_map(session_id)
 
-        candidates: list[HypothesisCreate] = []
+        candidates: list[_LegacyHypothesisCandidate] = []
         seen_titles: set[str] = set()
 
         def add(
@@ -254,33 +320,47 @@ class HypothesisEngine:
             rationale: str,
             required_evidence: str,
             confidence: int,
+            *,
+            rule_id: str,
+            citations: list[LegacyRuleCitation],
         ) -> None:
             title = title[:200]
             key = title.strip().lower()
             if key in seen_titles:
                 return
+            valid_citations = tuple(
+                citation
+                for citation in citations
+                if citation.observation_id and citation.location
+            )
+            if not valid_citations:
+                return
             seen_titles.add(key)
             candidates.append(
-                HypothesisCreate(
-                    category=category,
-                    title=title,
-                    description=description[:2000],
-                    rationale=rationale[:2000],
-                    required_evidence=required_evidence[:1000],
-                    confidence=confidence,
+                _LegacyHypothesisCandidate(
+                    data=HypothesisCreate(
+                        category=category,
+                        title=title,
+                        description=description[:2000],
+                        rationale=rationale[:2000],
+                        required_evidence=required_evidence[:1000],
+                        confidence=confidence,
+                    ),
+                    rule_id=rule_id,
+                    citations=valid_citations,
                 )
             )
 
         allowed = _allowed_hosts(observations)
-        query_params: dict[tuple[str, str], str] = {}
-        sensitive_paths: dict[tuple[str, str], str] = {}
-
+        query_params: dict[tuple[str, str], tuple[str, str, str, str]] = {}
+        sensitive_paths: dict[tuple[str, str], tuple[str, str, str, str]] = {}
         for obs in observations:
             data = obs.data
             if obs.kind == "form":
                 action = str(data.get("action") or data.get("url") or "")
                 method = str(data.get("method") or "get").lower()
                 path = _path_of(action)
+                page_url = str(data.get("url") or action)
                 fields = [item for item in (data.get("fields") or []) if isinstance(item, dict)]
                 names = [str(item.get("name") or "") for item in fields]
                 types = [str(item.get("type") or "").lower() for item in fields]
@@ -289,6 +369,13 @@ class HypothesisEngine:
                     f"{', '.join(name or '(unnamed)' for name in names[:12]) or '(none)'}."
                 )
                 lowered_names = " ".join(names).lower()
+                form_citation = LegacyRuleCitation(
+                    observation_id=obs.observation_id,
+                    target=obs.target,
+                    location=f"form:{method.upper()} {path}",
+                    excerpt=description[:240],
+                    page_url=page_url or None,
+                )
 
                 if any(kind == "file" for kind in types) or any(
                     hint in lowered_names for hint in FILE_HINTS
@@ -300,6 +387,8 @@ class HypothesisEngine:
                         f"The form at {path} accepts file input; the page shows only field names and types, so server-side validation is unknown.",
                         "Observe upload responses for different file types and sizes, and check whether uploaded files are served back publicly.",
                         25,
+                        rule_id="legacy.file_upload",
+                        citations=[form_citation],
                     )
                 if "password" in types:
                     add(
@@ -309,6 +398,8 @@ class HypothesisEngine:
                         f"The form at {path} collects a password; nothing in the stored page structure shows rate limiting, lockout, or MFA.",
                         "Check rate limiting, account lockout, MFA, and whether error messages allow user enumeration.",
                         20,
+                        rule_id="legacy.auth_form",
+                        citations=[form_citation],
                     )
                 if method == "post" and not any(
                     "csrf" in name.lower() or "token" in name.lower() for name in names
@@ -320,6 +411,8 @@ class HypothesisEngine:
                         f"The observed POST form at {path} has no visible anti-CSRF token field; absence in the HTML does not prove the server lacks protection.",
                         "Check whether the endpoint rejects requests without a valid session-bound token or matching Origin header.",
                         15,
+                        rule_id="legacy.post_form_no_csrf_token",
+                        citations=[form_citation],
                     )
                 for name in names:
                     if any(hint in name.lower() for hint in CLIENT_CONTROLLED_FIELDS):
@@ -330,6 +423,18 @@ class HypothesisEngine:
                             f"The form at {path} includes a '{name}' field that a client can change before submission.",
                             f"Compare server behavior when '{name}' is changed to unexpected values.",
                             20,
+                            rule_id="legacy.client_controlled_field",
+                            citations=[
+                                LegacyRuleCitation(
+                                    observation_id=obs.observation_id,
+                                    target=obs.target,
+                                    location=f"form:{method.upper()} {path}#field:{name}",
+                                    excerpt=(
+                                        f"Observed form at {path} includes field '{name}'"
+                                    )[:240],
+                                    page_url=page_url or None,
+                                )
+                            ],
                         )
                         break
             elif obs.kind == "page":
@@ -349,13 +454,21 @@ class HypothesisEngine:
                     lowered = f"{path}?{parts.query}".lower()
                     for category, needles, _, _, _ in SENSITIVE_PATH_RULES:
                         if any(needle in lowered for needle in needles):
-                            sensitive_paths.setdefault((category, path), page_url)
+                            sensitive_paths.setdefault(
+                                (category, path),
+                                (obs.observation_id, obs.target, page_url, link),
+                            )
                     for key, _ in parse_qsl(parts.query, keep_blank_values=True):
                         key = key.lower()
                         if key and key not in IGNORED_QUERY_KEYS:
-                            query_params.setdefault((path, key), page_url)
+                            query_params.setdefault(
+                                (path, key),
+                                (obs.observation_id, obs.target, page_url, link),
+                            )
 
-        for (category, path), page_url in sorted(sensitive_paths.items())[:10]:
+        for (category, path), (obs_id, target, page_url, link) in sorted(
+            sensitive_paths.items()
+        )[:10]:
             rule = next(item for item in SENSITIVE_PATH_RULES if item[0] == category)
             add(
                 category,
@@ -364,8 +477,20 @@ class HypothesisEngine:
                 rule[3].format(path=path),
                 rule[4].format(path=path),
                 20,
+                rule_id=f"legacy.sensitive_path.{category}",
+                citations=[
+                    LegacyRuleCitation(
+                        observation_id=obs_id,
+                        target=target,
+                        location=f"link:{path}",
+                        excerpt=f"Observed link {link}"[:240],
+                        page_url=page_url or None,
+                    )
+                ],
             )
-        for (path, key), page_url in sorted(query_params.items())[:10]:
+        for (path, key), (obs_id, target, page_url, link) in sorted(
+            query_params.items()
+        )[:10]:
             add(
                 "input_validation",
                 f"Query parameter '{key}' on {path} may not be validated",
@@ -373,26 +498,54 @@ class HypothesisEngine:
                 f"A link observed on {page_url} passes '{key}' to {path}; the server-side handling of the value is unknown.",
                 f"Observe how changing '{key}' affects the response, errors, and access to other records.",
                 15,
+                rule_id="legacy.query_parameter",
+                citations=[
+                    LegacyRuleCitation(
+                        observation_id=obs_id,
+                        target=target,
+                        location=f"link:{path}?{key}",
+                        excerpt=f"Observed link with parameter '{key}': {link}"[:240],
+                        page_url=page_url or None,
+                    )
+                ],
             )
 
-        ordered = sorted(candidates, key=lambda item: (-item.confidence, item.title))[
-            :MAX_GENERATED_HYPOTHESES
-        ]
+        ordered = sorted(
+            candidates, key=lambda item: (-item.data.confidence, item.data.title)
+        )[:MAX_GENERATED_HYPOTHESES]
+        existing_hypotheses = _all_hypotheses(self._memory, session_id)
         existing_titles = {
-            hypothesis.title.strip().lower()
-            for hypothesis in _all_hypotheses(self._memory, session_id)
+            hypothesis.title.strip().lower() for hypothesis in existing_hypotheses
+        }
+        existing_fingerprints = {
+            hypothesis.fingerprint
+            for hypothesis in existing_hypotheses
+            if hypothesis.fingerprint
         }
         created: list[Hypothesis] = []
         skipped = 0
         for candidate in ordered:
-            key = candidate.title.strip().lower()
-            if key in existing_titles:
+            key = candidate.data.title.strip().lower()
+            fingerprint = self._fingerprint(candidate)
+            if key in existing_titles or fingerprint in existing_fingerprints:
                 skipped += 1
                 continue
-            created.append(
-                self._memory.create_hypothesis(session_id, candidate, created_by=created_by)
+            hypothesis = self._memory.create_hypothesis(
+                session_id,
+                candidate.data,
+                created_by=created_by,
+                rule_id=candidate.rule_id,
+                origin=self.ORIGIN,
+                fingerprint=fingerprint,
             )
+            self._add_citation_evidence(
+                hypothesis.hypothesis_id,
+                candidate,
+                recorded_by=created_by,
+            )
+            created.append(hypothesis)
             existing_titles.add(key)
+            existing_fingerprints.add(fingerprint)
         return HypothesisGenerationResult(
             session_id=session_id,
             created=created,
