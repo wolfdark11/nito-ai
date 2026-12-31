@@ -21,6 +21,7 @@ from app.models.investigation import (
 from app.models.research import (
     DebateCritique,
     DebateResult,
+    EvidenceCheck,
     FeatureArea,
     HypothesisGenerationResult,
     LoopPlan,
@@ -687,6 +688,102 @@ class EvidenceVerification:
     def __init__(self, memory: InvestigationMemory | None = None) -> None:
         self._memory = memory or investigation_memory
 
+    @staticmethod
+    def _is_passive_recheck(item) -> bool:
+        return (
+            isinstance(item.content, dict)
+            and item.content.get("source") == "passive_verification"
+        )
+
+    def _observation_ids_valid(
+        self, session_id: str, observation_ids: list[str]
+    ) -> bool:
+        if not observation_ids:
+            return False
+        for observation_id in observation_ids:
+            observation = self._memory.get_observation(observation_id)
+            if observation is None or observation.session_id != session_id:
+                return False
+        return True
+
+    def _classify_evidence(self, detail) -> tuple[list[EvidenceCheck], dict]:
+        checks: list[EvidenceCheck] = []
+        linked: list[str] = []
+        unlinked: list[str] = []
+        operator_claims: list[str] = []
+        inferred: list[str] = []
+        substantiated_contradictions: list[str] = []
+        inferred_contradictions: list[str] = []
+
+        for item in detail.evidence:
+            content = item.content if isinstance(item.content, dict) else {}
+            observation_state = "unlinked"
+            classification = "unlinked_observation_claim"
+
+            if item.provenance == "inferred":
+                observation_state = "unlinked"
+                classification = "inference"
+                inferred.append(item.summary)
+                if item.stance == "contradicts":
+                    inferred_contradictions.append(item.summary)
+            elif item.provenance == "operator_supplied":
+                observation_state = "unlinked"
+                classification = "operator_claim"
+                operator_claims.append(item.summary)
+            else:
+                if item.observation_id:
+                    observation = self._memory.get_observation(item.observation_id)
+                    if observation is None:
+                        observation_state = "missing"
+                    elif observation.session_id != detail.session_id:
+                        observation_state = "session_mismatch"
+                    else:
+                        observation_state = "linked"
+                        classification = "observation"
+                elif self._is_passive_recheck(item):
+                    checked_ids = content.get("checked_observation_ids")
+                    if isinstance(checked_ids, list) and self._observation_ids_valid(
+                        detail.session_id,
+                        [str(value) for value in checked_ids],
+                    ):
+                        observation_state = "verified_recheck"
+                        classification = "observation"
+
+                if classification == "observation":
+                    linked.append(item.summary)
+                else:
+                    unlinked.append(item.summary)
+
+            blocking_contradiction = (
+                item.stance == "contradicts"
+                and item.provenance != "inferred"
+                and not self._is_passive_recheck(item)
+            )
+            if blocking_contradiction:
+                substantiated_contradictions.append(item.summary)
+
+            checks.append(
+                EvidenceCheck(
+                    evidence_id=item.evidence_id,
+                    kind=item.kind,
+                    stance=item.stance,
+                    provenance=item.provenance,
+                    summary=item.summary,
+                    observation_id=item.observation_id,
+                    observation_state=observation_state,
+                    classification=classification,
+                    blocking_contradiction=blocking_contradiction,
+                )
+            )
+        return checks, {
+            "linked": linked,
+            "unlinked": unlinked,
+            "operator_claims": operator_claims,
+            "inferred": inferred,
+            "substantiated_contradictions": substantiated_contradictions,
+            "inferred_contradictions": inferred_contradictions,
+        }
+
     def summarize(self, hypothesis_id: str) -> VerificationSummary:
         detail = self._memory.get_hypothesis(hypothesis_id)
         if detail is None:
@@ -699,13 +796,35 @@ class EvidenceVerification:
             provenance_counts[item.provenance] = provenance_counts.get(item.provenance, 0) + 1
             stance_counts[item.stance] = stance_counts.get(item.stance, 0) + 1
 
+        checks, groups = self._classify_evidence(detail)
+        linked_observations = groups["linked"]
+        unlinked_observations = groups["unlinked"]
+        operator_claims = groups["operator_claims"]
+        inferences = groups["inferred"]
+        substantiated_contradictions = groups["substantiated_contradictions"]
+        inferred_contradictions = groups["inferred_contradictions"]
+
         observed_support = any(
-            item.provenance == "observed" and item.stance == "supports" for item in evidence
+            item.provenance == "observed"
+            and item.stance == "supports"
+            and not (
+                self._is_passive_recheck(item)
+                and isinstance(item.content, dict)
+                and item.content.get("verdict") == "failed"
+            )
+            for item in evidence
         )
-        contradictions = [item for item in evidence if item.stance == "contradicts"]
+        linked_support = any(
+            check.provenance == "observed"
+            and check.stance == "supports"
+            and check.classification == "observation"
+            for check in checks
+        )
+        has_blocking_contradiction = bool(substantiated_contradictions)
         can_verify = (
             "verified" in ALLOWED_STATUS_TRANSITIONS.get(detail.status, frozenset())
             and observed_support
+            and not has_blocking_contradiction
         )
 
         flags: list[VerificationFlag] = []
@@ -717,12 +836,42 @@ class EvidenceVerification:
                     message="Hypothesis is marked verified but has no observed supporting evidence.",
                 )
             )
-        if contradictions and detail.status in {"verified", "under_review"}:
+        if detail.status == "verified" and not linked_support:
+            flags.append(
+                VerificationFlag(
+                    code="verified_without_linked_observation",
+                    severity="warning",
+                    message="Verified hypothesis has no observed supporting evidence linked to a stored observation or verification record.",
+                )
+            )
+        if has_blocking_contradiction:
             flags.append(
                 VerificationFlag(
                     code="contradicting_evidence_present",
                     severity="critical" if detail.status == "verified" else "warning",
-                    message=f"{len(contradictions)} contradicting evidence item(s) require review.",
+                    message=f"{len(substantiated_contradictions)} contradicting evidence item(s) require review.",
+                )
+            )
+        if inferred_contradictions:
+            flags.append(
+                VerificationFlag(
+                    code="inferred_contradiction_present",
+                    severity="info",
+                    message=(
+                        f"{len(inferred_contradictions)} inferred critique(s) question this "
+                        "hypothesis; inferred text is not observed evidence."
+                    ),
+                )
+            )
+        if unlinked_observations:
+            flags.append(
+                VerificationFlag(
+                    code="observed_evidence_without_linked_observation",
+                    severity="warning",
+                    message=(
+                        f"{len(unlinked_observations)} observed claim(s) are not linked to "
+                        "a stored observation and cannot be re-checked."
+                    ),
                 )
             )
         if not evidence:
@@ -742,7 +891,7 @@ class EvidenceVerification:
                         message="No observed supporting evidence exists yet; the hypothesis cannot be verified.",
                     )
                 )
-            if provenance_counts.get("operator_supplied"):
+            if operator_claims:
                 flags.append(
                     VerificationFlag(
                         code="operator_supplied_evidence_present",
@@ -776,8 +925,14 @@ class EvidenceVerification:
             provenance_counts=provenance_counts,
             stance_counts=stance_counts,
             observations=[item.summary for item in evidence if item.provenance == "observed"],
-            inferences=[item.summary for item in evidence if item.provenance == "inferred"],
+            linked_observations=linked_observations,
+            unlinked_observations=unlinked_observations,
+            operator_claims=operator_claims,
+            inferences=inferences,
+            substantiated_contradictions=substantiated_contradictions,
+            inferred_contradictions=inferred_contradictions,
             verified_findings=[detail.title] if detail.status == "verified" else [],
+            evidence_checks=checks,
             flags=flags,
         )
 
@@ -824,8 +979,8 @@ class ResearchLoop:
             codes = {flag.code for flag in summary.flags}
             if "verified_without_observed_support" in codes:
                 return summary, "A verified hypothesis lacks observed supporting evidence and needs operator review."
-            if hypothesis.status == "verified" and "contradicting_evidence_present" in codes:
-                return summary, "A verified hypothesis has contradicting evidence that needs operator review."
+            if "contradicting_evidence_present" in codes:
+                return summary, "Contradicting evidence needs operator review before verification."
         return None
 
     def plan(self, session_id: str) -> LoopPlan:

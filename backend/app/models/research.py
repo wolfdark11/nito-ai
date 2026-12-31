@@ -65,6 +65,31 @@ class VerificationFlag(BaseModel):
     message: str
 
 
+class EvidenceCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    evidence_id: str
+    kind: str
+    stance: str
+    provenance: str
+    summary: str
+    observation_id: str | None = None
+    observation_state: Literal[
+        "linked",
+        "verified_recheck",
+        "unlinked",
+        "missing",
+        "session_mismatch",
+    ]
+    classification: Literal[
+        "observation",
+        "unlinked_observation_claim",
+        "inference",
+        "operator_claim",
+    ]
+    blocking_contradiction: bool = False
+
+
 class VerificationSummary(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -76,8 +101,14 @@ class VerificationSummary(BaseModel):
     provenance_counts: dict[str, int] = Field(default_factory=dict)
     stance_counts: dict[str, int] = Field(default_factory=dict)
     observations: list[str] = Field(default_factory=list)
+    linked_observations: list[str] = Field(default_factory=list)
+    unlinked_observations: list[str] = Field(default_factory=list)
+    operator_claims: list[str] = Field(default_factory=list)
     inferences: list[str] = Field(default_factory=list)
+    substantiated_contradictions: list[str] = Field(default_factory=list)
+    inferred_contradictions: list[str] = Field(default_factory=list)
     verified_findings: list[str] = Field(default_factory=list)
+    evidence_checks: list[EvidenceCheck] = Field(default_factory=list)
     flags: list[VerificationFlag] = Field(default_factory=list)
 
 

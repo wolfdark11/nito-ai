@@ -382,7 +382,29 @@ class PassiveVerifier:
         digest = hashlib.sha256(
             "\n".join(sorted(digest_parts)).encode("utf-8")
         ).hexdigest()
-        if checked and not any_missing and not any_false:
+        unresolved_contradictions = [
+            item.summary
+            for item in detail.evidence
+            if item.stance == "contradicts"
+            and item.provenance != "inferred"
+            and not (
+                isinstance(item.content, dict)
+                and item.content.get("source") == "passive_verification"
+            )
+        ]
+        if (
+            checked
+            and not any_missing
+            and not any_false
+            and unresolved_contradictions
+        ):
+            verdict = "inconclusive"
+            summary = (
+                f"Independent re-check passed citations for rule {rule_id}, but "
+                f"{len(unresolved_contradictions)} contradicting evidence item(s) "
+                "need operator review before verification."
+            )
+        elif checked and not any_missing and not any_false:
             verdict = "passed"
             summary = (
                 f"Independent re-check passed for rule {rule_id} against "
