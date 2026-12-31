@@ -29,6 +29,7 @@ from app.active_testing.policy import (
     max_concurrent_runs,
 )
 from app.active_testing.store import ActiveTestStore, active_test_store
+from app.models.investigation import EvidenceCreate
 from app.services.browser_research import normalize_scoped_url
 from app.services.investigation_memory import InvestigationMemory, investigation_memory
 
@@ -738,6 +739,13 @@ class ActiveTestEngine:
                 verification_status=module_result.verification_status,
                 module_details=module_result.model_dump(),
             )
+            self._integrate_validation(
+                test=test,
+                run_id=run_id,
+                record=record,
+                module_result=module_result,
+                principal=principal,
+            )
         if any(item["scope_blocked"] for item in outcomes):
             self._finalize_run(
                 test_id=test.test_id,
@@ -803,6 +811,95 @@ class ActiveTestEngine:
                 and approval.plan_digest == test.plan_digest
             ),
         )
+
+    def _integrate_validation(
+        self,
+        *,
+        test: ActiveTest,
+        run_id: str,
+        record,
+        module_result,
+        principal: str,
+    ) -> None:
+        if not record.observation_id:
+            return
+        if module_result.validation_status == "verified":
+            verdict = "passed"
+            stance = "supports"
+        elif module_result.detection_status == "not_detected":
+            verdict = "failed"
+            stance = "contradicts"
+        else:
+            verdict = "inconclusive"
+            stance = "context"
+        digest = hashlib.sha256(
+            f"{run_id}|{record.request_id}|{module_result.module_id}|"
+            f"{module_result.detection_status}|{module_result.verification_status}".encode(
+                "utf-8"
+            )
+        ).hexdigest()
+        self.memory.record_verification(
+            test.hypothesis_id,
+            verifier="active-testing-verifier",
+            verdict=verdict,
+            method="independent_active_module_verifier",
+            checked_observation_ids=[record.observation_id],
+            evidence_digest=digest,
+            summary=module_result.summary[:500],
+        )
+        self.memory.add_evidence(
+            test.hypothesis_id,
+            EvidenceCreate(
+                observation_id=record.observation_id,
+                kind="http_response",
+                stance=stance,
+                provenance="observed",
+                summary=(module_result.summary or "Active module validation result")[:500],
+                content={
+                    "source": "active_testing_validation",
+                    "test_id": test.test_id,
+                    "run_id": run_id,
+                    "request_id": record.request_id,
+                    "plan_digest": test.plan_digest,
+                    "module_id": module_result.module_id,
+                    "detection_status": module_result.detection_status,
+                    "confidence": module_result.confidence,
+                    "verification_status": module_result.verification_status,
+                    "validation_status": module_result.validation_status,
+                    "details": module_result.details,
+                },
+            ),
+            recorded_by=principal,
+        )
+
+    def retest_test(self, test_id: str, principal: str) -> ActiveTest:
+        original = self.get_test(test_id)
+        data = ActiveTestCreate.model_validate(
+            {
+                **original.definition_payload(),
+                "session_id": original.session_id,
+            }
+        )
+        retest = self._build_test(
+            session_id=original.session_id,
+            data=data,
+            principal=principal,
+            parent_test_id=original.test_id,
+        )
+        self._policy_check(retest, principal, phase="retest_create")
+        self.store.insert_test(retest)
+        self._audit(
+            test_id=retest.test_id,
+            action="retest_created",
+            principal=principal,
+            decision="allow",
+            detail={
+                "parent_test_id": original.test_id,
+                "plan_digest": retest.plan_digest,
+                "status": retest.status,
+            },
+        )
+        return retest
 
     def list_results(self, test_id: str) -> dict:
         test = self.get_test(test_id)
