@@ -17,6 +17,7 @@ from app.services.investigation_memory import (
     InvestigationMemory,
     investigation_memory,
 )
+from app.services.passive_dns import MAX_DNS_SNAPSHOT_AGE_HOURS
 from app.services.passive_rules import PASSIVE_RULE_PREFIXES
 
 
@@ -292,17 +293,32 @@ def _check_dns(rule_id: str, obs: Observation) -> bool | None:
         return False
     final = targets[-1]
     if not any(
-        final == suffix or final.endswith("." + suffix)
+        final != suffix and final.endswith("." + suffix)
         for suffix in VERIFIER_TAKEOVER_SUFFIXES
     ):
         return False
     resolution = obs.data.get("resolution") if isinstance(obs.data.get("resolution"), dict) else {}
     status = str(resolution.get("status") or "").lower()
+    if status not in {"nxdomain", "no_addresses"}:
+        return False
     addresses = resolution.get("addresses")
     address_list = addresses if isinstance(addresses, list) else []
-    return status in {"nxdomain", "no_addresses"} or (
-        status in {"resolved", ""} and not address_list
-    )
+    if address_list:
+        return False
+    checked_at = resolution.get("checked_at")
+    if isinstance(checked_at, str) and checked_at.strip():
+        try:
+            observed_at = datetime.fromisoformat(
+                checked_at.strip().replace("Z", "+00:00")
+            )
+        except ValueError:
+            return False
+        if observed_at.tzinfo is None:
+            observed_at = observed_at.replace(tzinfo=timezone.utc)
+        age = datetime.now(timezone.utc) - observed_at
+        if age.total_seconds() > MAX_DNS_SNAPSHOT_AGE_HOURS * 3600:
+            return False
+    return True
 
 
 def _check_rule(

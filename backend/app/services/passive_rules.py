@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.services.passive_dns import MAX_DNS_SNAPSHOT_AGE_HOURS
 from app.models.investigation import Observation
 
 
@@ -509,20 +510,32 @@ def _dns_rules(obs: Observation) -> list[RuleMatch]:
     final = targets[-1]
     service: tuple[str, str] | None = None
     for suffix, label in TAKEOVER_SERVICE_SUFFIXES.items():
-        if final == suffix or final.endswith("." + suffix):
+        if final.endswith("." + suffix) and final != suffix:
             service = (suffix, label)
             break
     if service is None:
         return []
     resolution = data.get("resolution") if isinstance(data.get("resolution"), dict) else {}
     status = str(resolution.get("status") or "").lower()
+    if status not in {"nxdomain", "no_addresses"}:
+        return []
     addresses = resolution.get("addresses")
     address_list = addresses if isinstance(addresses, list) else []
-    unclaimed = status in {"nxdomain", "no_addresses"} or (
-        status in {"resolved", ""} and not address_list
-    )
-    if not unclaimed:
+    if address_list:
         return []
+    checked_at = resolution.get("checked_at")
+    if isinstance(checked_at, str) and checked_at.strip():
+        try:
+            observed_at = datetime.fromisoformat(
+                checked_at.strip().replace("Z", "+00:00")
+            )
+        except ValueError:
+            return []
+        if observed_at.tzinfo is None:
+            observed_at = observed_at.replace(tzinfo=timezone.utc)
+        age = datetime.now(timezone.utc) - observed_at
+        if age.total_seconds() > MAX_DNS_SNAPSHOT_AGE_HOURS * 3600:
+            return []
     chain_text = " -> ".join(targets)
     excerpt = f"cname_chain: {chain_text} ; resolution_status: {status or 'no_addresses'}"
     return [

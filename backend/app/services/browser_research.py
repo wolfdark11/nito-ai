@@ -442,6 +442,7 @@ class PlaywrightDocumentFetcher:
             html = page.content()
             final_url = page.url
             headers: dict[str, str] = {}
+            observed_origin: str | None = None
             if response is not None:
                 try:
                     headers = {
@@ -450,6 +451,14 @@ class PlaywrightDocumentFetcher:
                     }
                 except Exception:
                     headers = {}
+                try:
+                    request_headers = response.request.headers
+                    for name, value in request_headers.items():
+                        if str(name).lower() == "origin":
+                            observed_origin = str(value)
+                            break
+                except Exception:
+                    observed_origin = None
             tls: dict[str, Any] | None = None
             if response is not None:
                 try:
@@ -466,11 +475,22 @@ class PlaywrightDocumentFetcher:
                         }
                 except Exception:
                     tls = None
+            if tls is None and normalized_url.lower().startswith("https://"):
+                try:
+                    from app.services.passive_tls import collect_tls_metadata
+
+                    tls_host = urlsplit(final_url or normalized_url).hostname or ""
+                    tls = collect_tls_metadata(
+                        tls_host,
+                        timeout=min(max(timeout_ms / 1000.0, 0.5), 3.0),
+                    )
+                except Exception:
+                    tls = None
             return FetchResult(
                 url=final_url,
                 html=html,
                 headers=headers,
-                request_origin=None,
+                request_origin=normalize_request_origin(observed_origin),
                 tls=tls,
             )
         except Exception as exc:

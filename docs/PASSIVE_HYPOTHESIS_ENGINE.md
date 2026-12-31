@@ -98,9 +98,17 @@ If cited evidence changes so the condition no longer holds, verification returns
 
 `main` originally had A/AAAA and passive subdomains only, with no CNAME data. This stage adds:
 
-- `backend/app/services/passive_dns.py`: `DnsResolver` protocol, bounded stdlib system resolver implementation for CNAME chains plus address status, and `collect_dns_records()`.
+- `backend/app/services/passive_dns.py`: `DnsResolver` protocol, bounded stdlib system resolver implementation for CNAME chains plus address status, and `collect_dns_records()`. Snapshots include `resolution.checked_at`.
 - `asset_inventory` agent: optional `dns_records` collection when `NITO_PASSIVE_DNS_CNAME_ENABLED=true`; disabled by default and in CI. Output includes `dns_records` and a collection limit note.
 - `backend/app/services/asset_memory_bridge.py` and `POST /investigations/sessions/{session_id}/imports/asset-inventory`: import a completed asset inventory task result as `dns_asset` observations. Out-of-scope hosts are skipped and counted.
+
+Safer dangling-CNAME rule and verifier: flag only when the final CNAME target is a strict subdomain of a known takeover suffix (not the suffix apex), the stored resolution status is exactly `nxdomain` or `no_addresses`, the address list is empty, and `checked_at` (when present) is valid and not older than 168 hours. Timeouts, errors, stale snapshots, and `resolved` with an empty address list do not trigger the rule.
+
+## TLS metadata and Origin tracking
+
+- `backend/app/services/passive_tls.py` collects bounded TLS metadata for one in-scope host on port 443: protocol, cipher name, issuer, subject, and certificate validity times. It opens a TLS handshake only; it never sends HTTP data. Out-of-scope hosts, non-443 ports, and probe failures return `None`.
+- The optional live Playwright fetcher captures an observed request `Origin` header when the browser sent one, and uses `collect_tls_metadata` as a fallback when the browser response has no TLS security details.
+- The offline browser document endpoint accepts optional `request_origin` and `tls` fields and passes them through the same redaction and snapshot bounds (`build_tls_snapshot` now also keeps `cipher`).
 
 ## API
 

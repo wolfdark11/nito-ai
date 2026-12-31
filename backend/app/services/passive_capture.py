@@ -175,7 +175,14 @@ def build_tls_snapshot(tls: dict[str, Any] | None) -> dict[str, str] | None:
     if not isinstance(tls, dict):
         return None
     snapshot: dict[str, str] = {}
-    for key in ("protocol", "issuer", "subject", "not_before", "not_after"):
+    for key in (
+        "protocol",
+        "cipher",
+        "issuer",
+        "subject",
+        "not_before",
+        "not_after",
+    ):
         value = tls.get(key)
         if isinstance(value, str) and value.strip():
             snapshot[key] = _redact_secret_values(
