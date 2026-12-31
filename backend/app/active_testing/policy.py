@@ -9,7 +9,13 @@ from typing import Callable
 from urllib.parse import urljoin, urlsplit
 from uuid import uuid4
 
-from app.active_testing.models import ALLOWED_METHODS, ActiveTest
+from app.active_testing.models import (
+    ALLOWED_METHODS,
+    CANARY_PARAMETER_CATEGORIES,
+    OPEN_REDIRECT_CANARY,
+    REFLECT_XSS_CANARY,
+    ActiveTest,
+)
 from app.active_testing.store import ActiveTestStore, active_test_store
 from app.core.scope import configured_scope_domains, normalize_domain
 from app.services.browser_research import normalize_scoped_url
@@ -280,6 +286,57 @@ class ActiveTestingPolicyGate:
         if reason is not None:
             raise PolicyDeniedError(reason)
         return PolicyResult(allowed=True, reason="request_allowed")
+
+    def evaluate_request_url(
+        self, test: ActiveTest, request_url: str, principal: str
+    ) -> str:
+        """Allow only the approved target URL or its fixed canary parameter URL."""
+        reason = self._check_common()
+        if reason is not None:
+            self._audit(test.test_id, principal, "deny", phase="request_url", reason=reason)
+            raise PolicyDeniedError(reason)
+        expected_canary = (
+            OPEN_REDIRECT_CANARY
+            if test.category == "open_redirect"
+            else REFLECT_XSS_CANARY
+        )
+        allowed_urls = {test.target_url}
+        if test.category in CANARY_PARAMETER_CATEGORIES and test.parameter:
+            from app.active_testing.executor import add_query_parameter
+
+            allowed_urls.add(
+                add_query_parameter(test.target_url, test.parameter, expected_canary)
+            )
+            allowed_urls.add(
+                add_query_parameter(test.target_url, test.parameter, expected_canary)
+            )
+        if request_url not in allowed_urls:
+            self._audit(
+                test.test_id,
+                principal,
+                "deny",
+                phase="request_url",
+                reason="request_url_not_approved",
+                extra={"request_url": request_url},
+            )
+            raise PolicyDeniedError("request_url_not_approved")
+        try:
+            allowed = self.allowed_scope_provider()
+            normalized, host = normalize_scoped_url(request_url, allowed_domains=allowed)
+        except Exception:
+            self._audit(test.test_id, principal, "deny", phase="request_url", reason="request_out_of_scope")
+            raise PolicyDeniedError("request_out_of_scope")
+        if self.resolver is not None:
+            self._check_destination(host)
+        self._audit(
+            test.test_id,
+            principal,
+            "allow",
+            phase="request_url",
+            reason="approved_request_url",
+            extra={"host": host},
+        )
+        return normalized
 
     def validate_redirect(
         self, test: ActiveTest, location: str | None, principal: str

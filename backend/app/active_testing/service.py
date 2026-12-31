@@ -22,6 +22,7 @@ from app.active_testing.executor import (
     ActiveTestExecutionError,
     ControlledHttpExecutor,
 )
+from app.active_testing.modules import ModuleInput, evaluate as evaluate_module
 from app.active_testing.policy import (
     ActiveTestingPolicyGate,
     PolicyDeniedError,
@@ -549,6 +550,7 @@ class ActiveTestEngine:
     def _run_snapshot(self, test_id: str, run_id: str) -> dict:
         test = self.get_test(test_id)
         run = self.store.get_run(run_id)
+        requests = self.store.list_requests(test.test_id)
         return {
             "test_id": test.test_id,
             "run_id": run_id,
@@ -556,12 +558,20 @@ class ActiveTestEngine:
             "run_status": run.status if run else None,
             "stop_reason": test.stop_reason,
             "request_count": test.request_count,
-            "requests": self.store.list_requests(test.test_id),
-            "observation_ids": [
-                item.observation_id
-                for item in self.store.list_requests(test.test_id)
-                if item.observation_id
+            "requests": requests,
+            "results": [
+                {
+                    "request_id": item.request_id,
+                    "observation_id": item.observation_id,
+                    "detection_status": item.detection_status,
+                    "confidence": item.confidence,
+                    "verification_status": item.verification_status,
+                    "validation_status": item.module_details.get("validation_status", "unverified"),
+                    "module_details": item.module_details,
+                }
+                for item in requests
             ],
+            "observation_ids": [item.observation_id for item in requests if item.observation_id],
         }
 
     def _finalize_run(
@@ -708,6 +718,26 @@ class ActiveTestEngine:
             )
             return self._run_snapshot(test.test_id, run_id)
         count = len(outcomes)
+        for outcome in outcomes:
+            record = outcome["request"]
+            module_result = evaluate_module(
+                test.category,
+                ModuleInput(
+                    target_url=record.target_url,
+                    method=record.method,
+                    status_code=record.status_code,
+                    headers=record.response_headers,
+                    excerpt=record.response_excerpt,
+                    outcome=record.outcome,
+                ),
+            )
+            self.store.update_request_result(
+                record.request_id,
+                detection_status=module_result.detection_status,
+                confidence=module_result.confidence,
+                verification_status=module_result.verification_status,
+                module_details=module_result.model_dump(),
+            )
         if any(item["scope_blocked"] for item in outcomes):
             self._finalize_run(
                 test_id=test.test_id,

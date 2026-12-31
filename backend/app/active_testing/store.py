@@ -82,6 +82,10 @@ class ActiveTestStore:
             response_bytes=row["response_bytes"],
             response_excerpt=row["response_excerpt"] if "response_excerpt" in row.keys() else "",
             observation_id=row["observation_id"] if "observation_id" in row.keys() else None,
+            detection_status=row["detection_status"] if "detection_status" in row.keys() else "not_evaluated",
+            confidence=row["confidence"] if "confidence" in row.keys() else 0,
+            verification_status=row["verification_status"] if "verification_status" in row.keys() else "not_evaluated",
+            module_details=json.loads(row["module_details_json"] or "{}") if "module_details_json" in row.keys() else {},
             outcome=row["outcome"],
             created_at=datetime.fromisoformat(row["created_at"]),
         )
@@ -549,6 +553,32 @@ class ActiveTestStore:
             outcome=outcome,
             created_at=created_at,
         )
+
+    def update_request_result(
+        self,
+        request_id: str,
+        *,
+        detection_status: str,
+        confidence: int,
+        verification_status: str,
+        module_details: dict[str, Any],
+    ) -> None:
+        with database.connect() as conn:
+            conn.execute(
+                """
+                UPDATE active_test_requests
+                SET detection_status = ?, confidence = ?, verification_status = ?,
+                    module_details_json = ?
+                WHERE request_id = ?
+                """,
+                (
+                    detection_status,
+                    confidence,
+                    verification_status,
+                    json.dumps(module_details, ensure_ascii=False, separators=(",", ":")),
+                    request_id,
+                ),
+            )
 
     def list_requests(self, test_id: str) -> list[ActiveTestRequestRecord]:
         with database.connect() as conn:

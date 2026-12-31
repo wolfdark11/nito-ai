@@ -17,7 +17,12 @@ from typing import Callable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
-from app.active_testing.models import ActiveTest
+from app.active_testing.models import (
+    CANARY_PARAMETER_CATEGORIES,
+    OPEN_REDIRECT_CANARY,
+    REFLECT_XSS_CANARY,
+    ActiveTest,
+)
 from app.active_testing.policy import ActiveTestingPolicyGate, PolicyDeniedError
 from app.active_testing.store import ActiveTestStore, active_test_store
 from app.ai.privacy import redact_sensitive_text
@@ -174,7 +179,21 @@ class ControlledHttpExecutor:
 
     def build_requests(self, test: ActiveTest) -> list[tuple[str, str]]:
         """Return the bounded list of approved request targets and methods."""
-        return [(test.target_url, test.method)]
+        requests = [(test.target_url, test.method)]
+        if (
+            test.category in CANARY_PARAMETER_CATEGORIES
+            and test.parameter
+            and test.request_limit >= 2
+        ):
+            canary = (
+                OPEN_REDIRECT_CANARY
+                if test.category == "open_redirect"
+                else REFLECT_XSS_CANARY
+            )
+            requests.append(
+                (add_query_parameter(test.target_url, test.parameter, canary), "GET")
+            )
+        return requests
 
     def _send_with_timeout(
         self, method: str, url: str, headers: dict[str, str], timeout: float, max_bytes: int
@@ -227,6 +246,7 @@ class ControlledHttpExecutor:
             try:
                 self.policy.evaluate_request(fresh, principal)
                 self.policy.evaluate_definition(fresh, principal, phase="request")
+                self.policy.evaluate_request_url(fresh, request_url, principal)
             except PolicyDeniedError as exc:
                 raise ActiveTestExecutionError(str(exc)) from exc
             current_requests = [

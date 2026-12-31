@@ -152,6 +152,16 @@ class Database:
                         "ALTER TABLE active_test_requests ADD COLUMN "
                         "response_excerpt TEXT NOT NULL DEFAULT ''"
                     )
+                for column, definition in (
+                    ("detection_status", "TEXT NOT NULL DEFAULT 'not_evaluated'"),
+                    ("confidence", "INTEGER NOT NULL DEFAULT 0"),
+                    ("verification_status", "TEXT NOT NULL DEFAULT 'not_evaluated'"),
+                    ("module_details_json", "TEXT NOT NULL DEFAULT '{}'"),
+                ):
+                    if column not in columns:
+                        conn.execute(
+                            f"ALTER TABLE active_test_requests ADD COLUMN {column} {definition}"
+                        )
                 conn.commit()
         except Exception:
             conn.rollback()
@@ -760,6 +770,10 @@ class Database:
                     response_bytes INTEGER NOT NULL DEFAULT 0,
                     response_excerpt TEXT NOT NULL DEFAULT '',
                     observation_id TEXT,
+                    detection_status TEXT NOT NULL DEFAULT 'not_evaluated',
+                    confidence INTEGER NOT NULL DEFAULT 0,
+                    verification_status TEXT NOT NULL DEFAULT 'not_evaluated',
+                    module_details_json TEXT NOT NULL DEFAULT '{}',
                     outcome TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (run_id)
