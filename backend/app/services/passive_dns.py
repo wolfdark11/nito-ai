@@ -11,12 +11,14 @@ Tests inject a fake resolver; no live network is used in CI.
 import random
 import socket
 import struct
+from datetime import datetime, timezone
 from typing import Any, Protocol
 
 from app.core.scope import normalize_domain
 
 MAX_CNAME_CHAIN = 10
 MAX_DNS_HOSTS = 25
+MAX_DNS_SNAPSHOT_AGE_HOURS = 168
 DNS_TIMEOUT_SECONDS = 3.0
 CNAME_RECORD_TYPE = 5
 IN_CLASS = 1
@@ -149,11 +151,16 @@ class SystemDnsResolver:
                     break
                 chain.append(target)
                 current = target
+        checked_at = datetime.now(timezone.utc).isoformat()
         if status == "nxdomain":
             return {
                 "host": normalized,
                 "cname_chain": chain,
-                "resolution": {"status": "nxdomain", "addresses": []},
+                "resolution": {
+                    "status": "nxdomain",
+                    "addresses": [],
+                    "checked_at": checked_at,
+                },
             }
         final_host = chain[-1] if chain else normalized
         try:
@@ -167,13 +174,21 @@ class SystemDnsResolver:
             return {
                 "host": normalized,
                 "cname_chain": chain,
-                "resolution": {"status": "timeout", "addresses": []},
+                "resolution": {
+                    "status": "timeout",
+                    "addresses": [],
+                    "checked_at": checked_at,
+                },
             }
         resolution_status = "resolved" if addresses else "no_addresses"
         return {
             "host": normalized,
             "cname_chain": chain,
-            "resolution": {"status": resolution_status, "addresses": addresses[:20]},
+            "resolution": {
+                "status": resolution_status,
+                "addresses": addresses[:20],
+                "checked_at": checked_at,
+            },
         }
 
 
@@ -207,10 +222,17 @@ def resolve_host(host: str, *, resolver: DnsResolver | None = None) -> dict[str,
         if isinstance(item, str)
     ]
     status = str(resolution.get("status") or "error")[:32]
+    normalized_resolution: dict[str, Any] = {
+        "status": status,
+        "addresses": addresses,
+    }
+    checked_at = resolution.get("checked_at")
+    if isinstance(checked_at, str) and checked_at.strip():
+        normalized_resolution["checked_at"] = checked_at.strip()[:64]
     return {
         "host": normalized,
         "cname_chain": chain_list,
-        "resolution": {"status": status, "addresses": addresses},
+        "resolution": normalized_resolution,
     }
 
 

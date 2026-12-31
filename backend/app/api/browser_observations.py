@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,6 +31,8 @@ class DocumentSubmission(BaseModel):
 
     url: str = Field(min_length=8, max_length=2048)
     html: str = Field(min_length=1, max_length=MAX_HTML_BYTES)
+    request_origin: str | None = Field(default=None, max_length=2048)
+    tls: dict[str, Any] | None = None
 
 
 @router.get("/browser/status")
@@ -56,6 +60,8 @@ def record_browser_document(
             url=data.url,
             html=data.html,
             recorded_by=principal,
+            request_origin=data.request_origin,
+            tls=data.tls,
         )
     except LookupError as exc:
         raise HTTPException(
