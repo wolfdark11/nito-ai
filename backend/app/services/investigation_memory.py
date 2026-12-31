@@ -423,6 +423,35 @@ class InvestigationMemory:
                         "A verified hypothesis requires at least one supporting "
                         "evidence item with observed provenance"
                     )
+                contradiction_rows = conn.execute(
+                    """
+                    SELECT stance, provenance, content_json
+                    FROM investigation_evidence
+                    WHERE hypothesis_id = ?
+                      AND stance = 'contradicts'
+                    """,
+                    (hypothesis_id,),
+                ).fetchall()
+                has_blocking_contradiction = False
+                for evidence_row in contradiction_rows:
+                    if evidence_row["provenance"] == "inferred":
+                        continue
+                    try:
+                        content = json.loads(evidence_row["content_json"] or "{}")
+                    except (TypeError, ValueError):
+                        content = {}
+                    if (
+                        isinstance(content, dict)
+                        and content.get("source") == "passive_verification"
+                    ):
+                        continue
+                    has_blocking_contradiction = True
+                    break
+                if has_blocking_contradiction:
+                    raise ValueError(
+                        "A verified hypothesis requires resolving contradicting "
+                        "observed or operator-supplied evidence"
+                    )
             conn.execute(
                 """
                 UPDATE investigation_hypotheses

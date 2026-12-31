@@ -184,6 +184,11 @@ class PassiveAnalysisEngine:
                 )
                 status = "rejected"
         else:
+            if status == "verified":
+                self._memory.update_status(
+                    hypothesis_id, "under_review", updated_by=VERIFIER_NAME
+                )
+                status = "under_review"
             if status == "discovered":
                 self._memory.update_status(
                     hypothesis_id, "under_review", updated_by=VERIFIER_NAME
