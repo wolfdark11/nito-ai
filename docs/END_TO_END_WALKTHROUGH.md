@@ -176,9 +176,25 @@ curl -s -X POST http://127.0.0.1:8000/investigations/sessions/$SID/browser/obser
   -d '{"url": "http://juice-shop.local/", "html": "<html>...</html>"}'
 ```
 
-Gap: the offline endpoint does not accept response headers, so passive
-header/CORS hypotheses cannot be generated from offline submissions. See
-section 7.
+Optional: pass the response headers captured by the crawler so that
+passive header/CORS analysis can run on offline submissions too:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/investigations/sessions/$SID/browser/observations \
+  -H "X-Nito-Approval-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{
+    "url": "http://juice-shop.local/",
+    "html": "<html>...</html>",
+    "headers": {
+      "content-type": "text/html; charset=utf-8",
+      "server": "nginx/1.18.0",
+      "x-frame-options": "DENY"
+    }
+  }'
+```
+
+Sensitive headers (`cookie`, `authorization`, `set-cookie`) are dropped
+before persistence, and allowlisted values are redacted. See section 8.
 
 ## 5. Passive Hypothesis Engine
 
@@ -218,9 +234,10 @@ curl -s -X POST http://127.0.0.1:8000/investigations/hypotheses/$HYP_ID/verify \
 ```
 
 Note: passive header hypotheses need response headers in the stored
-observation. Only the live Playwright crawler captures headers. Offline
-submissions produce content-based hypotheses only (secrets, debug markers,
-version headers in page text).
+observation. Offline submissions also carry headers when provided, so
+header/CORS hypotheses work offline too. Headers are validated (count,
+name format, value length, no control characters) and filtered through
+`build_header_snapshot`, which keeps an allowlist and redacts secrets.
 
 ## 6. Active Test (security headers module)
 
@@ -344,12 +361,12 @@ AI synthesis stays off unless `NITO_AI_REPORTING_ENABLED=true` and
 3. `localhost` is not a valid scope domain (needs >= 2 DNS labels). The
    owner must add a hosts entry such as `juice-shop.local`. Easy to miss.
 
-4. Offline browser observation submission does not accept response
-   headers. `DocumentSubmission` has no `headers` field, while
-   `record_document` does. As a result, passive header/CORS hypotheses
-   cannot be produced from offline submissions. Only the live Playwright
-   crawler captures headers. Engine-level tests cover the header/CORS
-   path in-process, but no HTTP-level test does (see gap 11).
+4. (Closed) Offline browser observation submission now accepts an
+   optional `headers` field on `DocumentSubmission`. Headers are validated
+   (count, name length, value length, name format, and control characters)
+   and redacted via `build_header_snapshot` before persistence. Passive
+   header/CORS hypotheses can now be produced from offline submissions.
+   Covered by `tests/test_browser_observations_headers_http.py` (8 tests).
 
 5. Passive analysis returns zero hypotheses for a clean page without
    headers and without secrets/debug markers. A clean Juice Shop page
@@ -372,25 +389,19 @@ AI synthesis stays off unless `NITO_AI_REPORTING_ENABLED=true` and
    you must set `NITO_DNS_PINNING_ENABLED=false` in `.env`, as shown
    above. Never disable it in production.
 
-11. Coverage gap (priority 2): header/CORS hypothesis generation is
-    exercised by the engine-level tests (`test_passive_analysis.py`,
-    `test_passive_analysis_api.py`) using in-process `record_document`
-    calls that pass `headers` from fixtures. The HTTP offline submission
-    path (`POST /investigations/sessions/{id}/browser/observations`)
-    has no `headers` field on `DocumentSubmission`, so operators cannot
-    carry response headers offline, and no test exercises header/CORS
-    hypotheses through that HTTP path. To close it: add
-    `headers: dict | None` to `DocumentSubmission` and pass it through
-    to `record_document`, then add an HTTP-level test that submits an
-    observation with headers and runs passive analysis.
+9. (Closed) The HTTP offline submission path accepts a `headers` field on
+   `DocumentSubmission` (validated and redacted). The HTTP test module
+   exercises header/CORS hypothesis generation, missing-header backward
+   compatibility, malformed/oversized rejection, control-character
+   rejection, and sensitive-value redaction through the real HTTP API.
 
-9. AI features default off (`NITO_AI_REPORTING_ENABLED=false`,
+10. AI features default off (`NITO_AI_REPORTING_ENABLED=false`,
    `NITO_ACTIVE_TESTING_AI_ENABLED` unset, `NITO_AI_CLOUD_ENABLED=false`).
    Advisory endpoints return `unavailable` in that state. This is
    expected and safe, but the owner should not expect AI text in a
    default run.
 
-10. The dashboard UI was compiled but not visually reviewed in a browser
+11. The dashboard UI was compiled but not visually reviewed in a browser
     (per project notes). The API paths in this document are the reliable
     surface.
 
