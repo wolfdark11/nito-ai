@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.active_testing.advisory import draft_rationale, interpret_results
 from app.active_testing.models import (
     ActiveTest,
+    ActiveTestAdvisoryRequest,
+    ActiveTestAdvisoryResponse,
     ActiveTestApprovalRequest,
     ActiveTestAudit,
     ActiveTestCancelRequest,
@@ -220,6 +223,61 @@ def get_active_test_proposal(
         return active_testing_engine.get_proposal(test_id)
     except LookupError as exc:
         raise _not_found(exc) from exc
+
+
+@router.post(
+    "/{test_id}/ai/rationale", response_model=ActiveTestAdvisoryResponse
+)
+async def active_test_ai_rationale(
+    test_id: str,
+    data: ActiveTestAdvisoryRequest | None = None,
+    principal: str = Depends(require_approval_principal),
+):
+    """Return advisory rationale text only; never changes test state."""
+    try:
+        test = active_testing_engine.get_test(test_id)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    result = await draft_rationale(
+        test, allow_cloud=data.allow_cloud if data else False
+    )
+    active_testing_engine.audit_ai_advisory(
+        test_id,
+        principal,
+        advisory_type=result.advisory_type,
+        status=result.status,
+        provider=result.provider,
+        model=result.model,
+    )
+    return result
+
+
+@router.post(
+    "/{test_id}/ai/interpret", response_model=ActiveTestAdvisoryResponse
+)
+async def active_test_ai_interpret(
+    test_id: str,
+    data: ActiveTestAdvisoryRequest | None = None,
+    principal: str = Depends(require_approval_principal),
+):
+    """Return advisory interpretation of stored results; never changes state."""
+    try:
+        test = active_testing_engine.get_test(test_id)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    records = active_testing_engine.store.list_requests(test.test_id)
+    result = await interpret_results(
+        test, records, allow_cloud=data.allow_cloud if data else False
+    )
+    active_testing_engine.audit_ai_advisory(
+        test_id,
+        principal,
+        advisory_type=result.advisory_type,
+        status=result.status,
+        provider=result.provider,
+        model=result.model,
+    )
+    return result
 
 
 @router.get("/{test_id}/results")
