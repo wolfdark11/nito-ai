@@ -18,6 +18,7 @@ from app.agents.report_generation import register_report_generation
 from app.agents.kali_evidence_import import register_kali_evidence_import
 from app.agents.registry import registry
 
+from app.api.active_testing import router as active_testing_router
 from app.api.agents import router as agents_router
 from app.api.ai import router as ai_router
 from app.api.kali_integration import router as kali_integration_router
@@ -72,6 +73,7 @@ app.include_router(tasks_router)
 app.include_router(orchestrator_router)
 app.include_router(dashboard_router)
 app.include_router(investigations_router)
+app.include_router(active_testing_router)
 
 
 @app.get("/")

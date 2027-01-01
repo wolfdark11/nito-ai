@@ -1,0 +1,183 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.active_testing.models import (
+    ActiveTest,
+    ActiveTestApprovalRequest,
+    ActiveTestAudit,
+    ActiveTestCancelRequest,
+    ActiveTestCreate,
+    ActiveTestUpdate,
+)
+from app.active_testing.service import (
+    ActiveTestAuthorizationError,
+    ActiveTestEngine,
+    ActiveTestNotFoundError,
+    ActiveTestStateError,
+    active_testing_engine,
+)
+from app.core.approval_auth import require_approval_principal
+from app.core.error_sanitizer import sanitize_error_message
+
+router = APIRouter(prefix="/active-tests", tags=["Active Testing"])
+
+
+def _not_found(exc: Exception) -> HTTPException:
+    return HTTPException(status_code=404, detail=sanitize_error_message(exc))
+
+
+def _bad_request(exc: Exception) -> HTTPException:
+    return HTTPException(status_code=400, detail=sanitize_error_message(exc))
+
+
+def _forbidden(exc: Exception) -> HTTPException:
+    return HTTPException(status_code=403, detail=sanitize_error_message(exc))
+
+
+@router.post("", response_model=ActiveTest, status_code=201)
+def create_active_test(
+    data: ActiveTestCreate,
+    principal: str = Depends(require_approval_principal),
+):
+    """Create a draft active test proposal. No request is sent."""
+    try:
+        return active_testing_engine.create_test(data.session_id, data, principal)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    except ActiveTestAuthorizationError as exc:
+        raise _forbidden(exc) from exc
+    except ActiveTestStateError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("", response_model=list[ActiveTest])
+def list_active_tests(
+    session_id: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    principal: str = Depends(require_approval_principal),
+):
+    return active_testing_engine.list_tests(
+        session_id=session_id, status=status, category=category, limit=limit
+    )
+
+
+@router.get("/{test_id}", response_model=ActiveTest)
+def get_active_test(
+    test_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return active_testing_engine.get_test(test_id)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+
+
+@router.patch("/{test_id}", response_model=ActiveTest)
+def update_active_test(
+    test_id: str,
+    data: ActiveTestUpdate,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return active_testing_engine.update_test(test_id, data, principal)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    except ActiveTestAuthorizationError as exc:
+        raise _forbidden(exc) from exc
+    except ActiveTestStateError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.post("/{test_id}/submit", response_model=ActiveTest)
+def submit_active_test(
+    test_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return active_testing_engine.submit_for_approval(test_id, principal)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    except ActiveTestStateError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.post("/{test_id}/approve", response_model=ActiveTest)
+def approve_active_test(
+    test_id: str,
+    data: ActiveTestApprovalRequest | None = None,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return active_testing_engine.approve_test(test_id, principal, data)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    except ActiveTestAuthorizationError as exc:
+        raise _forbidden(exc) from exc
+    except ActiveTestStateError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.post("/{test_id}/reject", response_model=ActiveTest)
+def reject_active_test(
+    test_id: str,
+    data: ActiveTestApprovalRequest | None = None,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return active_testing_engine.reject_test(test_id, principal, data)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    except ActiveTestStateError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.post("/{test_id}/cancel", response_model=ActiveTest)
+def cancel_active_test(
+    test_id: str,
+    data: ActiveTestCancelRequest | None = None,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return active_testing_engine.cancel_test(test_id, principal, data)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    except ActiveTestStateError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.post("/{test_id}/run")
+def run_active_test(
+    test_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return active_testing_engine.run_test(test_id, principal)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    except ActiveTestAuthorizationError as exc:
+        raise _forbidden(exc) from exc
+    except ActiveTestStateError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/{test_id}/results")
+def get_active_test_results(
+    test_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return active_testing_engine.list_results(test_id)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+
+
+@router.get("/{test_id}/audit", response_model=list[ActiveTestAudit])
+def get_active_test_audit(
+    test_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    try:
+        return active_testing_engine.list_audit(test_id=test_id)
+    except LookupError as exc:
+        raise _not_found(exc) from exc

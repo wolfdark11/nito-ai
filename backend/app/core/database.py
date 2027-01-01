@@ -588,5 +588,194 @@ class Database:
                 )
             """)
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS active_tests (
+                    test_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    hypothesis_id TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    purpose TEXT NOT NULL,
+                    expected_impact TEXT NOT NULL DEFAULT '',
+                    target_url TEXT NOT NULL,
+                    method TEXT NOT NULL DEFAULT 'GET'
+                        CHECK(method IN ('GET', 'HEAD')),
+                    parameter TEXT,
+                    request_limit INTEGER NOT NULL
+                        CHECK(request_limit BETWEEN 1 AND 3),
+                    timeout_seconds REAL NOT NULL
+                        CHECK(timeout_seconds > 0 AND timeout_seconds <= 15),
+                    max_response_bytes INTEGER NOT NULL
+                        CHECK(max_response_bytes BETWEEN 1024 AND 65536),
+                    status TEXT NOT NULL CHECK(status IN (
+                        'draft', 'pending_approval', 'approved', 'running',
+                        'completed', 'failed', 'cancelled', 'blocked'
+                    )),
+                    plan_digest TEXT NOT NULL,
+                    definition_version INTEGER NOT NULL DEFAULT 1,
+                    parent_test_id TEXT,
+                    created_by TEXT NOT NULL,
+                    updated_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    approved_by TEXT,
+                    approved_at TEXT,
+                    approval_expires_at TEXT,
+                    rejected_by TEXT,
+                    rejected_at TEXT,
+                    cancelled_by TEXT,
+                    cancelled_at TEXT,
+                    stop_reason TEXT,
+                    request_count INTEGER NOT NULL DEFAULT 0,
+                    last_error TEXT,
+                    FOREIGN KEY (session_id)
+                        REFERENCES orchestration_sessions(session_id)
+                        ON DELETE RESTRICT,
+                    FOREIGN KEY (hypothesis_id)
+                        REFERENCES investigation_hypotheses(hypothesis_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_active_tests_session
+                ON active_tests(session_id, created_at DESC, test_id DESC)
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_active_tests_status
+                ON active_tests(status, created_at DESC)
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS active_test_approvals (
+                    approval_id TEXT PRIMARY KEY,
+                    test_id TEXT NOT NULL,
+                    plan_digest TEXT NOT NULL,
+                    principal TEXT NOT NULL,
+                    decision TEXT NOT NULL
+                        CHECK(decision IN ('approved', 'rejected')),
+                    note TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (test_id)
+                        REFERENCES active_tests(test_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS prevent_active_test_approval_update
+                BEFORE UPDATE ON active_test_approvals
+                BEGIN
+                    SELECT RAISE(ABORT, 'Active test approval records are immutable');
+                END
+            """)
+
+            conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS prevent_active_test_approval_delete
+                BEFORE DELETE ON active_test_approvals
+                BEGIN
+                    SELECT RAISE(ABORT, 'Active test approval records are immutable');
+                END
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS active_test_runs (
+                    run_id TEXT PRIMARY KEY,
+                    test_id TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    hypothesis_id TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN (
+                        'running', 'completed', 'failed', 'cancelled', 'blocked'
+                    )),
+                    started_at TEXT NOT NULL,
+                    completed_at TEXT,
+                    stop_reason TEXT,
+                    request_count INTEGER NOT NULL DEFAULT 0,
+                    created_by TEXT NOT NULL,
+                    FOREIGN KEY (test_id)
+                        REFERENCES active_tests(test_id)
+                        ON DELETE RESTRICT,
+                    FOREIGN KEY (session_id)
+                        REFERENCES orchestration_sessions(session_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_active_test_runs_test
+                ON active_test_runs(test_id, started_at DESC, run_id DESC)
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS active_test_requests (
+                    request_id TEXT PRIMARY KEY,
+                    run_id TEXT NOT NULL,
+                    test_id TEXT NOT NULL,
+                    target_url TEXT NOT NULL,
+                    method TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    status_code INTEGER,
+                    response_headers_json TEXT NOT NULL DEFAULT '{}',
+                    response_sha256 TEXT,
+                    response_bytes INTEGER NOT NULL DEFAULT 0,
+                    outcome TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (run_id)
+                        REFERENCES active_test_runs(run_id)
+                        ON DELETE RESTRICT,
+                    FOREIGN KEY (test_id)
+                        REFERENCES active_tests(test_id)
+                        ON DELETE RESTRICT
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_active_test_requests_test
+                ON active_test_requests(test_id, created_at ASC, request_id ASC)
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS active_test_audit (
+                    audit_id TEXT PRIMARY KEY,
+                    test_id TEXT,
+                    action TEXT NOT NULL,
+                    principal TEXT NOT NULL,
+                    decision TEXT NOT NULL,
+                    detail_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL
+                )
+            """)
+
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS idx_active_test_audit_test
+                ON active_test_audit(test_id, created_at ASC, audit_id ASC)
+            """)
+
+            conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS prevent_active_test_audit_update
+                BEFORE UPDATE ON active_test_audit
+                BEGIN
+                    SELECT RAISE(ABORT, 'Active test audit records are immutable');
+                END
+            """)
+
+            conn.execute("""
+                CREATE TRIGGER IF NOT EXISTS prevent_active_test_audit_delete
+                BEFORE DELETE ON active_test_audit
+                BEGIN
+                    SELECT RAISE(ABORT, 'Active test audit records are immutable');
+                END
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS active_testing_controls (
+                    control_key TEXT PRIMARY KEY,
+                    control_value TEXT NOT NULL,
+                    updated_by TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+
 
 database = Database()
