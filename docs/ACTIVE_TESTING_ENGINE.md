@@ -29,6 +29,7 @@ Invalid transitions are rejected and audited. Audit and approval records are app
 - `NITO_ACTIVE_TESTING_EMERGENCY_STOP` (environment kill switch, default off)
 - `NITO_ACTIVE_TESTING_MAX_CONCURRENT_RUNS` (default 1, capped at 2)
 - `NITO_ACTIVE_TESTING_REQUIRE_DUAL_CONTROL` (optional; approver must differ from requester)
+- `NITO_DNS_PINNING_ENABLED` (default on). When on, the policy gate resolves each target host and denies private, loopback, link-local, multicast, reserved, and cloud-metadata addresses, closing DNS-rebinding bypasses. Set to false only for local development against localhost.
 - Existing `NITO_SECURITY_ALLOWED_DOMAINS` server-side scope allowlist is always required.
 
 ## API surface

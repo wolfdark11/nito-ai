@@ -24,6 +24,7 @@ from app.services.browser_research import normalize_scoped_url
 ACTIVE_TESTING_ENABLED_ENV = "NITO_ACTIVE_TESTING_ENABLED"
 EMERGENCY_STOP_ENV = "NITO_ACTIVE_TESTING_EMERGENCY_STOP"
 MAX_CONCURRENT_RUNS_ENV = "NITO_ACTIVE_TESTING_MAX_CONCURRENT_RUNS"
+DNS_PINNING_ENV = "NITO_DNS_PINNING_ENABLED"
 DEFAULT_MAX_CONCURRENT_RUNS = 1
 ENCODED_AMBIGUITY = ("%2e", "%2f", "%5c", "%00")
 
@@ -46,6 +47,14 @@ def _flag(name: str) -> bool:
 
 def active_testing_enabled() -> bool:
     return _flag(ACTIVE_TESTING_ENABLED_ENV)
+
+
+def dns_pinning_enabled() -> bool:
+    """DNS pinning is on by default to close DNS-rebinding bypasses."""
+    raw = os.environ.get(DNS_PINNING_ENV, "").strip().lower()
+    if not raw:
+        return True
+    return raw in {"1", "true", "yes", "on"}
 
 
 def emergency_stop_env_active() -> bool:
@@ -251,7 +260,7 @@ class ActiveTestingPolicyGate:
             }
             if test.parameter in query_names:
                 reason = "parameter_already_present"
-        if reason is None and self.resolver is not None:
+        if reason is None and dns_pinning_enabled():
             try:
                 self._check_destination(host)
             except PolicyDeniedError as exc:
@@ -326,7 +335,7 @@ class ActiveTestingPolicyGate:
         except Exception:
             self._audit(test.test_id, principal, "deny", phase="request_url", reason="request_out_of_scope")
             raise PolicyDeniedError("request_out_of_scope")
-        if self.resolver is not None:
+        if dns_pinning_enabled():
             self._check_destination(host)
         self._audit(
             test.test_id,
@@ -360,7 +369,7 @@ class ActiveTestingPolicyGate:
                 extra={"location_host": urlsplit(redirect_target).hostname or ""},
             )
             raise PolicyDeniedError("redirect_out_of_scope")
-        if self.resolver is not None:
+        if dns_pinning_enabled():
             try:
                 self._check_destination(host)
             except PolicyDeniedError:
