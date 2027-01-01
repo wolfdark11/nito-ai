@@ -111,6 +111,7 @@ def test_inconclusive_detection_remains_unverified():
 
 def _workspace(monkeypatch):
     monkeypatch.setenv(SCOPE_ENV_VAR, "app.example.test")
+    monkeypatch.setenv("NITO_DNS_PINNING_ENABLED", "false")
     monkeypatch.setenv("NITO_ACTIVE_TESTING_ENABLED", "true")
     plan = ExecutionPlan.model_validate(
         {

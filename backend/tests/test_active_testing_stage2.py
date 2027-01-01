@@ -19,6 +19,7 @@ from app.services.plan_store import plan_store
 
 def _setup_workspace(monkeypatch, *, enabled=True):
     monkeypatch.setenv(SCOPE_ENV_VAR, "app.example.test")
+    monkeypatch.setenv("NITO_DNS_PINNING_ENABLED", "false")
     monkeypatch.setenv("NITO_ACTIVE_TESTING_ENABLED", "true" if enabled else "false")
     plan = ExecutionPlan.model_validate(
         {
@@ -136,6 +137,7 @@ def test_redirect_scope_enforcement(monkeypatch):
 
 def test_private_address_destination_denied(monkeypatch):
     session_id, hypothesis_id = _setup_workspace(monkeypatch)
+    monkeypatch.setenv("NITO_DNS_PINNING_ENABLED", "true")
     gate = ActiveTestingPolicyGate(resolver=lambda host: ["127.0.0.1"])
     engine = ActiveTestEngine(policy=gate)
     with pytest.raises(ActiveTestAuthorizationError) as exc_info:
