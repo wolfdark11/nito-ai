@@ -185,6 +185,22 @@ def run_active_test(
         raise _bad_request(exc) from exc
 
 
+@router.post("/{test_id}/retest", response_model=ActiveTest, status_code=201)
+def retest_active_test(
+    test_id: str,
+    principal: str = Depends(require_approval_principal),
+):
+    """Create a fresh draft test linked to historical results; needs new approval."""
+    try:
+        return active_testing_engine.retest_test(test_id, principal)
+    except LookupError as exc:
+        raise _not_found(exc) from exc
+    except ActiveTestAuthorizationError as exc:
+        raise _forbidden(exc) from exc
+    except ActiveTestStateError as exc:
+        raise _bad_request(exc) from exc
+
+
 @router.get("/{test_id}/proposal", response_model=ActiveTestProposal)
 def get_active_test_proposal(
     test_id: str,
