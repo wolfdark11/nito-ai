@@ -214,6 +214,24 @@ class ActiveTestEngine:
         )
         return test
 
+    def propose_from_orchestrator(
+        self,
+        data: ActiveTestCreate,
+        principal: str,
+        *,
+        submit_for_approval: bool = False,
+    ) -> ActiveTest:
+        """Create an orchestrator proposal without approving or running it.
+
+        The result is always `draft` by default, or `pending_approval` only
+        when explicitly requested. This method has no code path to approve,
+        reject, cancel, or execute a test.
+        """
+        test = self.create_test(data.session_id, data, principal)
+        if submit_for_approval:
+            test = self.submit_for_approval(test.test_id, principal)
+        return test
+
     def get_test(self, test_id: str) -> ActiveTest:
         test = self.store.get_test(test_id)
         if test is None:
