@@ -75,6 +75,16 @@ available. The endpoint supports `limit` from 1 to 100 and `offset` from 0 to
 10,000. It does not return task inputs, execution results, or error messages.
 
 
+## New Investigation setup endpoints
+
+The New Investigation page uses three authenticated backend endpoints in addition to the existing orchestration and investigation APIs:
+
+- `POST /investigations/scope/preflight` — read-only target normalization and allowlist check; advisory only, no network access, no persistence. The Policy Gate remains authoritative.
+- `GET /investigations/capabilities` — dynamic capability catalog: scope state, feature flags, active-testing module IDs, AI provider availability (names/kinds/models/enabled only, no secrets), investigation type statuses, and workflow options with reasons.
+- `POST /investigations/sessions/{session_id}/imports/web-application-audit` — imports bounded, allowlisted, redacted response-header metadata from a completed, session-owned web application audit task as one page observation. Cookie, authorization, and body content are never stored.
+
+See `docs/NEW_INVESTIGATION_UI.md` for the workflow and safety properties.
+
 ## Operator web console
 
 The React operator dashboard consumes authenticated endpoints for operational data and controlled task lifecycle actions, plus the public `/health`, `/ready`, and `/openapi.json` endpoints for liveness, dependency readiness, and version metadata. The header reports the API as ready only when `/health` and `/openapi.json` succeed and `/ready` returns success; a reachable but unready backend is distinguished from an unreachable API:

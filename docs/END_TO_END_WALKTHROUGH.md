@@ -2,6 +2,10 @@
 
 This document gives exact steps to run the whole NITO platform against a
 safe local target (OWASP Juice Shop) and shows what each step produces.
+
+For the dashboard-driven passive workflow, see
+`docs/NEW_INVESTIGATION_UI.md`. The New Investigation page requires an HTTPS
+target on port 443; local HTTP targets still use the runbook below.
 Juice Shop is the only target used. Never point any of this at a real
 external site.
 
