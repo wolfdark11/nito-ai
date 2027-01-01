@@ -45,6 +45,7 @@ class FakeGateway:
 
 def _setup(monkeypatch, enable_ai=True):
     monkeypatch.setenv(SCOPE_ENV_VAR, "app.example.test")
+    monkeypatch.setenv("NITO_DNS_PINNING_ENABLED", "false")
     monkeypatch.setenv("NITO_ACTIVE_TESTING_ENABLED", "true")
     if enable_ai:
         monkeypatch.setenv("NITO_ACTIVE_TESTING_AI_ENABLED", "true")

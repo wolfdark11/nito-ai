@@ -21,6 +21,7 @@ from app.services.plan_store import plan_store
 @pytest.fixture
 def workspace(monkeypatch):
     monkeypatch.setenv(SCOPE_ENV_VAR, "app.example.test")
+    monkeypatch.setenv("NITO_DNS_PINNING_ENABLED", "false")
     monkeypatch.setenv("NITO_ACTIVE_TESTING_ENABLED", "true")
     plan = ExecutionPlan.model_validate(
         {

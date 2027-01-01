@@ -35,6 +35,7 @@ from app.services.plan_task_materializer import plan_task_materializer
 
 def _setup(monkeypatch):
     monkeypatch.setenv(SCOPE_ENV_VAR, "app.example.test")
+    monkeypatch.setenv("NITO_DNS_PINNING_ENABLED", "false")
     monkeypatch.setenv("NITO_ACTIVE_TESTING_ENABLED", "true")
     plan_id = f"orchestrator-active-plan-{uuid4()}"
     plan = ExecutionPlan.model_validate(
@@ -322,6 +323,7 @@ def test_orchestrator_cannot_bypass_active_test_approval(monkeypatch):
 
 def test_plan_gate_still_guards_active_testing_steps(monkeypatch):
     monkeypatch.setenv(SCOPE_ENV_VAR, "app.example.test")
+    monkeypatch.setenv("NITO_DNS_PINNING_ENABLED", "false")
     monkeypatch.setenv("NITO_ACTIVE_TESTING_ENABLED", "true")
     plan_id = f"orchestrator-plan-gate-{uuid4()}"
     plan = ExecutionPlan.model_validate(
