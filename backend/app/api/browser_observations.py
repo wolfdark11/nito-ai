@@ -1,7 +1,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.approval_auth import require_approval_principal
 from app.core.error_sanitizer import sanitize_error_message
@@ -13,10 +13,16 @@ from app.services.browser_explorer import (
     start_exploration,
     stop_exploration,
 )
+import re
+
 from app.services.browser_research import (
     MAX_HTML_BYTES,
     browser_automation_enabled,
     browser_research,
+)
+from app.services.passive_capture import (
+    MAX_HEADER_COUNT,
+    MAX_HEADER_VALUE,
 )
 from app.services.investigation_memory import ScopeViolationError
 
@@ -26,6 +32,14 @@ router = APIRouter(tags=["Browser Research"])
 # Paths are mounted under the /investigations prefix by the parent router.
 
 
+MAX_HEADER_NAME_LENGTH = 128
+_HEADER_NAME_RE = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+# C0 control characters (0x00-0x1F) and DEL (0x7F) are prohibited in
+# header values. A real HTTP parser treats them as line breaks or rejects
+# them, so accepting them would let a caller forge additional headers.
+_HEADER_VALUE_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
 class DocumentSubmission(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -33,6 +47,42 @@ class DocumentSubmission(BaseModel):
     html: str = Field(min_length=1, max_length=MAX_HTML_BYTES)
     request_origin: str | None = Field(default=None, max_length=2048)
     tls: dict[str, Any] | None = None
+    headers: dict[str, Any] | None = None
+
+    @field_validator("headers")
+    @classmethod
+    def _validate_headers(cls, value: Any) -> dict[str, str] | None:
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise ValueError("headers must be an object")
+        if len(value) > MAX_HEADER_COUNT:
+            raise ValueError(
+                f"headers may contain at most {MAX_HEADER_COUNT} entries"
+            )
+        normalized: dict[str, str] = {}
+        for raw_name, raw_value in value.items():
+            if not isinstance(raw_name, str) or not raw_name.strip():
+                raise ValueError("header names must be non-empty strings")
+            name = raw_name.strip()
+            if len(name) > MAX_HEADER_NAME_LENGTH:
+                raise ValueError(
+                    f"header name exceeds {MAX_HEADER_NAME_LENGTH} characters"
+                )
+            if not _HEADER_NAME_RE.match(name):
+                raise ValueError("header name contains invalid characters")
+            if not isinstance(raw_value, str):
+                raise ValueError("header values must be strings")
+            if _HEADER_VALUE_CONTROL_RE.search(raw_value):
+                raise ValueError(
+                    "header values must not contain control characters"
+                )
+            if len(raw_value) > MAX_HEADER_VALUE:
+                raise ValueError(
+                    f"header value exceeds {MAX_HEADER_VALUE} characters"
+                )
+            normalized[name] = raw_value
+        return normalized
 
 
 @router.get("/browser/status")
@@ -60,6 +110,7 @@ def record_browser_document(
             url=data.url,
             html=data.html,
             recorded_by=principal,
+            headers=data.headers,
             request_origin=data.request_origin,
             tls=data.tls,
         )
