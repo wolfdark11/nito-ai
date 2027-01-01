@@ -13,6 +13,7 @@ from app.active_testing.models import (
     ActiveTestAudit,
     ActiveTestCancelRequest,
     ActiveTestCreate,
+    ActiveTestProposal,
     ActiveTestUpdate,
 )
 from app.active_testing.policy import (
@@ -552,6 +553,32 @@ class ActiveTestEngine:
 
     def emergency_stop_status(self) -> dict:
         return {"emergency_stop": self.policy.emergency_stop_active()}
+
+    def get_proposal(self, test_id: str) -> ActiveTestProposal:
+        test = self.get_test(test_id)
+        approval = self.store.latest_approval(test.test_id)
+        restrictions = {
+            "allowed_methods": [test.method],
+            "max_requests": test.request_limit,
+            "timeout_seconds": test.timeout_seconds,
+            "max_response_bytes": test.max_response_bytes,
+            "redirects_followed": False,
+            "no_state_change": True,
+            "approved_parameter": test.parameter,
+            "plan_digest": test.plan_digest,
+            "definition_version": test.definition_version,
+        }
+        return ActiveTestProposal(
+            test=test,
+            restrictions=restrictions,
+            approval_required=True,
+            approved=(
+                test.status in {"approved", "running", "completed"}
+                and approval is not None
+                and approval.decision == "approved"
+                and approval.plan_digest == test.plan_digest
+            ),
+        )
 
     def list_results(self, test_id: str) -> dict:
         test = self.get_test(test_id)
