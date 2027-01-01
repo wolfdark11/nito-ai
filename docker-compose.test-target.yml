@@ -1,0 +1,34 @@
+# Local test target for NITO end-to-end validation.
+#
+# OWASP Juice Shop is a deliberately vulnerable application built for
+# security training. Run it only on your own machine, only against
+# localhost, and only for authorized testing of your own NITO platform.
+#
+# Start:   docker compose -f docker-compose.test-target.yml up -d
+# Stop:    docker compose -f docker-compose.test-target.yml down
+# Status:  docker compose -f docker-compose.test-target.yml ps
+#
+# Juice Shop listens on container port 3000. Two host ports are exposed,
+# both bound to 127.0.0.1 only:
+#   - 127.0.0.1:3000  for browsing Juice Shop directly
+#   - 127.0.0.1:80    for NITO, because NITO's scope only allows the
+#                      default HTTP/HTTPS ports (80/443). See docs.
+#
+# Nothing is exposed to other hosts or to the public internet.
+
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:latest
+    container_name: nito-juice-shop-target
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:80:3000"
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
