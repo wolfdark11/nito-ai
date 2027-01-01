@@ -22,7 +22,7 @@ from app.active_testing.executor import (
     ActiveTestExecutionError,
     ControlledHttpExecutor,
 )
-from app.active_testing.modules import ModuleInput, evaluate as evaluate_module
+from app.active_testing.modules import ModuleInput, evaluate as evaluate_module, list_modules
 from app.active_testing.policy import (
     ActiveTestingPolicyGate,
     PolicyDeniedError,
@@ -908,6 +908,15 @@ class ActiveTestEngine:
             "status": test.status,
             "runs": self.store.list_runs(test.test_id),
             "requests": self.store.list_requests(test.test_id),
+        }
+
+    def get_overview(self, session_id: str | None = None) -> dict:
+        return {
+            "stats": self.store.overview_stats(session_id),
+            "tests": self.list_tests(session_id=session_id, limit=50),
+            "scope_violations": self.store.list_scope_violations(session_id),
+            "emergency_stop": self.policy.emergency_stop_active(),
+            "modules": list_modules(),
         }
 
     def list_audit(self, test_id: str | None = None, limit: int = 200) -> list[ActiveTestAudit]:

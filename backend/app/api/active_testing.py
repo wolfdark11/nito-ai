@@ -80,6 +80,15 @@ def emergency_stop_status(principal: str = Depends(require_approval_principal)):
     return active_testing_engine.emergency_stop_status()
 
 
+@router.get("/overview")
+def active_testing_overview(
+    session_id: str | None = Query(default=None),
+    principal: str = Depends(require_approval_principal),
+):
+    """Dashboard overview: stats, tests, scope alerts and emergency stop state."""
+    return active_testing_engine.get_overview(session_id)
+
+
 @router.get("/modules")
 def list_active_test_modules(principal: str = Depends(require_approval_principal)):
     """List the conservative initial validation modules and their limits."""

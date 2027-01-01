@@ -659,6 +659,76 @@ class ActiveTestStore:
             "scope_violations": int(scope_alerts["count"]) if scope_alerts else 0,
         }
 
+    def overview_stats(self, session_id: str | None = None) -> dict[str, Any]:
+        where_test = "WHERE session_id = ?" if session_id else ""
+        params: tuple[Any, ...] = (session_id,) if session_id else ()
+        with database.connect() as conn:
+            test_rows = conn.execute(
+                f"SELECT status, COUNT(*) AS count FROM active_tests {where_test} GROUP BY status",
+                params,
+            ).fetchall()
+            run_rows = conn.execute(
+                f"SELECT status, COUNT(*) AS count FROM active_test_runs {where_test} GROUP BY status",
+                params,
+            ).fetchall()
+            request_row = conn.execute(
+                f"""
+                SELECT COUNT(*) AS count FROM active_test_requests r
+                JOIN active_tests t ON t.test_id = r.test_id
+                {'WHERE t.session_id = ?' if session_id else ''}
+                """,
+                params,
+            ).fetchone()
+            violation_row = conn.execute(
+                f"""
+                SELECT COUNT(*) AS count FROM active_test_audit a
+                JOIN active_tests t ON t.test_id = a.test_id
+                WHERE a.action = 'scope_violation'
+                {'AND t.session_id = ?' if session_id else ''}
+                """,
+                params,
+            ).fetchone()
+        return {
+            "tests_by_status": {row["status"]: row["count"] for row in test_rows},
+            "runs_by_status": {row["status"]: row["count"] for row in run_rows},
+            "total_tests": sum(row["count"] for row in test_rows),
+            "total_runs": sum(row["count"] for row in run_rows),
+            "request_count": int(request_row["count"]) if request_row else 0,
+            "scope_violations": int(violation_row["count"]) if violation_row else 0,
+        }
+
+    def list_scope_violations(
+        self, session_id: str | None = None, limit: int = 50
+    ) -> list[ActiveTestAudit]:
+        with database.connect() as conn:
+            params: list[Any] = []
+            session_clause = ""
+            if session_id:
+                session_clause = "AND t.session_id = ?"
+                params.append(session_id)
+            params.append(limit)
+            rows = conn.execute(
+                f"""
+                SELECT a.* FROM active_test_audit a
+                JOIN active_tests t ON t.test_id = a.test_id
+                WHERE a.action = 'scope_violation' {session_clause}
+                ORDER BY a.created_at DESC, a.audit_id DESC LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [
+            ActiveTestAudit(
+                audit_id=row["audit_id"],
+                test_id=row["test_id"],
+                action=row["action"],
+                principal=row["principal"],
+                decision=row["decision"],
+                detail=json.loads(row["detail_json"] or "{}"),
+                created_at=datetime.fromisoformat(row["created_at"]),
+            )
+            for row in rows
+        ]
+
     def recover_interrupted_runs(self) -> int:
         """Mark persisted running tests/runs as blocked after a restart."""
         now = datetime.utcnow().isoformat()
