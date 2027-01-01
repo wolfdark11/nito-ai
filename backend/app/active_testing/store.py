@@ -80,6 +80,12 @@ class ActiveTestStore:
             response_headers=json.loads(row["response_headers_json"] or "{}"),
             response_sha256=row["response_sha256"],
             response_bytes=row["response_bytes"],
+            response_excerpt=row["response_excerpt"] if "response_excerpt" in row.keys() else "",
+            observation_id=row["observation_id"] if "observation_id" in row.keys() else None,
+            detection_status=row["detection_status"] if "detection_status" in row.keys() else "not_evaluated",
+            confidence=row["confidence"] if "confidence" in row.keys() else 0,
+            verification_status=row["verification_status"] if "verification_status" in row.keys() else "not_evaluated",
+            module_details=json.loads(row["module_details_json"] or "{}") if "module_details_json" in row.keys() else {},
             outcome=row["outcome"],
             created_at=datetime.fromisoformat(row["created_at"]),
         )
@@ -365,6 +371,76 @@ class ActiveTestStore:
             created_by=created_by,
         )
 
+    def claim_run(
+        self,
+        *,
+        run_id: str,
+        test_id: str,
+        principal: str,
+        max_concurrent: int,
+        started_at: datetime,
+    ) -> ActiveTestRun:
+        """Atomically claim an approved test and create its only running run."""
+        with database.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT session_id, hypothesis_id, status FROM active_tests WHERE test_id = ?",
+                (test_id,),
+            ).fetchone()
+            if row is None:
+                raise LookupError("Active test not found")
+            if row["status"] != "approved":
+                raise ValueError("explicit_approval_required")
+            running = conn.execute(
+                "SELECT COUNT(*) AS count FROM active_test_runs WHERE status = 'running'"
+            ).fetchone()
+            if int(running["count"]) >= max_concurrent:
+                raise ValueError("concurrency_limit_reached")
+            duplicate = conn.execute(
+                "SELECT 1 FROM active_test_runs WHERE test_id = ? AND status = 'running'",
+                (test_id,),
+            ).fetchone()
+            if duplicate is not None:
+                raise ValueError("duplicate_execution")
+            updated = conn.execute(
+                """
+                UPDATE active_tests
+                SET status = 'running', updated_by = ?, updated_at = ?,
+                    stop_reason = NULL, last_error = NULL, request_count = 0
+                WHERE test_id = ? AND status = 'approved'
+                """,
+                (principal, started_at.isoformat(), test_id),
+            )
+            if updated.rowcount != 1:
+                raise ValueError("explicit_approval_required")
+            conn.execute(
+                """
+                INSERT INTO active_test_runs (
+                    run_id, test_id, session_id, hypothesis_id, status,
+                    started_at, request_count, created_by
+                )
+                VALUES (?, ?, ?, ?, 'running', ?, 0, ?)
+                """,
+                (
+                    run_id,
+                    test_id,
+                    row["session_id"],
+                    row["hypothesis_id"],
+                    started_at.isoformat(),
+                    principal,
+                ),
+            )
+        return ActiveTestRun(
+            run_id=run_id,
+            test_id=test_id,
+            session_id=row["session_id"],
+            hypothesis_id=row["hypothesis_id"],
+            status="running",
+            started_at=started_at,
+            request_count=0,
+            created_by=principal,
+        )
+
     def update_run(self, run_id: str, fields: dict[str, Any]) -> None:
         allowed = {
             "status",
@@ -428,6 +504,8 @@ class ActiveTestStore:
         response_headers: dict[str, str],
         response_sha256: str | None,
         response_bytes: int,
+        response_excerpt: str = "",
+        observation_id: str | None = None,
         outcome: str,
         created_at: datetime,
     ) -> ActiveTestRequestRecord:
@@ -437,9 +515,10 @@ class ActiveTestStore:
                 INSERT INTO active_test_requests (
                     request_id, run_id, test_id, target_url, method, category,
                     status_code, response_headers_json, response_sha256,
-                    response_bytes, outcome, created_at
+                    response_bytes, response_excerpt, observation_id,
+                    outcome, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     request_id,
@@ -452,6 +531,8 @@ class ActiveTestStore:
                     json.dumps(response_headers, ensure_ascii=False, separators=(",", ":")),
                     response_sha256,
                     response_bytes,
+                    response_excerpt,
+                    observation_id,
                     outcome,
                     created_at.isoformat(),
                 ),
@@ -467,9 +548,37 @@ class ActiveTestStore:
             response_headers=response_headers,
             response_sha256=response_sha256,
             response_bytes=response_bytes,
+            response_excerpt=response_excerpt,
+            observation_id=observation_id,
             outcome=outcome,
             created_at=created_at,
         )
+
+    def update_request_result(
+        self,
+        request_id: str,
+        *,
+        detection_status: str,
+        confidence: int,
+        verification_status: str,
+        module_details: dict[str, Any],
+    ) -> None:
+        with database.connect() as conn:
+            conn.execute(
+                """
+                UPDATE active_test_requests
+                SET detection_status = ?, confidence = ?, verification_status = ?,
+                    module_details_json = ?
+                WHERE request_id = ?
+                """,
+                (
+                    detection_status,
+                    confidence,
+                    verification_status,
+                    json.dumps(module_details, ensure_ascii=False, separators=(",", ":")),
+                    request_id,
+                ),
+            )
 
     def list_requests(self, test_id: str) -> list[ActiveTestRequestRecord]:
         with database.connect() as conn:

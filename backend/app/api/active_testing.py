@@ -17,6 +17,7 @@ from app.active_testing.service import (
     active_testing_engine,
 )
 from app.core.approval_auth import require_approval_principal
+from app.active_testing.modules import list_modules
 from app.core.error_sanitizer import sanitize_error_message
 
 router = APIRouter(prefix="/active-tests", tags=["Active Testing"])
@@ -77,6 +78,12 @@ def clear_emergency_stop(principal: str = Depends(require_approval_principal)):
 @router.get("/emergency-stop/status")
 def emergency_stop_status(principal: str = Depends(require_approval_principal)):
     return active_testing_engine.emergency_stop_status()
+
+
+@router.get("/modules")
+def list_active_test_modules(principal: str = Depends(require_approval_principal)):
+    """List the conservative initial validation modules and their limits."""
+    return list_modules()
 
 
 @router.get("/{test_id}", response_model=ActiveTest)

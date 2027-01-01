@@ -154,9 +154,8 @@ def test_execution_requires_explicit_approval(setup):
     engine.submit_for_approval(created.test_id, "operator-1")
     with pytest.raises(ActiveTestAuthorizationError):
         engine.run_test(created.test_id, "operator-1")
-    engine.approve_test(created.test_id, "operator-1")
-    with pytest.raises(ActiveTestStateError):
-        engine.run_test(created.test_id, "operator-1")
+    approved = engine.approve_test(created.test_id, "operator-1")
+    assert approved.status == "approved"
 
 
 def test_invalid_transitions_and_cancel(setup):

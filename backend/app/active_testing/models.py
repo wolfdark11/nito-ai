@@ -43,6 +43,9 @@ ALLOWED_STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
 MAX_REQUEST_LIMIT = 3
 MAX_TIMEOUT_SECONDS = 15.0
 MAX_RESPONSE_BYTES = 65536
+OPEN_REDIRECT_CANARY = "https://example.invalid/nito-canary"
+REFLECT_XSS_CANARY = "NITO_REFLECT_CANARY_7f3a9"
+CANARY_PARAMETER_CATEGORIES = frozenset({"open_redirect", "reflected_xss_indicator"})
 MAX_TITLE_LENGTH = 200
 MAX_TEXT_LENGTH = 1000
 
@@ -182,6 +185,12 @@ class ActiveTestRequestRecord(BaseModel):
     response_headers: dict[str, str] = Field(default_factory=dict)
     response_sha256: str | None = None
     response_bytes: int = 0
+    response_excerpt: str = ""
+    observation_id: str | None = None
+    detection_status: str = "not_evaluated"
+    confidence: int = 0
+    verification_status: str = "not_evaluated"
+    module_details: dict[str, Any] = Field(default_factory=dict)
     outcome: str
     created_at: datetime
 
