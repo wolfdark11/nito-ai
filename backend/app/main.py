@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException
 # configuration. Existing process environment variables take precedence.
 load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env", override=False)
 
+from app.agents.active_testing import register_active_testing
 from app.agents.asset_inventory import register_asset_inventory
 from app.agents.shodan_recon import register_shodan_recon
 from app.agents.configuration_audit import register_configuration_audit
@@ -47,6 +48,7 @@ async def lifespan(app: FastAPI):
         register_web_application_audit(registry, execution_engine)
         register_report_generation(registry, execution_engine)
         register_kali_evidence_import(registry, execution_engine)
+        register_active_testing(registry, execution_engine)
         await execution_engine.start()
         yield
     finally:

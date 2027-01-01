@@ -8,6 +8,7 @@ ACTION_REQUIRED_CAPABILITIES = {
     "web_application_audit": "web_application_audit",
     "web_security_headers": "web_security_headers",
     "report_generation": "report_generation",
+    "active_testing": "active_testing",
 }
 
 

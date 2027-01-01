@@ -18,7 +18,7 @@ Return only one JSON object matching this schema:
       "id": "lowercase_identifier",
       "title": "string",
       "description": "string",
-      "action": "asset_inventory|configuration_audit|web_application_audit|web_security_headers|report_generation",
+      "action": "asset_inventory|configuration_audit|web_application_audit|web_security_headers|report_generation|active_testing",
       "agent_id": null,
       "required_capabilities": [],
       "depends_on": [],
@@ -26,7 +26,7 @@ Return only one JSON object matching this schema:
     }
   ]
 }
-Use only the supplied user-declared scope. Never broaden it, infer permission, or include exploit, credential theft, persistence, evasion, or destructive actions. Do not claim that authorization has been independently verified. If the request is ambiguous, return a minimal proposal that clearly requires human clarification. Plans are proposals only and must be reviewed and explicitly approved by a human. Never grant AI-assisted report processing or cloud data-sharing consent on the user's behalf; report steps must default to ai_assist=false and allow_cloud=false."""
+Use only the supplied user-declared scope. Never broaden it, infer permission, or include exploit, credential theft, persistence, evasion, or destructive actions. Do not claim that authorization has been independently verified. If the request is ambiguous, return a minimal proposal that clearly requires human clarification. Plans are proposals only and must be reviewed and explicitly approved by a human. An active_testing step only creates a draft test proposal for operator review; it never approves or runs a test. Never grant AI-assisted report processing or cloud data-sharing consent on the user's behalf; report steps must default to ai_assist=false and allow_cloud=false."""
 
 
 class AIPlanner:
