@@ -36,6 +36,23 @@ Invalid transitions are rejected and audited. Audit and approval records are app
 All under `/active-tests` and protected by operator auth:
 create/list/get/update draft, submit, approve, reject, cancel, retest, proposal view, modules list, overview statistics, run, results, audit, and emergency-stop controls.
 
+## Orchestrator integration
+
+- Registered agent `nito-active-testing-001` with capabilities `active_testing` and `active_test_proposal`, using the same `register_*` and executor-registry pattern as the other NITO agents.
+- Plans can include the `active_testing` action. Such plans still pass the existing plan approval gate before materialization and dispatch.
+- The agent calls `ActiveTestEngine.propose_from_orchestrator`, which creates a `draft` test only. `submit_for_approval` defaults to `false`. An operator must explicitly submit the draft to `pending_approval` and then approve it through the existing endpoints.
+- Proposal input is strict (`extra=forbid`): status, approval, principal, digest, and auto-run fields are rejected. The agent has no path to approve, reject, cancel, or run a test.
+- The proposal's `created_by` / requester principal is `agent:nito-active-testing-001`, so the human approval record is always separate.
+
+## AI advisory via the AI Provider Gateway
+
+- All AI-assisted Active Testing text goes through `AIProviderGateway` with `task_type="active_testing"`. Provider and model stay configurable with the existing route pattern, for example `NITO_AI_ROUTE_ACTIVE_TESTING=ollama:model-name`. Cloud use still needs both `NITO_AI_CLOUD_ENABLED=true` and request-level `allow_cloud=true`.
+- `NITO_ACTIVE_TESTING_AI_ENABLED` (default off) must also be true.
+- Endpoints: `POST /active-tests/{test_id}/ai/rationale` (draft wording suggestions) and `POST /active-tests/{test_id}/ai/interpret` (explain stored results for human review).
+- AI output is advisory text only. Callers return `advisory_only=true` and `state_changed=false`; the code never updates test status, approvals, hypothesis state, or verification records. On failure it returns `unavailable`.
+- Stored response excerpts, headers, module details, and titles are passed through `redact_sensitive_text`; cookie and sensitive headers are replaced with `[REDACTED]` before the request is built. The Gateway also redacts for non-local providers.
+- Each advisory call records an append-only `ai_advisory_requested` audit event without changing the test row.
+
 ## Dashboard
 
 The Research navigation now includes an **Active Testing** page with overview statistics, proposal creation and review, approve/reject/run/cancel/retest controls, category filters, evidence viewer, execution history, audit trail, scope violation alerts, and emergency stop. All actions call the backend policy-enforced endpoints.

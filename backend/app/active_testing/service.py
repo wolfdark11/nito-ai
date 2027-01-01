@@ -937,6 +937,31 @@ class ActiveTestEngine:
             "modules": list_modules(),
         }
 
+    def audit_ai_advisory(
+        self,
+        test_id: str,
+        principal: str,
+        *,
+        advisory_type: str,
+        status: str,
+        provider: str | None = None,
+        model: str | None = None,
+    ) -> None:
+        """Record an advisory request; this never modifies test state."""
+        self._audit(
+            test_id=test_id,
+            action="ai_advisory_requested",
+            principal=principal,
+            decision="allow",
+            detail={
+                "advisory_type": advisory_type,
+                "status": status,
+                "provider": provider,
+                "model": model,
+                "state_changed": False,
+            },
+        )
+
     def list_audit(self, test_id: str | None = None, limit: int = 200) -> list[ActiveTestAudit]:
         if test_id:
             self.get_test(test_id)

@@ -219,6 +219,31 @@ class ActiveTestProposal(BaseModel):
     approved: bool = False
 
 
+class ActiveTestAdvisoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    allow_cloud: bool = False
+
+
+class ActiveTestAdvisoryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    test_id: str
+    advisory_type: Literal["rationale", "result_interpretation"]
+    advisory_only: Literal[True] = True
+    status: Literal[
+        "generated", "disabled_by_server", "unavailable", "skipped_no_results"
+    ]
+    advisory_text: str = ""
+    provider: str | None = None
+    model: str | None = None
+    state_changed: Literal[False] = False
+    redaction_applied: Literal[True] = True
+    note: str = (
+        "Advisory text only. It does not change test state, approval, or verification."
+    )
+
+
 class ActiveTestAudit(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
