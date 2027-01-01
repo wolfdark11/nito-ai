@@ -62,6 +62,22 @@ def list_active_tests(
     )
 
 
+@router.post("/emergency-stop")
+def engage_emergency_stop(principal: str = Depends(require_approval_principal)):
+    """Immediately block all future active test dispatch."""
+    return active_testing_engine.engage_emergency_stop(principal)
+
+
+@router.delete("/emergency-stop")
+def clear_emergency_stop(principal: str = Depends(require_approval_principal)):
+    return active_testing_engine.clear_emergency_stop(principal)
+
+
+@router.get("/emergency-stop/status")
+def emergency_stop_status(principal: str = Depends(require_approval_principal)):
+    return active_testing_engine.emergency_stop_status()
+
+
 @router.get("/{test_id}", response_model=ActiveTest)
 def get_active_test(
     test_id: str,

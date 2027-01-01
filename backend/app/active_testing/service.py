@@ -15,6 +15,10 @@ from app.active_testing.models import (
     ActiveTestCreate,
     ActiveTestUpdate,
 )
+from app.active_testing.policy import (
+    ActiveTestingPolicyGate,
+    PolicyDeniedError,
+)
 from app.active_testing.store import ActiveTestStore, active_test_store
 from app.services.browser_research import normalize_scoped_url
 from app.services.investigation_memory import InvestigationMemory, investigation_memory
@@ -58,9 +62,17 @@ class ActiveTestEngine:
         self,
         store: ActiveTestStore | None = None,
         memory: InvestigationMemory | None = None,
+        policy: ActiveTestingPolicyGate | None = None,
     ) -> None:
         self.store = store or active_test_store
         self.memory = memory or investigation_memory
+        self.policy = policy or ActiveTestingPolicyGate(store=self.store)
+
+    def _policy_check(self, test: ActiveTest, principal: str, *, phase: str) -> None:
+        try:
+            self.policy.evaluate_definition(test, principal, phase=phase)
+        except PolicyDeniedError as exc:
+            raise ActiveTestAuthorizationError(str(exc)) from exc
 
     def _audit(
         self,
@@ -155,9 +167,24 @@ class ActiveTestEngine:
         )
 
     def create_test(self, session_id: str, data: ActiveTestCreate, principal: str) -> ActiveTest:
-        test = self._build_test(
-            session_id=session_id, data=data, principal=principal
-        )
+        try:
+            test = self._build_test(
+                session_id=session_id, data=data, principal=principal
+            )
+        except ActiveTestAuthorizationError:
+            self._audit(
+                test_id=None,
+                action="authorization_decision",
+                principal=principal,
+                decision="deny",
+                detail={
+                    "phase": "definition_create",
+                    "reason": "target_out_of_scope",
+                    "target_url": data.target_url,
+                },
+            )
+            raise
+        self._policy_check(test, principal, phase="definition_create")
         self.store.insert_test(test)
         self._audit(
             test_id=test.test_id,
@@ -246,7 +273,21 @@ class ActiveTestEngine:
             )
         if data.hypothesis_id != test.hypothesis_id:
             raise ActiveTestStateError("Hypothesis cannot be changed after creation")
-        normalized_url = self._normalize_definition_url(data.target_url)
+        try:
+            normalized_url = self._normalize_definition_url(data.target_url)
+        except ActiveTestAuthorizationError:
+            self._audit(
+                test_id=test.test_id,
+                action="authorization_decision",
+                principal=principal,
+                decision="deny",
+                detail={
+                    "phase": "definition_update",
+                    "reason": "target_out_of_scope",
+                    "target_url": data.target_url,
+                },
+            )
+            raise
         definition = data.model_dump()
         definition["target_url"] = normalized_url
         plan_digest = compute_plan_digest(definition)
@@ -267,6 +308,8 @@ class ActiveTestEngine:
             "updated_by": principal,
             "updated_at": now_utc(),
         }
+        candidate = test.model_copy(update=fields)
+        self._policy_check(candidate, principal, phase="definition_update")
         self.store.update_test(test_id, fields)
         self._audit(
             test_id=test.test_id,
@@ -282,6 +325,7 @@ class ActiveTestEngine:
 
     def submit_for_approval(self, test_id: str, principal: str) -> ActiveTest:
         test = self.get_test(test_id)
+        self._policy_check(test, principal, phase="approval_submission")
         self._audit(
             test_id=test.test_id,
             action="authorization_decision",
@@ -308,6 +352,8 @@ class ActiveTestEngine:
         request: ActiveTestApprovalRequest | None = None,
     ) -> ActiveTest:
         test = self.get_test(test_id)
+        if test.status == "pending_approval":
+            self._policy_check(test, principal, phase="approval_decision")
         if test.status != "pending_approval":
             self._audit(
                 test_id=test.test_id,
@@ -490,10 +536,22 @@ class ActiveTestEngine:
 
     def run_test(self, test_id: str, principal: str):
         test = self.get_test(test_id)
+        self._policy_check(test, principal, phase="execution")
         self.assert_execution_allowed(test, principal)
         raise ActiveTestStateError(
             "Active test execution is not available in this stage"
         )
+
+    def engage_emergency_stop(self, principal: str) -> dict:
+        self.policy.engage_emergency_stop(principal)
+        return {"emergency_stop": True}
+
+    def clear_emergency_stop(self, principal: str) -> dict:
+        self.policy.clear_emergency_stop(principal)
+        return {"emergency_stop": False}
+
+    def emergency_stop_status(self) -> dict:
+        return {"emergency_stop": self.policy.emergency_stop_active()}
 
     def list_results(self, test_id: str) -> dict:
         test = self.get_test(test_id)
