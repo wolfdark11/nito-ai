@@ -71,6 +71,7 @@ NITO_APPROVAL_KEY=<at least 32 random ASCII bytes>
 NITO_APPROVAL_PRINCIPAL=local-operator
 NITO_SECURITY_ALLOWED_DOMAINS=juice-shop.local
 NITO_ACTIVE_TESTING_ENABLED=true
+NITO_DNS_PINNING_ENABLED=false
 NITO_AI_CLOUD_ENABLED=false
 NITO_AI_REPORTING_ENABLED=false
 ```
@@ -347,8 +348,8 @@ AI synthesis stays off unless `NITO_AI_REPORTING_ENABLED=true` and
    headers. `DocumentSubmission` has no `headers` field, while
    `record_document` does. As a result, passive header/CORS hypotheses
    cannot be produced from offline submissions. Only the live Playwright
-   crawler captures headers. This should be fixed or documented as a
-   hard requirement.
+   crawler captures headers. Engine-level tests cover the header/CORS
+   path in-process, but no HTTP-level test does (see gap 11).
 
 5. Passive analysis returns zero hypotheses for a clean page without
    headers and without secrets/debug markers. A clean Juice Shop page
@@ -364,11 +365,24 @@ AI synthesis stays off unless `NITO_AI_REPORTING_ENABLED=true` and
    no standalone "create session" endpoint. This adds friction for a
    quick manual run.
 
-8. The active-testing destination check (`is_public_address`) only runs
-   when a DNS resolver is injected. By default (resolver is None) no
-   private/loopback check is performed, so local targets work, but the
-   default configuration does not block private destinations. This is
-   by design (DNS pinning is opt-in) but worth knowing.
+8. DNS pinning is now default-on (PR #165): the policy gate resolves
+   each target host and denies private, loopback, link-local, multicast,
+   reserved and cloud-metadata addresses, closing DNS-rebinding bypasses.
+   For local targets that resolve to 127.0.0.1 (such as juice-shop.local)
+   you must set `NITO_DNS_PINNING_ENABLED=false` in `.env`, as shown
+   above. Never disable it in production.
+
+11. Coverage gap (priority 2): header/CORS hypothesis generation is
+    exercised by the engine-level tests (`test_passive_analysis.py`,
+    `test_passive_analysis_api.py`) using in-process `record_document`
+    calls that pass `headers` from fixtures. The HTTP offline submission
+    path (`POST /investigations/sessions/{id}/browser/observations`)
+    has no `headers` field on `DocumentSubmission`, so operators cannot
+    carry response headers offline, and no test exercises header/CORS
+    hypotheses through that HTTP path. To close it: add
+    `headers: dict | None` to `DocumentSubmission` and pass it through
+    to `record_document`, then add an HTTP-level test that submits an
+    observation with headers and runs passive analysis.
 
 9. AI features default off (`NITO_AI_REPORTING_ENABLED=false`,
    `NITO_ACTIVE_TESTING_AI_ENABLED` unset, `NITO_AI_CLOUD_ENABLED=false`).
