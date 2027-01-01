@@ -203,3 +203,8 @@ router.include_router(research_router)
 from app.api.passive_hypotheses import router as passive_hypotheses_router  # noqa: E402
 
 router.include_router(passive_hypotheses_router)
+
+
+from app.api.investigation_setup import router as investigation_setup_router  # noqa: E402
+
+router.include_router(investigation_setup_router)
